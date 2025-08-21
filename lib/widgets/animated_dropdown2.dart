@@ -1,3 +1,5 @@
+// ignore_for_file: unused_field
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -8,7 +10,7 @@ class AnimatedFancyDropdown2 extends StatefulWidget {
   final String? errorText;
   final bool isExpanded;
   final VoidCallback onExpand;
-  final String? label;  // Add this line
+  final String? label;
 
   const AnimatedFancyDropdown2({
     super.key,
@@ -18,7 +20,7 @@ class AnimatedFancyDropdown2 extends StatefulWidget {
     required this.isExpanded,
     required this.onExpand,
     this.errorText,
-    this.label,  // Add this line
+    this.label,
   });
 
   @override
@@ -28,7 +30,6 @@ class AnimatedFancyDropdown2 extends StatefulWidget {
 class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
-  // ignore: unused_field
   late Animation<double> _expandAnimation;
 
   String? _selected;
@@ -37,7 +38,11 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
 
   @override
   void dispose() {
-    _removeOverlay(); // clean up overlay
+    if (_controller.isAnimating) {
+      _controller.stop();
+    }
+    _controller.dispose();
+    _removeOverlay();
     super.dispose();
   }
 
@@ -58,10 +63,14 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
     final position = renderBox.localToGlobal(Offset.zero);
     final size = renderBox.size;
 
+    // fixed max height for dropdown
+    const dropdownHeight = 200.0;
+
     _overlayEntry = OverlayEntry(
       builder: (context) {
         return Stack(
           children: [
+            // tap outside to close
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.translucent,
@@ -71,18 +80,19 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
                 },
               ),
             ),
+
+            // dropdown always below
             Positioned(
               left: position.dx,
               top: position.dy + size.height,
-              width: size.width,
+              width: size.width, // same width as box
               child: Material(
                 color: Colors.transparent,
                 child: Container(
                   margin: const EdgeInsets.only(top: 6),
-                  constraints: BoxConstraints(maxHeight: 200), // Max height
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 10,horizontal: 10
-                  ), // Reduced padding
+                  constraints: const BoxConstraints(maxHeight: dropdownHeight),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
@@ -96,27 +106,24 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
                   ),
                   child: SingleChildScrollView(
                     child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: widget.items.map((item) {
                         final isSelected = item == widget.selectedValue;
                         return ListTile(
                           dense: true,
                           visualDensity: VisualDensity.compact,
-                          contentPadding: EdgeInsets.symmetric(
-                            horizontal: 0,
-                            vertical: 0,
-                          ),
+                          contentPadding: EdgeInsets.zero,
                           title: Text(
                             item,
                             style: GoogleFonts.poppins(
                               fontSize: 14,
-                              fontWeight: isSelected
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                              color: isSelected
-                                  ? Colors.deepPurple
-                                  : Colors.black87,
-                            ),                          ),
+                              fontWeight:
+                                  isSelected ? FontWeight.w600 : FontWeight.w400,
+                              color:
+                                  isSelected ? Colors.deepPurple : Colors.black87,
+                            ),
+                          ),
                           onTap: () {
                             widget.onChanged(item);
                             _removeOverlay();
@@ -152,7 +159,6 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
       curve: Curves.easeOutCubic,
     );
 
-    // Start expanded if needed
     if (widget.isExpanded) {
       _controller.forward();
     }
@@ -175,76 +181,69 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
     }
   }
 
- @override
-Widget build(BuildContext context) {
-  final hasValue = _selected != null && _selected!.isNotEmpty;
+  @override
+  Widget build(BuildContext context) {
+    final hasValue = _selected != null && _selected!.isNotEmpty;
 
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      // Add label if provided
-     
-      
-      // Dropdown box
-      Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: const [
-            BoxShadow(
-              color: Colors.black12,
-              blurRadius: 12,
-              offset: Offset(0, 6),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            GestureDetector(
-              onTap: _handleTap,
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 250),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 14,
-                ),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.vertical(
-                    top: const Radius.circular(16),
-                    bottom: Radius.circular(widget.isExpanded ? 0 : 16),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Dropdown box
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black12,
+                blurRadius: 12,
+                offset: Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GestureDetector(
+                onTap: _handleTap,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 250),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 16,
                   ),
-                  border: Border.all(color: Colors.grey.shade300),
-                  color: Colors.white,
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        _selected ?? 'Select...',
-                        style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          // fontWeight: FontWeight.w500,
-                          color: hasValue ? Colors.black : Colors.grey,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.grey.shade300),
+                    color: Colors.white,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          _selected ?? 'Select...',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14,
+                            color: hasValue ? Colors.black : Colors.grey,
+                          ),
                         ),
                       ),
-                    ),
-                    AnimatedRotation(
-                      duration: const Duration(milliseconds: 300),
-                      turns: _overlayEntry != null ? 0.5 : 0,
-                      child: const Icon(
-                        Icons.keyboard_arrow_down_rounded,
-                        size: 26,
+                      AnimatedRotation(
+                        duration: const Duration(milliseconds: 300),
+                        turns: _overlayEntry != null ? 0.5 : 0,
+                        child: const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 26,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
-      ),
-    ],
-  );
-}
+      ],
+    );
+  }
 }

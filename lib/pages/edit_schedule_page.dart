@@ -18,13 +18,13 @@ class EditPage extends StatefulWidget {
   final String location;
   final DateTime selectedDate;
 
-  const EditPage({
-    super.key,
+  EditPage({
+    Key? key,
     required this.logId,
     required this.consultant,
     required this.location,
     required this.selectedDate,
-  });
+  }) : super(key: key);
 
   @override
   State<EditPage> createState() => _EditPageState();
@@ -400,18 +400,18 @@ class _EditPageState extends State<EditPage> {
     print("📝 Reason/Remarks: $selectedReasonValue $customReason ");
 
     final queryParams = {
-  "VisitId": (widget.consultant["VisitId"] ?? "").toString(),
-  "ScheduleId": (widget.consultant["ScheduleId"] ?? "").toString(),
-  "VisitDate": startTime.toIso8601String(),
-  "VisitEndDate": endTime.toIso8601String(),
-  "VisitStatus": statusCode,
-  "VisitRemarks": customReason.trim().isEmpty ? selectedReasonValue : customReason.trim(),
-  "visitReason": selectedReasonValue,
-  "LoginId": storeId ?? "",
-  "locationid": locationId,
-};
-
-
+      "VisitId": (widget.consultant["VisitId"] ?? "").toString(),
+      "ScheduleId": (widget.consultant["ScheduleId"] ?? "").toString(),
+      "VisitDate": startTime.toIso8601String(),
+      "VisitEndDate": endTime.toIso8601String(),
+      "VisitStatus": statusCode,
+      "VisitRemarks": customReason.trim().isEmpty
+          ? selectedReasonValue
+          : customReason.trim(),
+      "visitReason": selectedReasonValue,
+      "LoginId": storeId ?? "",
+      "locationid": locationId,
+    };
 
     final apiUrl = Uri(
       scheme: "http",
@@ -576,13 +576,18 @@ class _EditPageState extends State<EditPage> {
                               : 1;
                         });
                       },
-                      onChanged: (val) {
-                        setState(() {
-                          selectedReasonValue = val;
-                          reasonError = null;
-                          currentlyExpandedIndex = null;
-                        });
-                      },
+                     onChanged: (val) {
+  setState(() {
+    selectedReasonValue = val;
+    reasonError = null;
+    customReasonError = null; // <-- clear error
+    if (val != 'Others') {
+      customReason = ''; // optionally clear text
+    }
+    currentlyExpandedIndex = null;
+  });
+},
+
                     ),
 
                     if (reasonError != null)
@@ -624,6 +629,7 @@ class _EditPageState extends State<EditPage> {
                                   setState(() {
                                     customReason = value;
                                     customReasonError = null;
+                                   
                                   });
                                 },
                                 maxLines: 3,
@@ -633,7 +639,7 @@ class _EditPageState extends State<EditPage> {
                                 ),
                                 decoration: InputDecoration(
                                   hintText: selectedReasonValue == "Others"
-                                      ? "Enter your remarks here..." 
+                                      ? "Enter your remarks here..."
                                       : "Enter your remarks here... (optional)",
                                   hintStyle: TextStyle(
                                     fontSize: 12,

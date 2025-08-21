@@ -21,20 +21,17 @@ class ConsultantCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // var size = MediaQuery.of(context).size;
-    // final screenWidth = MediaQuery.of(context).size.width;
-    // final screenHeight = MediaQuery.of(context).size.height;
     final c = consultant;
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
         height: size.height * 0.15,
         child: Card(
-          color: Colors.grey.shade100,
-          clipBehavior: Clip.hardEdge,
+          color: Colors.white,
+          clipBehavior: Clip.antiAlias,
           margin: EdgeInsets.symmetric(
             vertical:
-                MediaQuery.of(context).size.height * 0.005, // ~0.5% height
+                MediaQuery.of(context).size.height * 0.01, // ~0.5% height
             horizontal: MediaQuery.of(context).size.width * 0.02, // ~2% width
           ),
           elevation: 5,
@@ -43,7 +40,7 @@ class ConsultantCard extends StatelessWidget {
               horizontal:
                   MediaQuery.of(context).size.width * 0.03, // 3% of width
               vertical:
-                  MediaQuery.of(context).size.height * 0.015, // 2% of height
+                  MediaQuery.of(context).size.height * 0.0, // 2% of height
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -70,7 +67,7 @@ class ConsultantCard extends StatelessWidget {
                     // Doctor name
                     // Replace the name section in your Row with this:
                     Expanded(
-                      child: (c['ConsultantName']?.toString().length ?? 0) > 23
+                      child: (c['ConsultantName']?.toString().length ?? 0) > 22
                           ? Container(
                               height: size.height * 0.035,
                               alignment: Alignment.centerRight,
@@ -82,6 +79,7 @@ class ConsultantCard extends StatelessWidget {
                                   color: Colors.black,
                                   fontWeight: FontWeight.w500,
                                 ),
+                                
                                 velocity: 30,
                                 blankSpace: 30,
                                 pauseAfterRound: Duration(milliseconds: 800),

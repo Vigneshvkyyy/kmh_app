@@ -167,7 +167,7 @@ Widget _buildGridItem(BuildContext context, String val, bool isSelected) {
         width: size.width,
         height: size.height * 0.08,
         alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(12),

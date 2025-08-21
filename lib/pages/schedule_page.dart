@@ -1,20 +1,21 @@
 // ignore_for_file: unused_field, non_constant_identifier_names, deprecated_member_use, use_build_context_synchronously, avoid_print, unnecessary_brace_in_string_interps
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:kmh_my_app/pages/login.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:kmh_my_app/pages/edit_schedule_page.dart';
 
 import '../widgets/animated_dropdown2.dart';
 import '../widgets/consultant_card_widget.dart';
 import 'cancelled_edit_page.dart';
+import 'edit_schedule_page.dart';
 import 'leave_edit_page.dart';
 import '../widgets/schedule_toplocation_widget.dart';
 import '../widgets/shimmer_widget.dart';
+import 'login.dart';
 
 enum FilterType { all, leave, cancelOp, deferred, direct, videoCall }
 
@@ -69,6 +70,12 @@ class _SchedulePageState extends State<SchedulePage>
   String selectedBranchValue = 'Pallikaranai';
   String? BranchErrorText;
   bool _apiMessageShown = false;
+  FilterType _selectedStatusFilter = FilterType.all;
+  FilterType _selectedModeFilter = FilterType.all;
+
+  //timer
+  int _countdown = 5; // default 3 seconds
+  Timer? _countdownTimer;
 
   final List<String> dropdownBranch = [
     "Pallikaranai",
@@ -103,12 +110,12 @@ class _SchedulePageState extends State<SchedulePage>
       _filteredConsultants.clear();
       _apiResponse = '';
       await _fetchData();
-     
     });
   }
 
   @override
   void dispose() {
+    _countdownTimer?.cancel(); // prevent memory leaks
     _dateController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
@@ -138,29 +145,37 @@ class _SchedulePageState extends State<SchedulePage>
         final matchesSearch =
             query.isEmpty || name.contains(query) || speciality.contains(query);
 
-        bool matchesFilter = true;
-        switch (_selectedFilter) {
-          case FilterType.all:
-            matchesFilter = true;
-            break;
+        bool matchesStatus = true;
+        bool matchesMode = true;
+
+        // ✅ check status filter
+        switch (_selectedStatusFilter) {
           case FilterType.leave:
-            matchesFilter = normalizedStatus.contains('leave');
+            matchesStatus = normalizedStatus.contains('leave');
             break;
           case FilterType.cancelOp:
-            matchesFilter = normalizedStatus.contains('cancel');
+            matchesStatus = normalizedStatus.contains('cancel');
             break;
           case FilterType.deferred:
-            matchesFilter = normalizedStatus.contains('deferred');
+            matchesStatus = normalizedStatus.contains('deferred');
             break;
-          case FilterType.direct:
-            matchesFilter = (c['ConsultationMode']?.toString() == '0');
-            break;
-          case FilterType.videoCall:
-            matchesFilter = (c['ConsultationMode']?.toString() == '1');
-            break;
+          default:
+            matchesStatus = true;
         }
 
-        return matchesSearch && matchesFilter;
+        // ✅ check mode filter
+        switch (_selectedModeFilter) {
+          case FilterType.direct:
+            matchesMode = (c['ConsultationMode']?.toString() == '0');
+            break;
+          case FilterType.videoCall:
+            matchesMode = (c['ConsultationMode']?.toString() == '1');
+            break;
+          default:
+            matchesMode = true;
+        }
+
+        return matchesSearch && matchesStatus && matchesMode;
       }).toList();
     });
   }
@@ -283,7 +298,27 @@ class _SchedulePageState extends State<SchedulePage>
             _filteredConsultants.clear();
             _apiResponse =
                 'Your session has ended. Please sign in again to continue using the app.';
-            _apiMessageShown = false; // reset so it can be shown once
+            _apiMessageShown = false;
+            _countdown = 5; // reset countdown
+          });
+
+          // 🚀 Start countdown
+          _countdownTimer?.cancel();
+          _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+            if (_countdown > 1) {
+              setState(() {
+                _countdown--;
+              });
+            } else {
+              timer.cancel();
+              if (mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (context) => LoginPage()),
+                  (route) => false,
+                );
+              }
+            }
           });
         }
       } catch (e) {
@@ -322,12 +357,9 @@ class _SchedulePageState extends State<SchedulePage>
 
   Widget _buildFilterSheetBody(BuildContext context) {
     String tempBranchValue = selectedBranchValue;
-    FilterType tempStatusFilter = _selectedFilter.isStatusFilter()
-        ? _selectedFilter
-        : FilterType.all;
-    FilterType tempModeFilter = _selectedFilter.isModeFilter()
-        ? _selectedFilter
-        : FilterType.all;
+    FilterType tempStatusFilter = _selectedStatusFilter;
+    FilterType tempModeFilter = _selectedModeFilter;
+
     bool isBranchDropdownExpanded = false;
     DateTime? tempSelectedDate = _selectedDate;
     TextEditingController tempDateController = TextEditingController(
@@ -349,9 +381,11 @@ class _SchedulePageState extends State<SchedulePage>
               ),
             ],
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
           margin: EdgeInsets.all(0),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
               // Branch dropdown and date picker row
@@ -359,6 +393,7 @@ class _SchedulePageState extends State<SchedulePage>
                 children: [
                   Expanded(
                     child: AnimatedFancyDropdown2(
+                      
                       selectedValue: tempBranchValue,
                       items: dropdownBranch,
                       isExpanded: isBranchDropdownExpanded,
@@ -459,6 +494,7 @@ class _SchedulePageState extends State<SchedulePage>
                   ),
                 ],
               ),
+              // Divider(),
 
               SizedBox(height: size.height * 0.01),
 
@@ -466,9 +502,9 @@ class _SchedulePageState extends State<SchedulePage>
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
-                  padding: EdgeInsets.only(left: 8, bottom: 8),
+                  padding: EdgeInsets.only(left: 0, bottom: 8),
                   child: Text(
-                    'Status',
+                    ' Status',
                     style: TextStyle(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
@@ -480,6 +516,8 @@ class _SchedulePageState extends State<SchedulePage>
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _buildHorizontalRadioOption(
                       context,
@@ -528,6 +566,7 @@ class _SchedulePageState extends State<SchedulePage>
                   ],
                 ),
               ),
+              // Divider(),
 
               SizedBox(height: size.height * 0.01),
 
@@ -535,9 +574,9 @@ class _SchedulePageState extends State<SchedulePage>
               const Align(
                 alignment: Alignment.bottomLeft,
                 child: Padding(
-                  padding: EdgeInsets.only(left: 8, bottom: 8),
+                  padding: EdgeInsets.only(left: 0, bottom: 8),
                   child: Text(
-                    'Consultation Mode',
+                    ' Consultation Mode',
                     style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
                   ),
                 ),
@@ -549,8 +588,7 @@ class _SchedulePageState extends State<SchedulePage>
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      SizedBox(width: size.width * 0.02),
-
+                      // SizedBox(width: size.width * 0.02),
                       _buildHorizontalRadioOption(
                         context,
                         value: FilterType.all,
@@ -588,36 +626,31 @@ class _SchedulePageState extends State<SchedulePage>
                   ),
                 ),
               ),
+              // Divider(),
 
               SizedBox(height: size.height * 0.01),
 
               // Apply and Close buttons
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
-                  SizedBox(width: size.width * 0.02),
-
+                  // SizedBox(width: size.width * 0.02),
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () => Navigator.pop(context),
                       child: const Text('Close'),
                     ),
                   ),
-                   SizedBox(width: size.width * 0.01),
+                  SizedBox(width: size.width * 0.01),
                   Expanded(
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.deepPurple,
                       ),
                       onPressed: () {
-                        // Combine both filters (status takes priority if both are selected)
-                        final combinedFilter =
-                            tempStatusFilter != FilterType.all
-                            ? tempStatusFilter
-                            : tempModeFilter;
-
                         Navigator.pop(context, {
-                          'filter': combinedFilter,
+                          'statusFilter': tempStatusFilter,
+                          'modeFilter': tempModeFilter,
                           'branch': tempBranchValue,
                           'date': tempSelectedDate,
                         });
@@ -628,7 +661,7 @@ class _SchedulePageState extends State<SchedulePage>
                       ),
                     ),
                   ),
-                  SizedBox(width: size.width * 0.01),
+                  // SizedBox(width: size.width * 0.01),
                 ],
               ),
               // const SizedBox(height: 8),
@@ -639,7 +672,7 @@ class _SchedulePageState extends State<SchedulePage>
     );
   }
 
-  Widget _buildHorizontalRadioOption(
+  Widget _buildHorizontalRadioOption( 
     BuildContext context, {
     required FilterType value,
     required FilterType groupValue,
@@ -651,7 +684,7 @@ class _SchedulePageState extends State<SchedulePage>
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: ChoiceChip(
-        showCheckmark: false, 
+        showCheckmark: false,
         avatar: null,
         label: Text(label, style: const TextStyle(fontSize: 14)),
         selected: isSelected,
@@ -679,167 +712,178 @@ class _SchedulePageState extends State<SchedulePage>
     super.build(context);
     final size = MediaQuery.of(context).size;
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      resizeToAvoidBottomInset: true,
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  // Back Button
-                  IconButton(
-                    icon: Icon(Icons.arrow_back, size: 20, color: Colors.black),
-                    onPressed: () => Navigator.pop(context),
-                  ),
+    super.build(context);
 
-                  // Title
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: [
-                        Text(
-                          "Consultants List (OP)",
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: Colors.black,
-                            fontWeight: FontWeight.bold,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                        ),
-                      ],
+  return WillPopScope(
+    onWillPop: () async {
+      // ❌ If session ended, block back button
+      if (_apiResponse.contains("Your session has ended")) {
+        return false; // prevent back navigation
+      }
+      return true; // otherwise allow normal back
+    },
+    child: Scaffold(
+        backgroundColor: Colors.white,
+        resizeToAvoidBottomInset: true,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    // Back Button
+                    IconButton(
+                      icon: Icon(Icons.arrow_back, size: 20, color: Colors.black),
+                      onPressed: () => Navigator.pop(context),
                     ),
-                  ),
-                ],
-              ),
-
-              ConsultantCardTopInfo(
-                selectedBranchValue: selectedBranchValue,
-                filteredConsultants: _filteredConsultants
-                    .cast<Map<String, dynamic>>(),
-              ),
-
-              Expanded(
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 10),
-                  padding: const EdgeInsets.only(top: 2),
-                  child: _isLoading
-                      ? ListView.builder(
-                          itemCount: 6,
-                          itemBuilder: (_, __) => shimmerLoadingCard(size),
-                        )
-                      : _filteredConsultants.isNotEmpty
-                      ? Scrollbar(
-                          controller: _horizontalController,
-                          thumbVisibility: false,
-                          trackVisibility: false,
-                          interactive: true,
-                          thickness: 4,
-                          radius: const Radius.circular(10),
-                          child: ListView.builder(
-                            controller: _horizontalController,
-                            itemCount: _filteredConsultants.length,
-                            itemBuilder: (context, index) {
-                              final c = _filteredConsultants[index];
-                              return ConsultantCard(
-                                consultant: c,
-                                size: size,
-                                searchQuery: _searchController.text,
-                                onTap: () async {
-                                  final status = (c['ConsultationStatus'] ?? '')
-                                      .toString()
-                                      .toLowerCase();
-
-                                  Future<void> refreshData() async {
-                                    setState(() {
-                                      _isLoading = true;
-                                      _searchController.clear();
-                                      FocusScope.of(context).unfocus();
-                                    });
-
-                                    await _fetchData();
-
-                                    setState(() {
-                                      _filteredConsultants = _consultants;
-                                      _isLoading = false;
-                                    });
-                                  }
-
-                                  if (status.contains('cancelled')) {
-                                    final shouldRefresh = await Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) =>
-                                            CancelOpDetailPage(
-                                              logId: widget.loginId,
-                                              consultant: c,
-                                              location: selectedBranchValue,
-                                              selectedDate: _selectedDate!,
-                                            ),
-                                      ),
-                                    );
-
-                                    if (shouldRefresh == true) {
-                                      await refreshData();
-                                    }
-                                  } else if (status.contains('leave')) {
-                                    final result = await Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (_) => LeaveEditPage(
-                                          logId: widget.loginId,
-                                          consultant: c,
-                                          location: selectedBranchValue,
-                                          selectedDate: _selectedDate!,
-                                        ),
-                                      ),
-                                    );
-
-                                    if (result == true) {
-                                      await refreshData();
-                                    }
-                                  } else {
-                                    _searchFocusNode.unfocus();
-                                    final result = await Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => EditPage(
-                                          logId: widget.loginId,
-                                          consultant: c,
-                                          location: selectedBranchValue,
-                                          selectedDate: _selectedDate!,
-                                        ),
-                                      ),
-                                    );
-
-                                    if (result == true) {
-                                      await refreshData();
-                                    }
-                                  }
-                                },
-                                selectedDate: _selectedDate!,
-                              );
-                            },
+      
+                    // Title
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Consultants List (OP)",
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Colors.black,
+                              fontWeight: FontWeight.bold,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
                           ),
-                        )
-                      : ListView(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          children: [
-                            SizedBox(height: size.height * 0.15),
-                            _buildEmptyMessage(),
-                          ],
-                        ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-
-              // Bottom Search Bar
-              _buildBottomSearchBar(size),
-            ],
+      
+                ConsultantCardTopInfo(
+                  selectedBranchValue: selectedBranchValue,
+                  filteredConsultants: _filteredConsultants
+                      .cast<Map<String, dynamic>>(),
+                ),
+      
+                Expanded(
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 10),
+                    padding: const EdgeInsets.only(top: 2),
+                    child: _isLoading
+                        ? ListView.builder(
+                            itemCount: 6,
+                            itemBuilder: (_, __) => shimmerLoadingCard(size),
+                          )
+                        : _filteredConsultants.isNotEmpty
+                        ? Scrollbar(
+                            controller: _horizontalController,
+                            thumbVisibility: false,
+                            trackVisibility: false,
+                            interactive: true,
+                            thickness: 4,
+                            radius: const Radius.circular(10),
+                            child: ListView.builder(
+                              controller: _horizontalController,
+                              itemCount: _filteredConsultants.length,
+                              itemBuilder: (context, index) {
+                                final c = _filteredConsultants[index];
+                                return ConsultantCard(
+                                  consultant: c,
+                                  size: size,
+                                  searchQuery: _searchController.text,
+                                  onTap: () async {
+                                    final status = (c['ConsultationStatus'] ?? '')
+                                        .toString()
+                                        .toLowerCase();
+      
+                                    Future<void> refreshData() async {
+                                      setState(() {
+                                        _isLoading = true;
+                                        _searchController.clear();
+                                        FocusScope.of(context).unfocus();
+                                      });
+      
+                                      await _fetchData();
+      
+                                      setState(() {
+                                        _filteredConsultants = _consultants;
+                                        _isLoading = false;
+                                      });
+                                    }
+      
+                                    if (status.contains('cancelled')) {
+                                      final shouldRefresh = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) =>
+                                              CancelOpDetailPage(
+                                                logId: widget.loginId,
+                                                consultant: c,
+                                                location: selectedBranchValue,
+                                                selectedDate: _selectedDate!,
+                                              ),
+                                        ),
+                                      );
+      
+                                      if (shouldRefresh == true) {
+                                        await refreshData();
+                                      }
+                                    } else if (status.contains('leave')) {
+                                      final result = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => LeaveEditPage(
+                                            logId: widget.loginId,
+                                            consultant: c,
+                                            location: selectedBranchValue,
+                                            selectedDate: _selectedDate!,
+                                          ),
+                                        ),
+                                      );
+      
+                                      if (result == true) {
+                                        await refreshData();
+                                      }
+                                    } else {
+                                      _searchFocusNode.unfocus();
+                                      final result = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) => EditPage(
+                                            logId: widget.loginId,
+                                            consultant: c,
+                                            location: selectedBranchValue,
+                                            selectedDate: _selectedDate!,
+                                          ),
+                                        ),
+                                      );
+      
+                                      if (result == true) {
+                                        await refreshData();
+                                      }
+                                    }
+                                  },
+                                  selectedDate: _selectedDate!,
+                                );
+                              },
+                            ),
+                          )
+                        : ListView(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            children: [
+                              SizedBox(height: size.height * 0.15),
+                              _buildEmptyMessage(),
+                            ],
+                          ),
+                  ),
+                ),
+      
+                // Bottom Search Bar
+                _buildBottomSearchBar(size),
+              ],
+            ),
           ),
         ),
       ),
@@ -946,8 +990,11 @@ class _SchedulePageState extends State<SchedulePage>
 
                       if (filterResult != null) {
                         setState(() {
-                          _selectedFilter =
-                              filterResult['filter'] ?? FilterType.all;
+                          _selectedStatusFilter =
+                              filterResult['statusFilter'] ?? FilterType.all;
+                          _selectedModeFilter =
+                              filterResult['modeFilter'] ?? FilterType.all;
+
                           selectedBranchValue =
                               filterResult['branch'] ?? selectedBranchValue;
                           if (filterResult['date'] != null) {
@@ -1041,79 +1088,79 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   Widget _buildEmptyMessage() {
-  String message = '';
+    String message = '';
 
-  final isSearchActive = _searchController.text.trim().isNotEmpty;
+    final isSearchActive = _searchController.text.trim().isNotEmpty;
 
-  if (isSearchActive && _filteredConsultants.isEmpty) {
-    message = 'No matching consultant found.';
-  } else {
-    switch (_selectedFilter) {
-      case FilterType.videoCall:
-        message = 'No video call doctors available.';
-        break;
-      case FilterType.direct:
-        message = 'No direct doctors available.';
-        break;
-      case FilterType.leave:
-        message = 'No consultants on leave.';
-        break;
-      case FilterType.cancelOp:
-        message = 'No consultants with canceled OP.';
-        break;
-      case FilterType.deferred:
-        message = 'No consultants with Deferred.';
-        break;
-      case FilterType.all:
-        if (_apiResponse.isNotEmpty) {
-          message = _apiResponse; // ✅ just read
+    if (isSearchActive && _filteredConsultants.isEmpty) {
+      message = 'No matching consultant found.';
+    } else {
+      if (_selectedStatusFilter != FilterType.all) {
+        switch (_selectedStatusFilter) {
+          case FilterType.leave:
+            message = 'No consultants on leave.';
+            break;
+          case FilterType.cancelOp:
+            message = 'No consultants with canceled OP.';
+            break;
+          case FilterType.deferred:
+            message = 'No consultants with deferred.';
+            break;
+          default:
+            message = '';
         }
-        break;
+      } else if (_selectedModeFilter != FilterType.all) {
+        switch (_selectedModeFilter) {
+          case FilterType.direct:
+            message = 'No direct doctors available.';
+            break;
+          case FilterType.videoCall:
+            message = 'No video call doctors available.';
+            break;
+          default:
+            message = '';
+        }
+      } else {
+        if (_apiResponse.isNotEmpty) {
+          message = _apiResponse; // fallback to API message
+        }
+      }
     }
-  }
 
-  if (message.isEmpty) return const SizedBox.shrink();
+    if (message.isEmpty) return const SizedBox.shrink();
 
-  return Center(
-    child: Padding(
-      padding: const EdgeInsets.only(top: 50),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.info_outline, size: 48, color: Colors.deepPurple),
-          const SizedBox(height: 12),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: Colors.deepPurple,
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.info_outline, size: 48, color: Colors.deepPurple),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.deepPurple,
+              ),
             ),
-          ),
-          if (message.contains("Your session has ended")) ...[
-            const SizedBox(height: 20),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+            if (message.contains("Your session has ended")) ...[
+              const SizedBox(height: 20),
+              Text(
+                "Automatically redirecting to login page in ${_countdown} seconds..",
+
+                style: const TextStyle(
+                  color: Colors.red,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
-              onPressed: () {
-                // 👉 Navigate to Login page
-                Navigator.push(context, MaterialPageRoute(builder: (context) => LoginPage()));
-              },
-              child: const Text(
-                "Log-In Again",
-                style: TextStyle(color: Colors.white),
-              ),
-            ),
-          ]
-        ],
+            ],
+          ],
+        ),
       ),
-    ),
-  );
-}
-
+    );
+  }
 }

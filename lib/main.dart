@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'pages/login.dart';
@@ -41,8 +42,12 @@ class MyApp extends StatelessWidget {
       color: Colors.deepPurple,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-         fontFamily: 'Poppins',
+        // Apply Poppins to all text
+        textTheme: GoogleFonts.poppinsTextTheme(),
+
+        fontFamily: 'Poppins',
         appBarTheme: AppBarTheme(
+         
           systemOverlayStyle: SystemUiOverlayStyle(
             statusBarColor: Colors.deepPurple,
             statusBarIconBrightness: Brightness.light,
@@ -51,8 +56,8 @@ class MyApp extends StatelessWidget {
         ),
       ),
       home:
-      //  GridDropdown()
-      SplashScreen(onInitializationComplete: checkLoginStatus),
+          //  GridDropdown()
+          SplashScreen(onInitializationComplete: checkLoginStatus),
     );
   }
 }

@@ -146,25 +146,27 @@ class _HomePageState extends State<HomePage> {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.start,
                 children: [
-                  Container(
-                    height: 50,
-                    width: 50,
-                    decoration: BoxDecoration(
-                      color: Colors.deepPurple,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Center(
-                      child: SvgPicture.asset(
-                        "assets/images/schedule.svg",
-                        color: Colors.white,
-                        width: 30,
-                        height: 30,
-                      ),
-                    ),
-                  ),
+                 SizedBox(
+  width: MediaQuery.of(context).size.width * 0.12,
+  height: MediaQuery.of(context).size.width * 0.12,
+  child: Container(
+    decoration: BoxDecoration(
+      color: Colors.deepPurple,
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Center(
+      child: SvgPicture.asset(
+        "assets/images/schedule.svg",
+        color: Colors.white,
+        width: MediaQuery.of(context).size.width * 0.07,
+        height: MediaQuery.of(context).size.width * 0.07,
+      ),
+    ),
+  ),
+),
                   SizedBox(width: size.width * 0.05),
                    Text(
-                    "Consultants",
+                    "Consultants Schedule (OP)",
                     style: TextStyle(fontSize: 16, color: Colors.black,fontWeight: FontWeight.bold),
                   ),
                 ],
