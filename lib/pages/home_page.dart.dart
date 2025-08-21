@@ -164,7 +164,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   SizedBox(width: size.width * 0.05),
                    Text(
-                    "Consultants Schedule (OP)",
+                    "Consultants",
                     style: TextStyle(fontSize: 16, color: Colors.black,fontWeight: FontWeight.bold),
                   ),
                 ],
