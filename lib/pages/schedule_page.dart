@@ -299,7 +299,7 @@ class _SchedulePageState extends State<SchedulePage>
             _apiResponse =
                 'Your session has ended. Please sign in again to continue using the app.';
             _apiMessageShown = false;
-            _countdown = 5; // reset countdown
+            _countdown = 10; // reset countdown
           });
 
           // 🚀 Start countdown
@@ -393,7 +393,6 @@ class _SchedulePageState extends State<SchedulePage>
                 children: [
                   Expanded(
                     child: AnimatedFancyDropdown2(
-                      
                       selectedValue: tempBranchValue,
                       items: dropdownBranch,
                       isExpanded: isBranchDropdownExpanded,
@@ -494,8 +493,8 @@ class _SchedulePageState extends State<SchedulePage>
                   ),
                 ],
               ),
-              // Divider(),
 
+              // Divider(),
               SizedBox(height: size.height * 0.01),
 
               // Status Filter Horizontal Radio Buttons
@@ -566,8 +565,8 @@ class _SchedulePageState extends State<SchedulePage>
                   ],
                 ),
               ),
-              // Divider(),
 
+              // Divider(),
               SizedBox(height: size.height * 0.01),
 
               // Consultation Mode Horizontal Radio Buttons
@@ -626,8 +625,8 @@ class _SchedulePageState extends State<SchedulePage>
                   ),
                 ),
               ),
-              // Divider(),
 
+              // Divider(),
               SizedBox(height: size.height * 0.01),
 
               // Apply and Close buttons
@@ -672,7 +671,7 @@ class _SchedulePageState extends State<SchedulePage>
     );
   }
 
-  Widget _buildHorizontalRadioOption( 
+  Widget _buildHorizontalRadioOption(
     BuildContext context, {
     required FilterType value,
     required FilterType groupValue,
@@ -714,15 +713,15 @@ class _SchedulePageState extends State<SchedulePage>
 
     super.build(context);
 
-  return WillPopScope(
-    onWillPop: () async {
-      // ❌ If session ended, block back button
-      if (_apiResponse.contains("Your session has ended")) {
-        return false; // prevent back navigation
-      }
-      return true; // otherwise allow normal back
-    },
-    child: Scaffold(
+    return WillPopScope(
+      onWillPop: () async {
+        // ❌ If session ended, block back button
+        if (_apiResponse.contains("Your session has ended")) {
+          return false; // prevent back navigation
+        }
+        return true; // otherwise allow normal back
+      },
+      child: Scaffold(
         backgroundColor: Colors.white,
         resizeToAvoidBottomInset: true,
         body: SafeArea(
@@ -735,10 +734,14 @@ class _SchedulePageState extends State<SchedulePage>
                   children: [
                     // Back Button
                     IconButton(
-                      icon: Icon(Icons.arrow_back, size: 20, color: Colors.black),
+                      icon: Icon(
+                        Icons.arrow_back,
+                        size: 20,
+                        color: Colors.black,
+                      ),
                       onPressed: () => Navigator.pop(context),
                     ),
-      
+
                     // Title
                     Expanded(
                       child: Column(
@@ -760,13 +763,13 @@ class _SchedulePageState extends State<SchedulePage>
                     ),
                   ],
                 ),
-      
+
                 ConsultantCardTopInfo(
                   selectedBranchValue: selectedBranchValue,
                   filteredConsultants: _filteredConsultants
                       .cast<Map<String, dynamic>>(),
                 ),
-      
+
                 Expanded(
                   child: Container(
                     margin: const EdgeInsets.symmetric(horizontal: 10),
@@ -794,39 +797,43 @@ class _SchedulePageState extends State<SchedulePage>
                                   size: size,
                                   searchQuery: _searchController.text,
                                   onTap: () async {
-                                    final status = (c['ConsultationStatus'] ?? '')
-                                        .toString()
-                                        .toLowerCase();
-      
+                                    final status =
+                                        (c['ConsultationStatus'] ?? '')
+                                            .toString()
+                                            .toLowerCase();
+
                                     Future<void> refreshData() async {
                                       setState(() {
                                         _isLoading = true;
                                         _searchController.clear();
                                         FocusScope.of(context).unfocus();
                                       });
-      
+
                                       await _fetchData();
-      
+
                                       setState(() {
                                         _filteredConsultants = _consultants;
                                         _isLoading = false;
                                       });
                                     }
-      
+
                                     if (status.contains('cancelled')) {
-                                      final shouldRefresh = await Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) =>
-                                              CancelOpDetailPage(
-                                                logId: widget.loginId,
-                                                consultant: c,
-                                                location: selectedBranchValue,
-                                                selectedDate: _selectedDate!,
-                                              ),
-                                        ),
-                                      );
-      
+                                      final shouldRefresh =
+                                          await Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  CancelOpDetailPage(
+                                                    logId: widget.loginId,
+                                                    consultant: c,
+                                                    location:
+                                                        selectedBranchValue,
+                                                    selectedDate:
+                                                        _selectedDate!,
+                                                  ),
+                                            ),
+                                          );
+
                                       if (shouldRefresh == true) {
                                         await refreshData();
                                       }
@@ -842,7 +849,7 @@ class _SchedulePageState extends State<SchedulePage>
                                           ),
                                         ),
                                       );
-      
+
                                       if (result == true) {
                                         await refreshData();
                                       }
@@ -859,7 +866,7 @@ class _SchedulePageState extends State<SchedulePage>
                                           ),
                                         ),
                                       );
-      
+
                                       if (result == true) {
                                         await refreshData();
                                       }
@@ -879,7 +886,7 @@ class _SchedulePageState extends State<SchedulePage>
                           ),
                   ),
                 ),
-      
+
                 // Bottom Search Bar
                 _buildBottomSearchBar(size),
               ],
@@ -1147,15 +1154,24 @@ class _SchedulePageState extends State<SchedulePage>
               ),
             ),
             if (message.contains("Your session has ended")) ...[
-              const SizedBox(height: 20),
-              Text(
-                "Automatically redirecting to login page in ${_countdown} seconds..",
-
-                style: const TextStyle(
-                  color: Colors.red,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                ),
+              // const SizedBox(height: 10),
+              Column(
+                children: [
+                  SizedBox(
+                    height: MediaQuery.of(context).size.height * 0.35,
+                    width:  MediaQuery.of(context).size.width,
+                    child: Image.asset("assets/images/re-login.jpg")),
+                  const SizedBox(height: 20),
+                  Text(
+                    "Automatically redirecting to login page in ${_countdown} seconds..",
+                  
+                    style: const TextStyle(
+                      color: Colors.red,
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
               ),
             ],
           ],
