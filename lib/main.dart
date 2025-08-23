@@ -4,15 +4,17 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'pages/login.dart';
 import 'pages/home_page.dart.dart';
+import 'pages/login.dart';
 import 'pages/splash_page.dart';
 
 void main() {
-  WidgetsFlutterBinding.ensureInitialized(); // Ensure binding is initialized
-  SystemChrome.setPreferredOrientations([
-    DeviceOrientation.portraitUp, // Lock to portrait mode, top of device up
-  ]).then((_) {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  // Lock to portrait
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((
+    _,
+  ) {
     runApp(const MyApp());
   });
 }
@@ -38,26 +40,21 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    SystemUiOverlayStyle(
+      statusBarColor: Colors.deepPurple, // status bar color
+      statusBarIconBrightness: Brightness.light, // white icons
+    );
     return MaterialApp(
       color: Colors.deepPurple,
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // Apply Poppins to all text
+        primaryColor: Colors.deepPurple,
+        scaffoldBackgroundColor: Colors.white,
         textTheme: GoogleFonts.poppinsTextTheme(),
 
-        fontFamily: 'Poppins',
-        appBarTheme: AppBarTheme(
-         
-          systemOverlayStyle: SystemUiOverlayStyle(
-            statusBarColor: Colors.deepPurple,
-            statusBarIconBrightness: Brightness.light,
-            statusBarBrightness: Brightness.dark,
-          ),
-        ),
+        // ✅ Force status bar deep purple on every screen
       ),
-      home:
-          //  GridDropdown()
-          SplashScreen(onInitializationComplete: checkLoginStatus),
+      home: SplashScreen(onInitializationComplete: checkLoginStatus),
     );
   }
 }

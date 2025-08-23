@@ -134,14 +134,14 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
     int hour = (_selectedHour ?? 8) % 12;
     if (_selectedAmPm == "PM") hour += 12;
     int minute = _selectedMinute ?? 0;
-    
+
     // Use the selected date from widget instead of current date
     DateTime startTime = DateTime(
-      widget.selectedDate.year, 
-      widget.selectedDate.month, 
-      widget.selectedDate.day, 
-      hour, 
-      minute
+      widget.selectedDate.year,
+      widget.selectedDate.month,
+      widget.selectedDate.day,
+      hour,
+      minute,
     );
 
     int durationHours = int.tryParse(selectedDurationValue.split(' ')[0]) ?? 1;
@@ -242,8 +242,16 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
       ),
       backgroundColor: Colors.white,
       bottomNavigationBar: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-        child: editDropdownButton(context),
+        padding: EdgeInsets.only(
+          left: 16,
+          right: 16,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 5,
+          top: 8,
+        ),
+        child: SafeArea(
+          // 👈 keeps above system nav bar
+          child: editDropdownButton(context),
+        ),
       ),
       body: Form(
         key: _formKey,
@@ -290,7 +298,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                           style: TextStyle(color: Colors.red),
                         ),
                       ),
-                    
+
                     // Show time selection only for certain statuses
                     if (selectedValue != "Select" && selectedValue != "Revoke")
                       Column(
@@ -305,7 +313,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                                 style: TextStyle(color: Colors.red),
                               ),
                             ),
-                          
+
                           SizedBox(height: size.height * 0.02),
                           AnimatedFancyDropdown(
                             selectedValue: selectedDurationValue,
@@ -314,13 +322,16 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                             onExpand: () {
                               setState(() {
                                 currentlyExpandedDropdownIndex =
-                                    currentlyExpandedDropdownIndex == 1 ? null : 1;
+                                    currentlyExpandedDropdownIndex == 1
+                                    ? null
+                                    : 1;
                               });
                             },
                             onChanged: (val) {
                               setState(() {
                                 selectedDurationValue = val;
-                                if (durationErrorText != null) durationErrorText = null;
+                                if (durationErrorText != null)
+                                  durationErrorText = null;
                                 currentlyExpandedDropdownIndex = null;
                               });
                             },
@@ -333,7 +344,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                                 style: TextStyle(color: Colors.red),
                               ),
                             ),
-                          
+
                           SizedBox(height: size.height * 0.02),
                           AnimatedFancyDropdown(
                             selectedValue: selectedReasonValue,
@@ -342,7 +353,9 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                             onExpand: () {
                               setState(() {
                                 currentlyExpandedDropdownIndex =
-                                    currentlyExpandedDropdownIndex == 2 ? null : 2;
+                                    currentlyExpandedDropdownIndex == 2
+                                    ? null
+                                    : 2;
                               });
                             },
                             onChanged: (val) {
@@ -361,7 +374,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                                 style: TextStyle(color: Colors.red),
                               ),
                             ),
-                          
+
                           // Show custom reason input only when "Others" is selected
                           if (selectedReasonValue == "Others")
                             Padding(
@@ -375,7 +388,8 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                                 onChanged: (value) {
                                   setState(() {
                                     customReason = value;
-                                    if (customReasonError != null) customReasonError = null;
+                                    if (customReasonError != null)
+                                      customReasonError = null;
                                   });
                                 },
                               ),
@@ -429,9 +443,9 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                   hint: Text("Hour"),
                 ),
               ),
-              
+
               Text(":", style: TextStyle(fontSize: 18)),
-              
+
               // Minute dropdown
               Expanded(
                 child: DropdownButtonFormField<int>(
@@ -453,7 +467,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                   hint: Text("Min"),
                 ),
               ),
-              
+
               // AM/PM dropdown
               Expanded(
                 child: DropdownButtonFormField<String>(
@@ -497,24 +511,26 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                   statusError = 'Please select a Status';
                   isValid = false;
                 }
-                
+
                 // Additional validation for non-revoke actions
                 if (selectedValue != "Select" && selectedValue != "Revoke") {
-                  if (_selectedHour == null || _selectedMinute == null || _selectedAmPm == null) {
+                  if (_selectedHour == null ||
+                      _selectedMinute == null ||
+                      _selectedAmPm == null) {
                     timeErrorText = 'Please select a time';
                     isValid = false;
                   }
-                  
+
                   if (selectedDurationValue == 'Duration') {
                     durationErrorText = 'Please select duration';
                     isValid = false;
                   }
-                  
+
                   if (selectedReasonValue == 'Select') {
                     reasonError = 'Please select a reason';
                     isValid = false;
                   }
-                  
+
                   if (selectedReasonValue == 'Others' && customReason.isEmpty) {
                     customReasonError = 'Please specify the reason';
                     isValid = false;

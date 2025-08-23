@@ -25,7 +25,7 @@ class ConsultantCard extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        height: size.height * 0.15,
+        height: size.height * 0.14,
         child: Card(
           color: Colors.white,
           clipBehavior: Clip.antiAlias,
@@ -43,7 +43,8 @@ class ConsultantCard extends StatelessWidget {
                   MediaQuery.of(context).size.height * 0.0, // 2% of height
             ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 const SizedBox(width: 6),
                 Row(
@@ -114,7 +115,7 @@ class ConsultantCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: (c['Specializations'].toString().length > 37)
+                      child: (c['Specializations'].toString().length > 26)
                           ? Container(
                               height: size.height * 0.03,
                               alignment: Alignment.centerLeft,

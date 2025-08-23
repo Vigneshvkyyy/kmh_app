@@ -254,6 +254,7 @@ class _SchedulePageState extends State<SchedulePage>
             _filteredConsultants.clear();
 
             if (jsonData is List && jsonData.isNotEmpty) {
+              print(jsonData);
               // Process each consultant to check slot times
               _consultants = jsonData.map((consultant) {
                 final opSlotTime = consultant['OPSlotTime']?.toString();
@@ -264,11 +265,21 @@ class _SchedulePageState extends State<SchedulePage>
                     opSlotTime != aopSlotTime) {
                   consultant['ConsultationStatus'] = 'Deferred';
                 }
+                if (consultant['ConsultationStatusCode'] == 5 &&
+                    opSlotTime != aopSlotTime) {
+                  consultant['ConsultationStatus'] = 'Leave';
+                }
+                if (consultant['ConsultationStatusCode'] == -1 &&
+                    opSlotTime != aopSlotTime) {
+                  consultant['ConsultationStatus'] = 'Cancelled';
+                }
+
+                // }
                 return consultant;
               }).toList();
 
               // ✅ keep mapped list
-              _consultants = jsonData;
+              // _consultants = jsonData;
               _applyFilter();
 
               // ✅ reset response state
@@ -419,7 +430,7 @@ class _SchedulePageState extends State<SchedulePage>
                         context: context,
                         initialDate: tempSelectedDate ?? now,
                         firstDate: now,
-                        lastDate: now.add(const Duration(days: 30)),
+                          lastDate: DateTime(now.year, now.month + 3, now.day),
                         helpText: '',
                         initialEntryMode: DatePickerEntryMode.calendarOnly,
                         builder: (context, child) {
@@ -681,7 +692,7 @@ class _SchedulePageState extends State<SchedulePage>
     final isSelected = value == groupValue;
 
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.only(right: 6),
       child: ChoiceChip(
         showCheckmark: false,
         avatar: null,
@@ -708,6 +719,7 @@ class _SchedulePageState extends State<SchedulePage>
 
   @override
   Widget build(BuildContext context) {
+    
     super.build(context);
     final size = MediaQuery.of(context).size;
 
@@ -722,7 +734,8 @@ class _SchedulePageState extends State<SchedulePage>
         return true; // otherwise allow normal back
       },
       child: Scaffold(
-        backgroundColor: Colors.white,
+        
+        // backgroundColor: Colors.white,
         resizeToAvoidBottomInset: true,
         body: SafeArea(
           child: Padding(
@@ -1142,7 +1155,11 @@ class _SchedulePageState extends State<SchedulePage>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.info_outline, size: 48, color: Colors.deepPurple),
+            // Icon(Icons.info_outline, size: 48, color: Colors.deepPurple),
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.35,
+              width: MediaQuery.of(context).size.width,
+              child: Image.asset("assets/images/vector.jpg")),
             const SizedBox(height: 12),
             Text(
               message,
@@ -1150,7 +1167,7 @@ class _SchedulePageState extends State<SchedulePage>
               style: const TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: Colors.deepPurple,
+                color: Colors.red,
               ),
             ),
             if (message.contains("Your session has ended")) ...[
@@ -1159,12 +1176,13 @@ class _SchedulePageState extends State<SchedulePage>
                 children: [
                   SizedBox(
                     height: MediaQuery.of(context).size.height * 0.35,
-                    width:  MediaQuery.of(context).size.width,
-                    child: Image.asset("assets/images/re-login.jpg")),
+                    width: MediaQuery.of(context).size.width,
+                    child: Image.asset("assets/images/re-login.jpg"),
+                  ),
                   const SizedBox(height: 20),
                   Text(
                     "Automatically redirecting to login page in ${_countdown} seconds..",
-                  
+
                     style: const TextStyle(
                       color: Colors.red,
                       fontSize: 13,

@@ -397,7 +397,7 @@ class _EditPageState extends State<EditPage> {
     // 🔹 Location
     final locationId = branchLocationMap[widget.location.trim()] ?? "300300";
 
-    print("📝 Reason/Remarks: $selectedReasonValue $customReason ");
+    // print("📝 Reason/Remarks: $selectedReasonValue $customReason ");
 
     final queryParams = {
       "VisitId": (widget.consultant["VisitId"] ?? "").toString(),
@@ -441,10 +441,15 @@ class _EditPageState extends State<EditPage> {
     final decode = jsonDecode(responseBody);
     _handleResponse(decode);
 
-    print("🔄 Sending update to API with Location ID: $locationId");
-    print("📅 VisitDate: ${startTime.toIso8601String()}");
-    print("📅 VisitEndDate: ${endTime.toIso8601String()}");
+    print("📥 Response code: ${response.statusCode}");
+    print("📥 Response body: $responseBody");
+
+    // print("🔄 Sending update to API with Location ID: $locationId");
+    // print("📅 VisitDate: ${startTime.toIso8601String()}");
+    // print("📅 VisitEndDate: ${endTime.toIso8601String()}");
   }
+
+  //==========================================================================
 
   void _handleResponse(Map<String, dynamic> decode) {
     print("✅ Status: $selectedValue");
@@ -490,20 +495,22 @@ class _EditPageState extends State<EditPage> {
     return Scaffold(
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
-        surfaceTintColor: Colors.white,
+        surfaceTintColor: Colors.white,   
         backgroundColor: Colors.white,
         title: Text('Edit Schedule'),
         centerTitle: true,
       ),
-      backgroundColor: Colors.white,
+      // backgroundColor: Colors.white,
       bottomNavigationBar: Padding(
         padding: EdgeInsets.only(
           left: 16,
           right: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 5,
           top: 8,
         ),
-        child: editDropdownButton(context),
+        child: SafeArea( // 👈 keeps above system nav bar
+      child: editDropdownButton(context),
+    ),
       ),
       body: Form(
         key: _formKey,
@@ -540,6 +547,16 @@ class _EditPageState extends State<EditPage> {
                           selectedValue = val;
                           statusError = null;
                           currentlyExpandedIndex = null;
+
+                          if (val != "Deferred") {
+                            // Reset deferred-specific fields
+                            _selectedHour = null;
+                            _selectedMinute = null;
+                            _selectedAmPm = null;
+                            selectedDurationValue = "Select OPDuration";
+                            timeErrorText = null;
+                            durationErrorText = null;
+                          }
                         });
                       },
                     ),
@@ -576,18 +593,17 @@ class _EditPageState extends State<EditPage> {
                               : 1;
                         });
                       },
-                     onChanged: (val) {
-  setState(() {
-    selectedReasonValue = val;
-    reasonError = null;
-    customReasonError = null; // <-- clear error
-    if (val != 'Others') {
-      customReason = ''; // optionally clear text
-    }
-    currentlyExpandedIndex = null;
-  });
-},
-
+                      onChanged: (val) {
+                        setState(() {
+                          selectedReasonValue = val;
+                          reasonError = null;
+                          customReasonError = null; // <-- clear error
+                          if (val != 'Others') {
+                            customReason = ''; // optionally clear text
+                          }
+                          currentlyExpandedIndex = null;
+                        });
+                      },
                     ),
 
                     if (reasonError != null)
@@ -629,7 +645,6 @@ class _EditPageState extends State<EditPage> {
                                   setState(() {
                                     customReason = value;
                                     customReasonError = null;
-                                   
                                   });
                                 },
                                 maxLines: 3,
@@ -789,7 +804,7 @@ class _EditPageState extends State<EditPage> {
                     displayTime.toString(),
                     style: GoogleFonts.poppins(
                       fontSize: 14,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w400,
                       color: Colors.black,
                     ),
                     overflow: TextOverflow.ellipsis,

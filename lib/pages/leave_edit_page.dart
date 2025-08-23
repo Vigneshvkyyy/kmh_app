@@ -133,14 +133,14 @@ class _LeaveEditPageState extends State<LeaveEditPage> {
     int hour = (_selectedHour ?? 8) % 12;
     if (_selectedAmPm == "PM") hour += 12;
     int minute = _selectedMinute ?? 0;
-    
+
     // FIXED: Use the selected date from widget instead of current date
     DateTime startTime = DateTime(
-      widget.selectedDate.year, 
-      widget.selectedDate.month, 
-      widget.selectedDate.day, 
-      hour, 
-      minute
+      widget.selectedDate.year,
+      widget.selectedDate.month,
+      widget.selectedDate.day,
+      hour,
+      minute,
     );
 
     int durationHours = int.tryParse(selectedDurationValue.split(' ')[0]) ?? 1;
@@ -284,11 +284,14 @@ class _LeaveEditPageState extends State<LeaveEditPage> {
                     ),
 
                     if (statusError != null)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8, top: 4),
-                        child: Text(
-                          statusError!,
-                          style: TextStyle(color: Colors.red),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Padding(
+                          padding: const EdgeInsets.only(left: 8, top: 4),
+                          child: Text(
+                            statusError!,
+                            style: TextStyle(color: Colors.red, fontSize: 12),
+                          ),
                         ),
                       ),
 

@@ -165,7 +165,7 @@ Widget _buildGridItem(BuildContext context, String val, bool isSelected) {
       onTap: () => _openDropdownPopup(context),
       child: Container(
         width: size.width,
-        height: size.height * 0.08,
+        height: size.height * 0.07,
         alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
@@ -183,7 +183,7 @@ Widget _buildGridItem(BuildContext context, String val, bool isSelected) {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(selectedValue, style: const TextStyle(fontSize: 16)),
+            Text(selectedValue, style:  TextStyle(fontSize: 14,fontWeight: FontWeight.bold,color: Colors.black)),
           ],
         ),
       ),
