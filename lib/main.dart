@@ -40,10 +40,6 @@ class MyApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    SystemUiOverlayStyle(
-      statusBarColor: Colors.deepPurple, // status bar color
-      statusBarIconBrightness: Brightness.light, // white icons
-    );
     return MaterialApp(
       color: Colors.deepPurple,
       debugShowCheckedModeBanner: false,

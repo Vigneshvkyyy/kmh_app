@@ -495,8 +495,8 @@ class _EditPageState extends State<EditPage> {
     return Scaffold(
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
-        surfaceTintColor: Colors.white,   
-        backgroundColor: Colors.white,
+        // surfaceTintColor: Colors.white,   
+        backgroundColor: Colors.grey.shade100,
         title: Text('Edit Schedule'),
         centerTitle: true,
       ),

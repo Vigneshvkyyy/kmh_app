@@ -137,13 +137,13 @@ class _LoginPageState extends State<LoginPage> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('groupText', groupText);
 
-        print("OTP Response:33333333333333 ${jsonData["GroupText"]}");
+        // print("OTP Response:33333333333333 ${jsonData["GroupText"]}");
 
-        final otpMsg = jsonData['Text'] ?? 'OTP sent';
+        // final otpMsg = jsonData['Text'] ?? 'OTP sent';
         final otpVal = jsonData['Value'] ?? '';
 
-        debugPrint('OTP Message:00000000000000 $otpMsg');
-        debugPrint('OTP Value:11111111111111 $otpVal');
+        // debugPrint('OTP Message:00000000000000 $otpMsg');
+        // debugPrint('OTP Value:11111111111111 $otpVal');
 
         if (mounted) {
           // ScaffoldMessenger.of(context).showSnackBar(
@@ -208,9 +208,9 @@ class _LoginPageState extends State<LoginPage> {
         final contents = await response.transform(utf8.decoder).join();
         final jsonData = json.decode(contents);
 
-        debugPrint(
-          "OTP Verify Response'''''''''''''''''''': ${jsonData["Text"]}",
-        );
+        // debugPrint(
+        //   "OTP Verify Response'''''''''''''''''''': ${jsonData["Text"]}",
+        // );
 
         final int value = jsonData["Value"] ?? 0;
         final String message = jsonData["Text"] ?? "Unknown error";

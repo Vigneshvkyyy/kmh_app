@@ -271,7 +271,7 @@ class ConsultantCard extends StatelessWidget {
             text: source.substring(startIndex, endIndex),
             style: TextStyle(
               color: Colors.black,
-              backgroundColor: Colors.grey.shade500,
+              backgroundColor: Colors.grey.shade400,
               fontWeight: FontWeight.bold,
             ),
           ),

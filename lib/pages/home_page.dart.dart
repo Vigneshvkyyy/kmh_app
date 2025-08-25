@@ -18,29 +18,27 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  
   @override
   Widget build(BuildContext context) {
-     
-
     print("[[[[[[[[[[[[[[[ login ID${widget.loginId}");
     var size = MediaQuery.of(context).size;
 
     return Scaffold(
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        iconTheme: IconThemeData(size: 30, color: Colors.deepPurple),
+        backgroundColor: Colors.grey.shade100, // AppBar stays white
+        surfaceTintColor: Colors.white, // remove Material3 tint
+        elevation: 0,
+        iconTheme: const IconThemeData(size: 30, color: Colors.deepPurple),
         title: Text(
           'Dr.Kamakshi Memorial Hospital',
           style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
         ),
         centerTitle: true,
-        elevation: 0,
       ),
 
       drawer: MyDrawerWidget(loginData: widget.loginData),
-      // backgroundColor: Colors.white,
 
+      // backgroundColor: Colors.white,
       body: Column(
         children: [
           // SizedBox(height: size.height * 0.05),
