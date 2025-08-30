@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:kmh_my_app/widgets/animated_dropdown_widget.dart';
+import 'package:kmh_my_app/core/widgets/animated_dropdown_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../widgets/doctor_detail_widget.dart';
@@ -192,12 +192,12 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
     final responseBody = await response.transform(utf8.decoder).join();
     final decode = jsonDecode(responseBody);
     _handleResponse(decode);
-    print("🔄 Sending update to API with Location ID: $locationId");
+    // print("🔄 Sending update to API with Location ID: $locationId");
   }
 
   void _handleResponse(Map<String, dynamic> decode) {
     if (["Deferred", "Leave", "Cancel OP", "Revoke"].contains(selectedValue)) {
-      print("[[[[[[[[[[[[[[[[[[[[[[${decode["Text"]}");
+      // print("[[[[[[[[[[[[[[[[[[[[[[${decode["Text"]}");
       if (context.mounted) {
         showDialog(
           context: context,
@@ -262,11 +262,12 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                 child: Column(
                   children: [
                     SizedBox(
-                      child: UltraDoctorCard(
+                      child: DoctorDetailsWidget(
                         consultant: consultant,
                         slotDate: slotDate,
                         slotTime: slotTime,
                         location: widget.location,
+                         editedBy: widget.logId
                       ),
                     ),
 

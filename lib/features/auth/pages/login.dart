@@ -6,10 +6,10 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'package:kmh_my_app/services/api_service.dart';
+import 'package:kmh_my_app/features/auth/widgets/api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'home_page.dart.dart';
+import '../../home/pages/home_page.dart.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -84,7 +84,10 @@ class _LoginPageState extends State<LoginPage> {
     try {
       final response = await ApiService.instance.getJson(apiUrl);
 
+
       if (response is Map && response['AuthenticationCode'] == 1) {
+      print("[[[[[[[[[[00]]]]]]]]]]  ${response['UserAuthToken']}");
+
         setState(() {
           _showOtp = true;
           _loginData = response.cast<String, dynamic>();
@@ -137,21 +140,12 @@ class _LoginPageState extends State<LoginPage> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('groupText', groupText);
 
-        // print("OTP Response:33333333333333 ${jsonData["GroupText"]}");
-
-        // final otpMsg = jsonData['Text'] ?? 'OTP sent';
+    
         final otpVal = jsonData['Value'] ?? '';
 
-        // debugPrint('OTP Message:00000000000000 $otpMsg');
-        // debugPrint('OTP Value:11111111111111 $otpVal');
 
         if (mounted) {
-          // ScaffoldMessenger.of(context).showSnackBar(
-          //   SnackBar(
-          //     content: Text('$otpMsg\nOTP: $otpVal'),
-          //     duration: const Duration(seconds: 2), // 👈 show for 3 seconds
-          //   ),
-          // );
+         
 
           _otpController.text = otpVal.toString();
         }
@@ -182,7 +176,6 @@ class _LoginPageState extends State<LoginPage> {
     final prefs = await SharedPreferences.getInstance();
     groupText = prefs.getString('groupText') ?? '';
 
-    print("OTP Response GroupText000000000000000000000: $groupText");
 
     final apiUrl = Uri(
       scheme: "http",
@@ -195,10 +188,7 @@ class _LoginPageState extends State<LoginPage> {
         "RequestType": groupText,
       },
     );
-    print("RequestId: ${apiUrl.queryParameters['RequestId']}");
-    print("OTP: ${apiUrl.queryParameters['OTP']}");
-    print("RequestType: ${apiUrl.queryParameters['RequestType']}");
-
+    
     try {
       final client = HttpClient();
       final request = await client.getUrl(apiUrl);
@@ -208,9 +198,7 @@ class _LoginPageState extends State<LoginPage> {
         final contents = await response.transform(utf8.decoder).join();
         final jsonData = json.decode(contents);
 
-        // debugPrint(
-        //   "OTP Verify Response'''''''''''''''''''': ${jsonData["Text"]}",
-        // );
+      
 
         final int value = jsonData["Value"] ?? 0;
         final String message = jsonData["Text"] ?? "Unknown error";

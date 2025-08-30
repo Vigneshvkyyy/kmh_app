@@ -3,9 +3,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/svg.dart';
-import 'package:kmh_my_app/widgets/drawer_widget.dart';
+import 'package:kmh_my_app/features/home/widgets/drawer_widget.dart';
 
-import 'schedule_page.dart';
+import '../../schedule/pages/schedule_page.dart';
 
 class HomePage extends StatefulWidget {
   final String loginId;
@@ -20,7 +20,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
-    print("[[[[[[[[[[[[[[[ login ID${widget.loginId}");
+    // print("[[[[[[[[[[[[[[[ login ID${widget.loginId}");
     var size = MediaQuery.of(context).size;
 
     return Scaffold(

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../pages/login.dart';
+import '../../auth/pages/login.dart';
 
 class MyDrawerWidget extends StatelessWidget {
   final Map<String, dynamic> loginData;

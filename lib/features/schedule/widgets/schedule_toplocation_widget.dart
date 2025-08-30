@@ -64,15 +64,7 @@ class _ConsultantCardTopInfoState extends State<ConsultantCardTopInfo>
   @override
   Widget build(BuildContext context) {
     // final size = MediaQuery.of(context).size;
-    final slotTime =
-        (widget.filteredConsultants.isNotEmpty &&
-            widget.filteredConsultants[0]['OPSlotTime'] != null)
-        ? widget.filteredConsultants[0]['OPSlotTime']
-              .toString()
-              .split(' ')
-              .first
-        : widget.selectedDate.toString();
-    print('[[[[[[[[[[[[[[[[[[[[[[[[[[${slotTime}');
+    // print('[[[[[[[[[[[[[[[[[[[[[[[[[[${slotTime}');
     return SlideTransition(
       position: _slideAnimation,
       child: FadeTransition(

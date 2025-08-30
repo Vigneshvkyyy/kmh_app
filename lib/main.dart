@@ -4,9 +4,9 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'pages/home_page.dart.dart';
-import 'pages/login.dart';
-import 'pages/splash_page.dart';
+import 'features/home/pages/home_page.dart.dart';
+import 'features/auth/pages/login.dart';
+import 'features/auth/pages/splash_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

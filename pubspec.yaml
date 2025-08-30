@@ -33,7 +33,7 @@ flutter_launcher_icons:
 
 flutter_native_splash:
   color: "#FFFFFF"
-  image: assets/images/logo_color.png
+  image: assets/images/logo.png
   android: true
   ios: true
   fullscreen: true

@@ -1,5 +1,3 @@
-// ignore_for_file: public_member_api_docs, sort_constructors_first
-// ignore_for_file: use_build_context_synchronously
 
 import 'dart:convert';
 import 'dart:io';
@@ -8,7 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../widgets/animated_dropdown_widget.dart';
+import '../../../core/widgets/animated_dropdown_widget.dart';
 import '../widgets/doctor_detail_widget.dart';
 import '../widgets/op_duration_widget.dart';
 
@@ -176,7 +174,6 @@ class _EditPageState extends State<EditPage> {
                         style: TextStyle(
                           fontSize: 14,
                           color: Colors.black,
-                          fontFamily: 'YourFontName',
                         ),
                       ),
                       content: StatefulBuilder(
@@ -207,7 +204,6 @@ class _EditPageState extends State<EditPage> {
                                             isExpanded: true,
                                             value: tempHour,
                                             style: TextStyle(
-                                              fontFamily: 'YourFontName',
                                               color: Colors.black,
                                             ),
                                             dropdownColor: Colors.white,
@@ -247,7 +243,6 @@ class _EditPageState extends State<EditPage> {
                                             isExpanded: true,
                                             value: tempMinute,
                                             style: TextStyle(
-                                              fontFamily: 'YourFontName',
                                               color: Colors.black,
                                             ),
                                             dropdownColor: Colors.white,
@@ -289,7 +284,6 @@ class _EditPageState extends State<EditPage> {
                                             isExpanded: true,
                                             value: tempAmPm,
                                             style: TextStyle(
-                                              fontFamily: 'YourFontName',
                                               color: Colors.black,
                                             ),
                                             dropdownColor: Colors.white,
@@ -320,7 +314,6 @@ class _EditPageState extends State<EditPage> {
                           child: Text(
                             'Cancel',
                             style: TextStyle(
-                              fontFamily: 'YourFontName',
                               color: Colors.deepPurple,
                             ),
                           ),
@@ -344,7 +337,6 @@ class _EditPageState extends State<EditPage> {
                           child: Text(
                             'OK',
                             style: TextStyle(
-                              fontFamily: 'YourFontName',
                               color: Colors.white,
                             ),
                           ),
@@ -359,6 +351,25 @@ class _EditPageState extends State<EditPage> {
         );
       },
     );
+  }
+
+  // Fix the duration parsing issue here
+  Duration _parseDuration(String durationString) {
+    if (durationString.contains(":")) {
+      // Handle format like "01:30 hr"
+      List<String> parts = durationString.split(':');
+      int hours = int.tryParse(parts[0]) ?? 0;
+      int minutes = int.tryParse(parts[1].split(' ')[0]) ?? 0;
+      return Duration(hours: hours, minutes: minutes);
+    } else if (durationString.contains("Min")) {
+      // Handle format like "45 Min"
+      int minutes = int.tryParse(durationString.split(' ')[0]) ?? 0;
+      return Duration(minutes: minutes);
+    } else {
+      // Handle format like "1 Hrs" or "2 hour"
+      int hours = int.tryParse(durationString.split(' ')[0]) ?? 1;
+      return Duration(hours: hours);
+    }
   }
 
   Future<void> _postData(DateTime selectedDate) async {
@@ -390,14 +401,12 @@ class _EditPageState extends State<EditPage> {
       minute,
     );
 
-    // 🔹 Duration
-    int durationHours = int.tryParse(selectedDurationValue.split(' ')[0]) ?? 1;
-    DateTime endTime = startTime.add(Duration(hours: durationHours));
+    // 🔹 Duration - Fixed parsing
+    Duration duration = _parseDuration(selectedDurationValue);
+    DateTime endTime = startTime.add(duration);
 
     // 🔹 Location
     final locationId = branchLocationMap[widget.location.trim()] ?? "300300";
-
-    // print("📝 Reason/Remarks: $selectedReasonValue $customReason ");
 
     final queryParams = {
       "VisitId": (widget.consultant["VisitId"] ?? "").toString(),
@@ -443,20 +452,12 @@ class _EditPageState extends State<EditPage> {
 
     print("📥 Response code: ${response.statusCode}");
     print("📥 Response body: $responseBody");
-
-    // print("🔄 Sending update to API with Location ID: $locationId");
-    // print("📅 VisitDate: ${startTime.toIso8601String()}");
-    // print("📅 VisitEndDate: ${endTime.toIso8601String()}");
   }
 
   //==========================================================================
 
   void _handleResponse(Map<String, dynamic> decode) {
-    print("✅ Status: $selectedValue");
-    print("✅ Response Text: ${decode["Text"]}");
-
     if (["Deferred", "Leave", "Cancel OP"].contains(selectedValue)) {
-      print("[[[[[[[[[[[[[[[[[[[[[[${decode["Text"]}");
       if (context.mounted) {
         showDialog(
           context: context,
@@ -495,7 +496,7 @@ class _EditPageState extends State<EditPage> {
     return Scaffold(
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
-        // surfaceTintColor: Colors.white,   
+        surfaceTintColor: Colors.white,   
         backgroundColor: Colors.grey.shade100,
         title: Text('Edit Schedule'),
         centerTitle: true,
@@ -517,16 +518,17 @@ class _EditPageState extends State<EditPage> {
         child: consultant.isEmpty
             ? Center(child: CircularProgressIndicator())
             : SingleChildScrollView(
-                padding: EdgeInsets.all(16),
+                padding: EdgeInsets.symmetric(horizontal: 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     SizedBox(
-                      child: UltraDoctorCard(
+                      child: DoctorDetailsWidget(
                         consultant: consultant,
                         slotDate: slotDate,
                         slotTime: slotTime,
                         location: widget.location,
+                        editedBy: widget.logId
                       ),
                     ),
 

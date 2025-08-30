@@ -1,0 +1,760 @@
+// ignore_for_file: unused_field, non_constant_identifier_names, deprecated_member_use, use_build_context_synchronously, avoid_print, unnecessary_brace_in_string_interps
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/widgets/bottom_search_bar.dart';
+import '../widgets/consultant_card_widget.dart';
+import '../widgets/consultant_filter_dialog.dart';
+import 'cancelled_edit_page.dart';
+import 'edit_schedule_page.dart';
+import 'leave_edit_page.dart';
+import '../widgets/schedule_toplocation_widget.dart';
+import '../../../core/widgets/shimmer_widget.dart';
+import '../../auth/pages/login.dart';
+
+class SchedulePage extends StatefulWidget {
+  final String loginId;
+  final Map<String, dynamic> loginDatas;
+
+  const SchedulePage({
+    super.key,
+    required this.loginId,
+    required this.loginDatas,
+  });
+
+  @override
+  State<SchedulePage> createState() => _SchedulePageState();
+}
+
+class _SchedulePageState extends State<SchedulePage>
+    with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+
+  bool _isLoading = false;
+  DateTime? _selectedDate;
+  final TextEditingController _dateController = TextEditingController();
+  final TextEditingController _searchController = TextEditingController();
+  final FocusNode _searchFocusNode = FocusNode();
+
+  final ScrollController _horizontalController = ScrollController();
+
+  String timeRange = '';
+  String _apiResponse = '';
+  List<dynamic> _consultants = [];
+  List<dynamic> _filteredConsultants = [];
+
+  FilterType _selectedStatusFilter = FilterType.all;
+  FilterType _selectedModeFilter = FilterType.all;
+
+  bool get _isFilterActive =>
+      _selectedStatusFilter != FilterType.all ||
+      _selectedModeFilter != FilterType.all;
+
+  // branch
+  String selectedBranchValue = 'Pallikaranai';
+  String? BranchErrorText;
+  bool _apiMessageShown = false;
+
+  // timer
+  int _countdown = 5;
+  Timer? _countdownTimer;
+
+  final List<String> dropdownBranch = [
+    "Pallikaranai",
+    "Adyar",
+    "Medavakkam",
+    "Siruseri",
+  ];
+
+  final Map<String, String> branchLocationMap = {
+    "Pallikaranai": "300300",
+    "Adyar": "200300",
+    "Medavakkam": "500500",
+    "Siruseri": "900900",
+  };
+
+  @override
+  void initState() {
+    super.initState();
+    _isLoading = true; // Set loading to true initially
+    final now = DateTime.now();
+    _selectedDate = now;
+    _dateController.text = _formatDate(_selectedDate!);
+    _searchController.addListener(_onSearchChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _searchFocusNode.unfocus();
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      _consultants.clear();
+      _filteredConsultants.clear();
+      _apiResponse = '';
+      await _fetchData();
+    });
+  }
+
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    _dateController.dispose();
+    _searchController.dispose();
+    _searchFocusNode.dispose();
+    super.dispose();
+  }
+
+  // -------------------- Helpers --------------------
+  String _formatDate(DateTime date) {
+    return DateFormat('dd-MM-yyyy').format(date);
+  }
+
+  void _onSearchChanged() => _applyFilter();
+
+  void _applyFilter() {
+    final query = _searchController.text.toLowerCase();
+    setState(() {
+      _filteredConsultants = _consultants.where((c) {
+        final name = (c['ConsultantName'] ?? '').toString().toLowerCase();
+        final speciality = (c['Specializations'] ?? '')
+            .toString()
+            .toLowerCase();
+        final rawStatus = (c['ConsultationStatus'] ?? '')
+            .toString()
+            .toLowerCase();
+        final normalizedStatus = rawStatus.replaceAll(RegExp(r'\s+|-|_'), '');
+
+        final matchesSearch =
+            query.isEmpty || name.contains(query) || speciality.contains(query);
+
+        bool matchesStatus = true;
+        bool matchesMode = true;
+
+        // Status filter logic
+        if (_selectedStatusFilter != FilterType.all) {
+          switch (_selectedStatusFilter) {
+            case FilterType.leave:
+              matchesStatus = normalizedStatus.contains('leave');
+              break;
+            case FilterType.cancelOp:
+              matchesStatus = normalizedStatus.contains('cancel');
+              break;
+            case FilterType.deferred:
+              matchesStatus = normalizedStatus.contains('deferred');
+              break;
+            default:
+              matchesStatus = true;
+          }
+        }
+
+        // Mode filter logic
+        if (_selectedModeFilter != FilterType.all) {
+          final mode = c['ConsultationMode']?.toString();
+          switch (_selectedModeFilter) {
+            case FilterType.direct:
+              matchesMode = (mode == '0');
+              break;
+            case FilterType.videoCall:
+              matchesMode = (mode == '1');
+              break;
+            default:
+              matchesMode = true;
+          }
+        }
+
+        return matchesSearch && matchesStatus && matchesMode;
+      }).toList();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _applyFilter();
+  }
+
+  // -------------------- API --------------------
+  Future<void> _fetchData() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isLoggedIn', true);
+    await prefs.setString('loginId', widget.loginId);
+    await prefs.setString('firstId', widget.loginDatas['LoginId'].toString());
+    await prefs.setString('loginData', jsonEncode(widget.loginDatas));
+
+    setState(() {
+      _isLoading = true; // start shimmer
+    });
+
+    if (_selectedDate != null) {
+      final locationId =
+          branchLocationMap[selectedBranchValue.trim()] ?? "300300";
+
+      final queryParams = {
+        "fdate": _formatDate(_selectedDate!),
+        "tdate": _formatDate(_selectedDate!),
+        "locationid": locationId,
+      };
+
+      final apiUrl = Uri(
+        scheme: "http",
+        host: "111.93.118.27",
+        port: 80,
+        path: "KmhIApi/aircare/v1/consultant/schedule/v1",
+        queryParameters: queryParams,
+      );
+
+      try {
+        final AppAuthToken =
+            "W3siTG9naW5JZCI6MSwiUm9sZXMiOiJTa3lSYW5nZXIiLCJDcmVhdGVkVGltZVN0YW1wIjoiSnVsIDI2IDIwMjUgIDI6NDdQTSIsIkV4cGlyeURhdGUiOiJTZXAgMjQgMjAyNSAgMjo0N1BNIiwiQXBwTmFtZSI6IlNreVJhbmdlciJ9XQ==";
+        final AuthToken = widget.loginDatas['UserAuthToken'];
+        final registeredBy = widget.loginDatas['LoginId'].toString();
+
+        final client = HttpClient();
+        final request = await client.openUrl('GET', apiUrl);
+        request.headers.add(
+          'AppAuthToken',
+          AppAuthToken,
+          preserveHeaderCase: true,
+        );
+        request.headers.add('AuthToken', AuthToken, preserveHeaderCase: true);
+        request.headers.add(
+          'registeredBy',
+          registeredBy,
+          preserveHeaderCase: true,
+        );
+
+        final response = await request.close();
+        if (response.statusCode == 200) {
+          final responseBody = await response.transform(utf8.decoder).join();
+          final jsonData = json.decode(responseBody);
+
+          setState(() {
+            _consultants.clear();
+            _filteredConsultants.clear();
+
+            if (jsonData is List && jsonData.isNotEmpty) {
+              print("111111111111111111111${jsonData}");
+              _consultants = jsonData.map((consultant) {
+                final opSlotTime = consultant['OPSlotTime']?.toString();
+                final aopSlotTime = consultant['AOPSlotTime']?.toString();
+
+                if (opSlotTime != null &&
+                    aopSlotTime != null &&
+                    opSlotTime != aopSlotTime) {
+                  consultant['ConsultationStatus'] = 'Deferred';
+                }
+                if (consultant['ConsultationStatusCode'] == 5 &&
+                    opSlotTime != aopSlotTime) {
+                  consultant['ConsultationStatus'] = 'Leave';
+                }
+                if (consultant['ConsultationStatusCode'] == -1 &&
+                    opSlotTime != aopSlotTime) {
+                  consultant['ConsultationStatus'] = 'Cancelled';
+                }
+
+                return consultant;
+              }).toList();
+
+              _applyFilter();
+              _apiResponse = '';
+              _apiMessageShown = false;
+            } else if (jsonData is Map && jsonData['Message'] != null) {
+              if (!_apiMessageShown) {
+                _apiResponse = jsonData['Message'].toString();
+                _apiMessageShown = true;
+              }
+            } else {
+              if (!_apiMessageShown) {
+                _apiResponse = 'No data available for the selected date.';
+                _apiMessageShown = true;
+              }
+            }
+          });
+        } else if (response.statusCode == 204) {
+          setState(() {
+            _consultants.clear();
+            _filteredConsultants.clear();
+            _apiResponse = 'No consultant slot available for selected date.';
+          });
+        } else {
+          setState(() {
+            _consultants.clear();
+            _filteredConsultants.clear();
+            _apiResponse =
+                'Your session has ended. Please sign in again to continue using the app.';
+            _apiMessageShown = false;
+            _countdown = 10;
+          });
+
+          _countdownTimer?.cancel();
+          _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+            if (_countdown > 1) {
+              setState(() {
+                _countdown--;
+              });
+            } else {
+              timer.cancel();
+              if (mounted) {
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(builder: (context) => LoginPage()),
+                  (route) => false,
+                );
+              }
+            }
+          });
+        }
+      } catch (e) {
+        setState(() {
+          _apiResponse = 'Check your internet connection.';
+        });
+      }
+    }
+
+    setState(() {
+      _isLoading = false; // stop shimmer
+    });
+  }
+
+  // -------------------- Filter Dialog --------------------
+  void _showFilterDialog() {
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: '',
+      transitionDuration: const Duration(milliseconds: 400),
+      pageBuilder: (context, animation, secondaryAnimation) {
+        return const SizedBox.shrink();
+      },
+      transitionBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutBack,
+        );
+
+        return Transform.scale(
+          scale: curved.value,
+          child: Opacity(
+            opacity: animation.value,
+            child: FilterDialog(
+              initialBranchValue: selectedBranchValue,
+              initialStatusFilter: _selectedStatusFilter,
+              initialModeFilter: _selectedModeFilter,
+              initialSelectedDate: _selectedDate,
+              dropdownBranch: dropdownBranch,
+              onApply: (branchValue, statusFilter, modeFilter, selectedDate) {
+                setState(() {
+                  _selectedStatusFilter = statusFilter;
+                  _selectedModeFilter = modeFilter;
+                  selectedBranchValue = branchValue;
+                  if (selectedDate != null) {
+                    _selectedDate = selectedDate;
+                    _dateController.text = _formatDate(_selectedDate!);
+                  }
+                  _applyFilter();
+                });
+                _fetchData();
+              },
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final mq = MediaQuery.of(context);
+    final size = mq.size;
+
+    return WillPopScope(
+      onWillPop: () async {
+        // If session ended, block back
+        if (_apiResponse.contains("Your session has ended")) {
+          return false;
+        }
+        return true;
+      },
+      child: Scaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    // Back Button
+                    IconButton(
+                      icon: const Icon(
+                        Icons.arrow_back,
+                        size: 20,
+                        color: Colors.black,
+                      ),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+
+                    // Title
+                    const Expanded(
+                      child: Text(
+                        "Consultants List (OP)",
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                    ),
+                  ],
+                ),
+
+                ConsultantCardTopInfo(
+                  selectedBranchValue: selectedBranchValue,
+                  filteredConsultants: _filteredConsultants
+                      .cast<Map<String, dynamic>>(),
+                  selectedDate: _selectedDate,
+                ),
+
+                // Filter indicators (only show when filters are active)
+                if (_isFilterActive)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        if (_selectedStatusFilter != FilterType.all)
+                          Chip(
+                            label: Text(
+                              'Status: ${_getFilterLabel(_selectedStatusFilter)}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            backgroundColor: Colors.deepPurple.withOpacity(0.1),
+                            deleteIcon: const Icon(Icons.close, size: 16),
+                            onDeleted: () {
+                              setState(() {
+                                _selectedStatusFilter = FilterType.all;
+                                _applyFilter();
+                              });
+                            },
+                          ),
+                        if (_selectedModeFilter != FilterType.all)
+                          Chip(
+                            label: Text(
+                              'Mode: ${_getFilterLabel(_selectedModeFilter)}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            backgroundColor: Colors.deepPurple.withOpacity(0.1),
+                            deleteIcon: const Icon(Icons.close, size: 16),
+                            onDeleted: () {
+                              setState(() {
+                                _selectedModeFilter = FilterType.all;
+                                _applyFilter();
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+
+                Expanded(
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 10),
+                    padding: const EdgeInsets.only(top: 2),
+                    child: _isLoading
+                        ? ListView.builder(
+                            itemCount: 6,
+                            itemBuilder: (_, __) => shimmerLoadingCard(size),
+                          )
+                        : _filteredConsultants.isNotEmpty
+                        ? Scrollbar(
+                            controller: _horizontalController,
+                            thumbVisibility: false,
+                            trackVisibility: false,
+                            interactive: true,
+                            thickness: 4,
+                            radius: const Radius.circular(10),
+                            child: ListView.builder(
+                              controller: _horizontalController,
+                              padding: const EdgeInsets.only(bottom: 80),
+                              itemCount: _filteredConsultants.length,
+                              itemBuilder: (context, index) {
+                                final c = _filteredConsultants[index];
+                                return ConsultantCard(
+                                  consultant: c,
+                                  size: size,
+                                  searchQuery: _searchController.text,
+                                  onTap: () async {
+                                    final status =
+                                        (c['ConsultationStatus'] ?? '')
+                                            .toString()
+                                            .toLowerCase();
+
+                                    Future<void> refreshData({
+                                      bool resetFilters = true,
+                                    }) async {
+                                      setState(() {
+                                        _isLoading = true;
+                                        _searchController.clear();
+                                        FocusScope.of(context).unfocus();
+                                      });
+
+                                      await _fetchData();
+
+                                      setState(() {
+                                        _filteredConsultants = _consultants;
+                                        _isLoading = false;
+
+                                        if (resetFilters) {
+                                          _selectedStatusFilter = FilterType
+                                              .all; // ✅ clear status filter
+                                          _selectedModeFilter = FilterType
+                                              .all; // (optional) clear mode filter too
+                                        }
+                                      });
+                                    }
+
+                                    if (status.contains('cancelled')) {
+                                      final shouldRefresh =
+                                          await Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  CancelOpDetailPage(
+                                                    logId: widget.loginId,
+                                                    consultant: c,
+                                                    location:
+                                                        selectedBranchValue,
+                                                    selectedDate:
+                                                        _selectedDate!,
+                                                  ),
+                                            ),
+                                          );
+
+                                      if (shouldRefresh == true) {
+                                        await refreshData();
+                                      }
+                                    } else if (status.contains('leave')) {
+                                      final result = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => LeaveEditPage(
+                                            logId: widget.loginId,
+                                            consultant: c,
+                                            location: selectedBranchValue,
+                                            selectedDate: _selectedDate!,
+                                          ),
+                                        ),
+                                      );
+
+                                      if (result == true) {
+                                        await refreshData();
+                                      }
+                                    } else {
+                                      _searchFocusNode.unfocus();
+                                      final result = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) => EditPage(
+                                            logId: widget.loginId,
+                                            consultant: c,
+                                            location: selectedBranchValue,
+                                            selectedDate: _selectedDate!,
+                                          ),
+                                        ),
+                                      );
+
+                                      if (result == true) {
+                                        await refreshData();
+                                      }
+                                    }
+                                  },
+                                  selectedDate: _selectedDate!,
+                                );
+                              },
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _fetchData,
+                            child: SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              child: SizedBox(
+                                height: size.height * 0.7,
+                                child: Center(child: _buildEmptyMessage()),
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // ---------------- Bottom Search Bar ----------------
+        bottomSheet: BottomSearchBar(
+          size: size,
+          searchController: _searchController,
+          searchFocusNode: _searchFocusNode,
+          onFilterPressed: () {
+            _searchFocusNode.unfocus();
+            _showFilterDialog();
+          },
+          filteredConsultantsCount: _filteredConsultants.length,
+          isFilterActive: _isFilterActive,
+          onSearchChanged: (_) => _applyFilter(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyMessage() {
+    if (_isLoading) {
+      return const SizedBox.shrink();
+    }
+
+    // ✅ Session expired - highest priority
+    if (_apiResponse.contains("Your session has ended")) {
+      return _buildSessionExpiredUI(); // only re-login image here
+    }
+
+    String message = '';
+    final isSearchActive = _searchController.text.trim().isNotEmpty;
+    final hasActiveFilters =
+        _selectedStatusFilter != FilterType.all ||
+        _selectedModeFilter != FilterType.all;
+
+    if (isSearchActive && _filteredConsultants.isEmpty) {
+      message = 'No matching consultant found for "${_searchController.text}".';
+    } else if (hasActiveFilters && _filteredConsultants.isEmpty) {
+      message = 'No consultants match the selected filters.';
+
+      if (_selectedStatusFilter != FilterType.all) {
+        switch (_selectedStatusFilter) {
+          case FilterType.leave:
+            message =
+                'No consultants on leave .';
+            break;
+          case FilterType.cancelOp:
+            message =
+                'No consultants with cancelled .';
+            break;
+          case FilterType.deferred:
+            message =
+                'No consultants with deferred .';
+            break;
+          default:
+            message = 'No consultants match the selected filters.';
+        }
+      }
+    } else if (_apiResponse.isNotEmpty) {
+      message = _apiResponse;
+    } else if (_consultants.isEmpty) {
+      message = "No consultants available for ${_formatDate(_selectedDate!)}.";
+    }
+
+    if (message.isEmpty) return const SizedBox.shrink();
+
+    return _buildMessageUI(message); // normal empty consultant message
+  }
+
+  Widget _buildSessionExpiredUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildReLoginImage(), // ✅ only show re-login image
+            const SizedBox(height: 12),
+            const Text(
+              "Your session has ended. Please sign in again to continue using the app.",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.red,
+              ),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              "Automatically redirecting to login page in ${_countdown} seconds..",
+              style: const TextStyle(
+                color: Colors.grey,
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMessageUI(String message) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildVectorImage(), // ✅ only empty consultant image for normal no-data
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.red,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVectorImage() {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.35,
+      width: MediaQuery.of(context).size.width,
+      child: Image.asset("assets/images/vector.jpg"),
+    );
+  }
+
+  Widget _buildReLoginImage() {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.35,
+      width: MediaQuery.of(context).size.width,
+      child: Image.asset("assets/images/re-login.jpg"),
+    );
+  }
+
+  // Helper method to get filter labels
+  String _getFilterLabel(FilterType filter) {
+    switch (filter) {
+      case FilterType.leave:
+        return 'Leave';
+      case FilterType.cancelOp:
+        return 'Cancelled';
+      case FilterType.deferred:
+        return 'Deferred';
+      case FilterType.direct:
+        return 'Direct';
+      case FilterType.videoCall:
+        return 'Video Call';
+      default:
+        return 'All';
+    }
+  }
+}

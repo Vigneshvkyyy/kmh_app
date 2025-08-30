@@ -7,7 +7,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../widgets/animated_dropdown_widget.dart';
+import '../../../core/widgets/animated_dropdown_widget.dart';
 import '../widgets/doctor_detail_widget.dart';
 
 class LeaveEditPage extends StatefulWidget {
@@ -191,13 +191,13 @@ class _LeaveEditPageState extends State<LeaveEditPage> {
     final responseBody = await response.transform(utf8.decoder).join();
     final decode = jsonDecode(responseBody);
     _handleResponse(decode);
-    print("🔄 Sending update to API with Location ID: $locationId");
-    print("📅 Using selected date: ${widget.selectedDate}");
+    // print("🔄 Sending update to API with Location ID: $locationId");
+    // print("📅 Using selected date: ${widget.selectedDate}");
   }
 
   void _handleResponse(Map<String, dynamic> decode) {
     final cleanedValue = selectedValue.trim().toLowerCase();
-    print("Selected Status (cleaned): $cleanedValue");
+    // print("Selected Status (cleaned): $cleanedValue");
 
     if (["deferred", "leave", "cancel op", "revoke"].contains(cleanedValue)) {
       showDialog(
@@ -254,11 +254,12 @@ class _LeaveEditPageState extends State<LeaveEditPage> {
                 child: Column(
                   children: [
                     SizedBox(
-                      child: UltraDoctorCard(
+                      child: DoctorDetailsWidget(
                         consultant: consultant,
                         slotDate: slotDate,
                         slotTime: slotTime,
                         location: widget.location,
+                        editedBy: widget.logId,
                       ),
                     ),
 
