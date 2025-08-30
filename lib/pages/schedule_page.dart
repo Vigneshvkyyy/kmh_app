@@ -326,326 +326,267 @@ class _SchedulePageState extends State<SchedulePage>
     });
   }
 
-  // -------------------- Inline Filter Sheet (WhatsApp-style) --------------------
-Widget _buildFilterSheetBody(BuildContext context) {
+  // -------------------- Filter Dialog --------------------
+ void _showFilterDialog() {
   String tempBranchValue = selectedBranchValue;
   FilterType tempStatusFilter = _selectedStatusFilter;
   FilterType tempModeFilter = _selectedModeFilter;
-  bool isBranchDropdownExpanded = false;
   DateTime? tempSelectedDate = _selectedDate;
 
-  return StatefulBuilder(
-    builder: (context, setModalState) {
-      final size = MediaQuery.of(context).size;
-      return SingleChildScrollView(
-        child: Container(
-          decoration: const BoxDecoration(  
-            color: Colors.white,
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black12,
-                blurRadius: 20,
-                offset: Offset(0, -2),
-              ),
-            ],
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-          margin: EdgeInsets.zero,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Drag handle
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade400,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
+  showGeneralDialog(
+    context: context,
+    barrierDismissible: true,
+    barrierLabel: '',
+    transitionDuration: const Duration(milliseconds: 400),
+    pageBuilder: (context, animation, secondaryAnimation) {
+      return const SizedBox.shrink();
+    },
+    transitionBuilder: (context, animation, secondaryAnimation, child) {
+      final curved = CurvedAnimation(
+        parent: animation,
+        curve: Curves.easeOutBack,
+      );
+
+      return Transform.scale(
+        scale: curved.value,
+        child: Opacity(
+          opacity: animation.value,
+          child: StatefulBuilder(
+            builder: (context, setModalState) {
+              return Dialog(
+                insetPadding: const EdgeInsets.all(16),
+                backgroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
                 ),
-              ),
-    
-              // Row: Branch + Date - made more compact
-              Row(
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: AnimatedFancyDropdown2(
-                      selectedValue: tempBranchValue,
-                      items: dropdownBranch,
-                      isExpanded: isBranchDropdownExpanded,
-                      onExpand: () {
-                        setModalState(() {
-                          isBranchDropdownExpanded = !isBranchDropdownExpanded;
-                        });
-                      },
-                      onChanged: (val) {
-                        setModalState(() {
-                          tempBranchValue = val;
-                          isBranchDropdownExpanded = false;
-                          BranchErrorText = null;
-                        });
-                      },
-                      errorText: BranchErrorText,
-                    ),
+                child: Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.08),
+                        blurRadius: 18,
+                        offset: const Offset(0, 6),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    flex: 2,
-                    child: GestureDetector(
-                      onTap: () async {
-                        final now = DateTime.now();
-                        final picked = await showDatePicker(
-                          context: context,
-                          initialDate: tempSelectedDate ?? now,
-                          firstDate: now,
-                          lastDate: DateTime(now.year, now.month + 3, now.day),
-                          helpText: '',
-                          initialEntryMode: DatePickerEntryMode.calendarOnly,
-                          builder: (context, child) {
-                            return Theme(
-                              data: Theme.of(context).copyWith(
-                                dialogBackgroundColor: Colors.white,
-                                colorScheme: const ColorScheme.light(
-                                  primary: Colors.deepPurple,
-                                  onPrimary: Colors.white,
-                                  surface: Colors.white,
-                                  onSurface: Colors.black,
-                                ),
-                                textButtonTheme: TextButtonThemeData(
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: Colors.deepPurple,
-                                  ),
-                                ),
-                              ),
-                              child: child!,
-                            );
-                          },
-                        );
-      
-                        if (picked != null && picked != tempSelectedDate) {
-                          setModalState(() {
-                            tempSelectedDate = picked;
-                          });
-                        }
-                      },
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 14,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Colors.grey.shade400,
-                            width: 1,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Title
+                      Center(
+                        child: AnimatedOpacity(
+                          opacity: 1,
+                          duration: const Duration(milliseconds: 600),
+                          child: const Text(
+                            "Consultants Filter",
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.deepPurple,
+                            ),
                           ),
                         ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                tempSelectedDate != null 
-                                    ? DateFormat('dd-MM-yyyy').format(tempSelectedDate!)
-                                    : "Select Date",
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.bold,
-                                  color: tempSelectedDate == null
-                                      ? Colors.grey
-                                      : Colors.black,
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Branch + Date
+                      Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: AnimatedFancyDropdown2(
+                              selectedValue: tempBranchValue,
+                              items: dropdownBranch,
+                              isExpanded: false,
+                              onExpand: () {},
+                              onChanged: (val) {
+                                setModalState(() {
+                                  tempBranchValue = val;
+                                  BranchErrorText = null;
+                                });
+                              },
+                              errorText: BranchErrorText,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            flex: 3,
+                            child: GestureDetector(
+                              onTap: () async {
+                                final now = DateTime.now();
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: tempSelectedDate ?? now,
+                                  firstDate: now,
+                                  lastDate: DateTime(now.year, now.month + 3, now.day),
+                                  helpText: '',
+                                  initialEntryMode: DatePickerEntryMode.calendarOnly,
+                                  builder: (context, child) {
+                                    return Theme(
+                                      data: Theme.of(context).copyWith(
+                                        dialogBackgroundColor: Colors.white,
+                                        colorScheme: const ColorScheme.light(
+                                          primary: Colors.deepPurple,
+                                          onPrimary: Colors.white,
+                                          surface: Colors.white,
+                                          onSurface: Colors.black,
+                                        ),
+                                      ),
+                                      child: child!,
+                                    );
+                                  },
+                                );
+                                if (picked != null && picked != tempSelectedDate) {
+                                  setModalState(() => tempSelectedDate = picked);
+                                }
+                              },
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 250),
+                                curve: Curves.easeInOut,
+                                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: Colors.grey.shade400),
+                                  boxShadow: tempSelectedDate != null
+                                      ? [
+                                          BoxShadow(
+                                            color: Colors.deepPurple.withOpacity(0.15),
+                                            blurRadius: 8,
+                                            offset: const Offset(0, 3),
+                                          )
+                                        ]
+                                      : [],
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        tempSelectedDate != null
+                                            ? DateFormat('dd-MM-yyyy').format(tempSelectedDate!)
+                                            : "Select Date",
+                                        style: TextStyle(
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.bold,
+                                          color: tempSelectedDate == null ? Colors.grey : Colors.black,
+                                        ),
+                                      ),
+                                    ),
+                                    Icon(Icons.calendar_today, size: 16, color: Colors.grey.shade600),
+                                  ],
                                 ),
                               ),
                             ),
-                            Icon(
-                              Icons.calendar_today,
-                              size: 16,
-                              color: Colors.grey.shade600,
-                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 16),
+
+                      // Status Filter
+                      const Text("Status", style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 6),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _buildHorizontalRadioOption(context, value: FilterType.all, groupValue: tempStatusFilter, label: 'All',
+                              onChanged: (val) => setModalState(() => tempStatusFilter = val!)),
+                            _buildHorizontalRadioOption(context, value: FilterType.leave, groupValue: tempStatusFilter, label: 'Leave',
+                              onChanged: (val) => setModalState(() => tempStatusFilter = val!)),
+                            _buildHorizontalRadioOption(context, value: FilterType.cancelOp, groupValue: tempStatusFilter, label: 'Cancelled',
+                              onChanged: (val) => setModalState(() => tempStatusFilter = val!)),
+                            _buildHorizontalRadioOption(context, value: FilterType.deferred, groupValue: tempStatusFilter, label: 'Deferred',
+                              onChanged: (val) => setModalState(() => tempStatusFilter = val!)),
                           ],
                         ),
                       ),
-                    ),
-                  ),
-                ],
-              ),
-    
-              const SizedBox(height: 12),
-    
-              // Status Filter
-              const Text(
-                'Status',
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black87,
-                ),
-              ),
-              const SizedBox(height: 6),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _buildHorizontalRadioOption(
-                      context,
-                      value: FilterType.all,
-                      groupValue: tempStatusFilter,
-                      label: 'All',
-                      onChanged: (value) {
-                        if (value != null) {
-                          setModalState(() => tempStatusFilter = value);
-                        }
-                      },
-                    ),
-                    _buildHorizontalRadioOption(
-                      context,
-                      value: FilterType.leave,
-                      groupValue: tempStatusFilter,
-                      label: 'Leave',
-                      onChanged: (value) {
-                        if (value != null) {
-                          setModalState(() => tempStatusFilter = value);
-                        }
-                      },
-                    ),
-                    _buildHorizontalRadioOption(
-                      context,
-                      value: FilterType.cancelOp,
-                      groupValue: tempStatusFilter,
-                      label: 'Cancelled',
-                      onChanged: (value) {
-                        if (value != null) {
-                          setModalState(() => tempStatusFilter = value);
-                        }
-                      },
-                    ),
-                    _buildHorizontalRadioOption(
-                      context,
-                      value: FilterType.deferred,
-                      groupValue: tempStatusFilter,
-                      label: 'Deferred',
-                      onChanged: (value) {
-                        if (value != null) {
-                          setModalState(() => tempStatusFilter = value);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-    
-              const SizedBox(height: 12),
-    
-              // Mode Filter
-              const Text(
-                'Consultation Mode',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 6),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _buildHorizontalRadioOption(
-                      context,
-                      value: FilterType.all,
-                      groupValue: tempModeFilter,
-                      label: 'All',
-                      onChanged: (value) {
-                        if (value != null) {
-                          setModalState(() => tempModeFilter = value);
-                        }
-                      },
-                    ),
-                    _buildHorizontalRadioOption(
-                      context,
-                      value: FilterType.direct,
-                      groupValue: tempModeFilter,
-                      label: 'Direct',
-                      onChanged: (value) {
-                        if (value != null) {
-                          setModalState(() => tempModeFilter = value);
-                        }
-                      },
-                    ),
-                    _buildHorizontalRadioOption(
-                      context,
-                      value: FilterType.videoCall,
-                      groupValue: tempModeFilter,
-                      label: 'Video',
-                      onChanged: (value) {
-                        if (value != null) {
-                          setModalState(() => tempModeFilter = value);
-                        }
-                      },
-                    ),
-                  ],
-                ),
-              ),
-    
-              const SizedBox(height: 16),
-    
-              // Buttons
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () {
-                        setState(() => _isFilterOpen = false);
-                      },
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+
+                      const SizedBox(height: 16),
+
+                      // Mode Filter
+                      const Text("Consultation Mode", style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 6),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _buildHorizontalRadioOption(context, value: FilterType.all, groupValue: tempModeFilter, label: 'All',
+                              onChanged: (val) => setModalState(() => tempModeFilter = val!)),
+                            _buildHorizontalRadioOption(context, value: FilterType.direct, groupValue: tempModeFilter, label: 'Direct',
+                              onChanged: (val) => setModalState(() => tempModeFilter = val!)),
+                            _buildHorizontalRadioOption(context, value: FilterType.videoCall, groupValue: tempModeFilter, label: 'Video',
+                              onChanged: (val) => setModalState(() => tempModeFilter = val!)),
+                          ],
+                        ),
                       ),
-                      child: const Text('Close'),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.deepPurple,
-                        padding: const EdgeInsets.symmetric(vertical: 12),
+
+                      const SizedBox(height: 20),
+
+                      // Buttons
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.grey.shade300,
+                                foregroundColor: Colors.black87,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                elevation: 0,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                              child: const Text('Close'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () {
+                                setState(() {
+                                  _selectedStatusFilter = tempStatusFilter;
+                                  _selectedModeFilter = tempModeFilter;
+                                  selectedBranchValue = tempBranchValue;
+                                  if (tempSelectedDate != null) {
+                                    _selectedDate = tempSelectedDate;
+                                    _dateController.text = _formatDate(_selectedDate!);
+                                  }
+                                  _applyFilter();
+                                });
+                                Navigator.of(context).pop();
+                                _fetchData();
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.deepPurple,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                elevation: 4,
+                                shadowColor: Colors.deepPurple.withOpacity(0.4),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                              child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                        ],
                       ),
-                      onPressed: () {
-                        setState(() {
-                          _selectedStatusFilter = tempStatusFilter;
-                          _selectedModeFilter = tempModeFilter;
-                          selectedBranchValue = tempBranchValue;
-                          
-                          if (tempSelectedDate != null) {
-                            _selectedDate = tempSelectedDate;
-                            _dateController.text = _formatDate(_selectedDate!);
-                          }
-                          
-                          _applyFilter();
-                          _isFilterOpen = false;
-                        });
-                        _fetchData();
-                      },
-                      child: const Text(
-                        'Apply',
-                        style: TextStyle(color: Colors.white),
-                      ),
-                    ),
+                    ],
                   ),
-                ],
-              ),
-            ],
+                ),
+              );
+            },
           ),
         ),
       );
     },
   );
 }
+
+
 
   Widget _buildHorizontalRadioOption(
     BuildContext context, {
@@ -661,7 +602,7 @@ Widget _buildFilterSheetBody(BuildContext context) {
       child: ChoiceChip(
         showCheckmark: false,
         avatar: null,
-        label: Text(label, style: const TextStyle(fontSize: 14)),
+        label: Text(label, style:  TextStyle(fontSize: 11.5,color: Colors.black,fontWeight: FontWeight.bold)),
         selected: isSelected,
         onSelected: (selected) => onChanged(selected ? value : null),
         selectedColor: Colors.white,
@@ -688,252 +629,193 @@ Widget _buildFilterSheetBody(BuildContext context) {
     final mq = MediaQuery.of(context);
     final size = mq.size;
 
-    // Height of the inline filter panel (like WhatsApp emoji/attachments panel)
-    final double panelHeight = size.height * 0.40; // adjust if you want
-    final double keyboardInset = mq.viewInsets.bottom;
-    final double safeBottom = mq.padding.bottom;
-
-    // Where the search bar should sit:
-    // - If filter open: just above the panel (with a small gap)
-    // - Else: above keyboard if open, else at bottom
-    final double searchBarBottomOffset =
-        _isFilterOpen ? (panelHeight + _kGapBetweenPanelAndBar) : keyboardInset;
-
     return WillPopScope(
       onWillPop: () async {
         // If session ended, block back
         if (_apiResponse.contains("Your session has ended")) {
           return false;
         }
-        // If filter is open, close it first (like WhatsApp behavior)
-        if (_isFilterOpen) {
-          setState(() => _isFilterOpen = false);
-          return false;
-        }
         return true;
       },
       child: Scaffold(
         body: SafeArea(
-          child: Stack(
-            children: [
-              // ---------------- Main Page Content ----------------
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Row(
-                      children: [
-                        // Back Button
-                        IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back,
-                            size: 20,
-                            color: Colors.black,
-                          ),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-
-                        // Title
-                        const Expanded(
-                          child: Text(
-                            "Consultants List (OP)",
-                            style: TextStyle(
-                              fontSize: 16,
-                              color: Colors.black,
-                              fontWeight: FontWeight.bold,
-                            ),
-                            overflow: TextOverflow.ellipsis,
-                            maxLines: 1,
-                          ),
-                        ),
-                      ],
+                    // Back Button
+                    IconButton(
+                      icon: const Icon(
+                        Icons.arrow_back,
+                        size: 20,
+                        color: Colors.black,
+                      ),
+                      onPressed: () => Navigator.pop(context),
                     ),
 
-                    ConsultantCardTopInfo(
-                      selectedBranchValue: selectedBranchValue,
-                      filteredConsultants:
-                          _filteredConsultants.cast<Map<String, dynamic>>(),
-                      selectedDate: _selectedDate,
-                    ),
-
-                    Expanded(
-                      child: Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 10),
-                        padding: const EdgeInsets.only(top: 2),
-                        child: _isLoading
-                            ? ListView.builder(
-                                itemCount: 6,
-                                itemBuilder: (_, __) => shimmerLoadingCard(size),
-                              )
-                            : _filteredConsultants.isNotEmpty
-                                ? Scrollbar(
-                                    controller: _horizontalController,
-                                    thumbVisibility: false,
-                                    trackVisibility: false,
-                                    interactive: true,
-                                    thickness: 4,
-                                    radius: const Radius.circular(10),
-                                    child: ListView.builder(
-                                      controller: _horizontalController,
-                                      padding: EdgeInsets.only(
-                                        bottom: (_isFilterOpen
-                                                ? panelHeight +
-                                                    _kGapBetweenPanelAndBar
-                                                : 0) +
-                                            _kSearchBarHeight +
-                                            24, // ensure last item not hidden
-                                      ),
-                                      itemCount: _filteredConsultants.length,
-                                      itemBuilder: (context, index) {
-                                        final c = _filteredConsultants[index];
-                                        return ConsultantCard(
-                                          consultant: c,
-                                          size: size,
-                                          searchQuery: _searchController.text,
-                                          onTap: () async {
-                                            final status =
-                                                (c['ConsultationStatus'] ?? '')
-                                                    .toString()
-                                                    .toLowerCase();
-
-                                            Future<void> refreshData() async {
-                                              setState(() {
-                                                _isLoading = true;
-                                                _searchController.clear();
-                                                FocusScope.of(context)
-                                                    .unfocus();
-                                              });
-
-                                              await _fetchData();
-
-                                              setState(() {
-                                                _filteredConsultants =
-                                                    _consultants;
-                                                _isLoading = false;
-                                              });
-                                            }
-
-                                            if (status.contains('cancelled')) {
-                                              final shouldRefresh =
-                                                  await Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (context) =>
-                                                      CancelOpDetailPage(
-                                                    logId: widget.loginId,
-                                                    consultant: c,
-                                                    location:
-                                                        selectedBranchValue,
-                                                    selectedDate:
-                                                        _selectedDate!,
-                                                  ),
-                                                ),
-                                              );
-
-                                              if (shouldRefresh == true) {
-                                                await refreshData();
-                                              }
-                                            } else if (status
-                                                .contains('leave')) {
-                                              final result = await Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (_) => LeaveEditPage(
-                                                    logId: widget.loginId,
-                                                    consultant: c,
-                                                    location:
-                                                        selectedBranchValue,
-                                                    selectedDate:
-                                                        _selectedDate!,
-                                                  ),
-                                                ),
-                                              );
-
-                                              if (result == true) {
-                                                await refreshData();
-                                              }
-                                            } else {
-                                              _searchFocusNode.unfocus();
-                                              final result = await Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (context) => EditPage(
-                                                    logId: widget.loginId,
-                                                    consultant: c,
-                                                    location:
-                                                        selectedBranchValue,
-                                                    selectedDate:
-                                                        _selectedDate!,
-                                                  ),
-                                                ),
-                                              );
-
-                                              if (result == true) {
-                                                await refreshData();
-                                              }
-                                            }
-                                          },
-                                          selectedDate: _selectedDate!,
-                                        );
-                                      },
-                                    ),
-                                  )
-                                : RefreshIndicator(
-                                    onRefresh: _fetchData,
-                                    child: SingleChildScrollView(
-                                      physics:
-                                          const AlwaysScrollableScrollPhysics(),
-                                      child: SizedBox(
-                                        height: size.height * 0.7,
-                                        child: Center(
-                                          child: _buildEmptyMessage(),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
+                    // Title
+                    const Expanded(
+                      child: Text(
+                        "Consultants List (OP)",
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
                       ),
                     ),
                   ],
                 ),
-              ),
 
-              // ---------------- Dimmed scrim (tap to close) ----------------
-              if (_isFilterOpen)
-                Positioned.fill(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () => setState(() => _isFilterOpen = false),
-                    child:
-                        Container(color: Colors.black.withOpacity(0.2)),
+                ConsultantCardTopInfo(
+                  selectedBranchValue: selectedBranchValue,
+                  filteredConsultants:
+                      _filteredConsultants.cast<Map<String, dynamic>>(),
+                  selectedDate: _selectedDate,
+                ),
+
+                Expanded(
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(horizontal: 10),
+                    padding: const EdgeInsets.only(top: 2),
+                    child: _isLoading
+                        ? ListView.builder(
+                            itemCount: 6,
+                            itemBuilder: (_, __) => shimmerLoadingCard(size),
+                          )
+                        : _filteredConsultants.isNotEmpty
+                            ? Scrollbar(
+                                controller: _horizontalController,
+                                thumbVisibility: false,
+                                trackVisibility: false,
+                                interactive: true,
+                                thickness: 4,
+                                radius: const Radius.circular(10),
+                                child: ListView.builder(
+                                  controller: _horizontalController,
+                                  padding: const EdgeInsets.only(bottom: 80),
+                                  itemCount: _filteredConsultants.length,
+                                  itemBuilder: (context, index) {
+                                    final c = _filteredConsultants[index];
+                                    return ConsultantCard(
+                                      consultant: c,
+                                      size: size,
+                                      searchQuery: _searchController.text,
+                                      onTap: () async {
+                                        final status =
+                                            (c['ConsultationStatus'] ?? '')
+                                                .toString()
+                                                .toLowerCase();
+
+                                        Future<void> refreshData() async {
+                                          setState(() {
+                                            _isLoading = true;
+                                            _searchController.clear();
+                                            FocusScope.of(context)
+                                                .unfocus();
+                                          });
+
+                                          await _fetchData();
+
+                                          setState(() {
+                                            _filteredConsultants =
+                                                _consultants;
+                                            _isLoading = false;
+                                          });
+                                        }
+
+                                        if (status.contains('cancelled')) {
+                                          final shouldRefresh =
+                                              await Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  CancelOpDetailPage(
+                                                logId: widget.loginId,
+                                                consultant: c,
+                                                location:
+                                                    selectedBranchValue,
+                                                selectedDate:
+                                                    _selectedDate!,
+                                              ),
+                                            ),
+                                          );
+
+                                          if (shouldRefresh == true) {
+                                            await refreshData();
+                                          }
+                                        } else if (status
+                                            .contains('leave')) {
+                                          final result = await Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (_) => LeaveEditPage(
+                                                logId: widget.loginId,
+                                                consultant: c,
+                                                location:
+                                                    selectedBranchValue,
+                                                selectedDate:
+                                                    _selectedDate!,
+                                              ),
+                                            ),
+                                          );
+
+                                          if (result == true) {
+                                            await refreshData();
+                                          }
+                                        } else {
+                                          _searchFocusNode.unfocus();
+                                          final result = await Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) => EditPage(
+                                                logId: widget.loginId,
+                                                consultant: c,
+                                                location:
+                                                    selectedBranchValue,
+                                                selectedDate:
+                                                    _selectedDate!,
+                                              ),
+                                            ),
+                                          );
+
+                                          if (result == true) {
+                                            await refreshData();
+                                          }
+                                        }
+                                      },
+                                      selectedDate: _selectedDate!,
+                                    );
+                                  },
+                                ),
+                              )
+                            : RefreshIndicator(
+                                onRefresh: _fetchData,
+                                child: SingleChildScrollView(
+                                  physics:
+                                      const AlwaysScrollableScrollPhysics(),
+                                  child: SizedBox(
+                                    height: size.height * 0.7,
+                                    child: Center(
+                                      child: _buildEmptyMessage(),
+                                    ),
+                                  ),
+                                ),
+                              ),
                   ),
                 ),
-
-              // ---------------- Inline Filter Panel (slides up) ----------------
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut,
-                left: 0,
-                right: 0,
-                bottom: _isFilterOpen ? 0 : -panelHeight,
-                child: SizedBox(
-                  height: panelHeight + safeBottom,
-                  child: _buildFilterSheetBody(context),
-                ),
-              ),
-
-              // ---------------- Bottom Search Bar (moves up a bit) ----------------
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut,
-                left: 0,
-                right: 0,
-                bottom: searchBarBottomOffset,
-                child: _buildBottomSearchBar(size),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
+
+        // ---------------- Bottom Search Bar ----------------
+        bottomSheet: _buildBottomSearchBar(size),
       ),
     );
   }
@@ -945,9 +827,7 @@ Widget _buildFilterSheetBody(BuildContext context) {
         borderRadius: BorderRadius.circular(22),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
+          child: Container(
             decoration: BoxDecoration(
               color: Colors.white.withOpacity(0.7),
               borderRadius: BorderRadius.circular(22),
@@ -1029,11 +909,8 @@ Widget _buildFilterSheetBody(BuildContext context) {
                   color: Colors.transparent,
                   child: InkWell(
                     onTap: () {
-                      // WhatsApp behavior: close keyboard and toggle panel
                       _searchFocusNode.unfocus();
-                      setState(() {
-                        _isFilterOpen = !_isFilterOpen;
-                      });
+                      _showFilterDialog();
                     },
                     borderRadius: BorderRadius.circular(100),
                     child: Stack(
@@ -1112,48 +989,11 @@ Widget _buildFilterSheetBody(BuildContext context) {
     );
   }
 
-  Widget _buildEmptyMessage() {
-    String message = '';
+Widget _buildEmptyMessage() {
+  String message = '';
 
-    final isSearchActive = _searchController.text.trim().isNotEmpty;
-
-    if (isSearchActive && _filteredConsultants.isEmpty) {
-      message = 'No matching consultant found.';
-    } else {
-      if (_selectedStatusFilter != FilterType.all) {
-        switch (_selectedStatusFilter) {
-          case FilterType.leave:
-            message = 'No consultants on leave.';
-            break;
-          case FilterType.cancelOp:
-            message = 'No consultants with canceled OP.';
-            break;
-          case FilterType.deferred:
-            message = 'No consultants with deferred.';
-            break;
-          default:
-            message = '';
-        }
-      } else if (_selectedModeFilter != FilterType.all) {
-        switch (_selectedModeFilter) {
-          case FilterType.direct:
-            message = 'No direct doctors available.';
-            break;
-          case FilterType.videoCall:
-            message = 'No video call doctors available.';
-            break;
-          default:
-            message = '';
-        }
-      } else {
-        if (_apiResponse.isNotEmpty) {
-          message = _apiResponse;
-        }
-      }
-    }
-
-    if (message.isEmpty) return const SizedBox.shrink();
-
+  // ✅ Step 1: Handle session expired first (highest priority)
+  if (_apiResponse.contains("Your session has ended")) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.only(top: 50),
@@ -1167,7 +1007,7 @@ Widget _buildFilterSheetBody(BuildContext context) {
             ),
             const SizedBox(height: 12),
             Text(
-              message,
+              "Your session has ended. Please sign in again to continue using the app.",
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 16,
@@ -1175,29 +1015,101 @@ Widget _buildFilterSheetBody(BuildContext context) {
                 color: Colors.red,
               ),
             ),
-            if (message.contains("Your session has ended")) ...[
-              Column(
-                children: [
-                  SizedBox(
-                    height: MediaQuery.of(context).size.height * 0.35,
-                    width: MediaQuery.of(context).size.width,
-                    child: Image.asset("assets/images/re-login.jpg"),
+            Column(
+              children: [
+                SizedBox(
+                  height: MediaQuery.of(context).size.height * 0.35,
+                  width: MediaQuery.of(context).size.width,
+                  child: Image.asset("assets/images/re-login.jpg"),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  "Automatically redirecting to login page in ${_countdown} seconds..",
+                  style: const TextStyle(
+                    color: Colors.red,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
                   ),
-                  const SizedBox(height: 20),
-                  Text(
-                    "Automatically redirecting to login page in ${_countdown} seconds..",
-                    style: const TextStyle(
-                      color: Colors.red,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ],
+                ),
+              ],
+            ),
           ],
         ),
       ),
     );
   }
+
+  // ✅ Step 2: Handle search / filter empty cases
+  final isSearchActive = _searchController.text.trim().isNotEmpty;
+
+  if (isSearchActive && _filteredConsultants.isEmpty) {
+    message = 'No matching consultant found.';
+  } else {
+    if (_selectedStatusFilter != FilterType.all) {
+      switch (_selectedStatusFilter) {
+        case FilterType.leave:
+          message = 'No consultants on leave.';
+          break;
+        case FilterType.cancelOp:
+          message = 'No consultants with canceled OP.';
+          break;
+        case FilterType.deferred:
+          message = 'No consultants with deferred.';
+          break;
+        default:
+          message = '';
+      }
+    } else if (_selectedModeFilter != FilterType.all) {
+      switch (_selectedModeFilter) {
+        case FilterType.direct:
+          message = 'No direct doctors available.';
+          break;
+        case FilterType.videoCall:
+          message = 'No video call doctors available.';
+          break;
+        default:
+          message = '';
+      }
+    } else {
+      // ✅ Step 3: Handle empty consultants for the selected date (like Sunday)
+      if (_apiResponse.isNotEmpty) {
+        message = _apiResponse;
+      } else if (_consultants.isEmpty) {
+        message = "No consultants available for the selected date.";
+      }
+    }
+  }
+
+  // ✅ Step 4: Return empty widget if still no message
+  if (message.isEmpty) return const SizedBox.shrink();
+
+  // ✅ Step 5: Default empty message UI
+  return Center(
+    child: Padding(
+      padding: const EdgeInsets.only(top: 50),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SizedBox(
+            height: MediaQuery.of(context).size.height * 0.35,
+            width: MediaQuery.of(context).size.width,
+            child: Image.asset("assets/images/vector.jpg"),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Colors.red,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+
 }

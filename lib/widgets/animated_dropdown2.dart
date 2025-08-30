@@ -64,7 +64,8 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
     final size = renderBox.size;
 
     // fixed max height for dropdown
-    const dropdownHeight = 200.0;
+    final dropdownHeight = MediaQuery.of(context).size.height * 0.9;
+
 
     _overlayEntry = OverlayEntry(
       builder: (context) {
@@ -90,9 +91,9 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
                 color: Colors.transparent,
                 child: Container(
                   margin: const EdgeInsets.only(top: 6),
-                  constraints: const BoxConstraints(maxHeight: dropdownHeight),
+                  constraints:  BoxConstraints(maxHeight: dropdownHeight),
                   padding:
-                      const EdgeInsets.symmetric(vertical: 10, horizontal: 10),
+                      const EdgeInsets.symmetric(vertical: 22, horizontal: 20),
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
@@ -107,12 +108,12 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
                   child: SingleChildScrollView(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
                       children: widget.items.map((item) {
                         final isSelected = item == widget.selectedValue;
                         return ListTile(
                           dense: true,
-                          visualDensity: VisualDensity.compact,
+                           minVerticalPadding: 0,
+                          visualDensity: const VisualDensity(horizontal: 0, vertical: -4), // tighter
                           contentPadding: EdgeInsets.zero,
                           title: Text(
                             item,
@@ -210,7 +211,7 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
                   duration: const Duration(milliseconds: 250),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 16,
-                    vertical: 16,
+                    vertical: 13,
                   ),
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
@@ -223,7 +224,7 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
                         child: Text(
                           _selected ?? 'Select...',
                           style: GoogleFonts.poppins(
-                            fontSize: 14,
+                            fontSize: 13,
                             color: hasValue ? Colors.black : Colors.grey,
                           ),
                         ),
@@ -233,7 +234,7 @@ class _AnimatedFancyDropdown2State extends State<AnimatedFancyDropdown2>
                         turns: _overlayEntry != null ? 0.5 : 0,
                         child: const Icon(
                           Icons.keyboard_arrow_down_rounded,
-                          size: 26,
+                          size: 22,
                         ),
                       ),
                     ],

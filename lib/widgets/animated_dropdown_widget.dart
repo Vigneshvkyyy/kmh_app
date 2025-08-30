@@ -195,18 +195,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
           ),
         ),
 
-        // Optional error text
-        // if (widget.errorText != null && widget.errorText!.trim().isNotEmpty)
-        //   Padding(
-        //     padding: const EdgeInsets.only(top: 4, left: 12),
-        //     child: Text(
-        //       widget.errorText!,
-        //       style: TextStyle(
-        //         color: Colors.red,
-        //         fontSize: 12,
-        //       ),
-        //     ),
-        //   ),
+       
       ],
     );
   }

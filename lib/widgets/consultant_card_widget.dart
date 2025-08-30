@@ -68,7 +68,7 @@ class ConsultantCard extends StatelessWidget {
                     // Doctor name
                     // Replace the name section in your Row with this:
                     Expanded(
-                      child: (c['ConsultantName']?.toString().length ?? 0) > 22
+                      child: (c['ConsultantName']?.toString().length ?? 0) > 27
                           ? Container(
                               height: size.height * 0.035,
                               alignment: Alignment.centerRight,
@@ -115,7 +115,7 @@ class ConsultantCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: (c['Specializations'].toString().length > 26)
+                      child: (c['Specializations'].toString().length > 30)
                           ? Container(
                               height: size.height * 0.03,
                               alignment: Alignment.centerLeft,
