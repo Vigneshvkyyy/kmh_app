@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:kmh_my_app/features/home/pages/home_page..dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import 'features/home/pages/home_page.dart.dart';
 import 'features/auth/pages/login.dart';
 import 'features/auth/pages/splash_page.dart';
 

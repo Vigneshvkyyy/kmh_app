@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:kmh_my_app/features/auth/widgets/api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../home/pages/home_page.dart.dart';
+import '../../home/pages/home_page..dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -83,6 +83,8 @@ class _LoginPageState extends State<LoginPage> {
 
     try {
       final response = await ApiService.instance.getJson(apiUrl);
+
+          print("[[[[[[[[[[00]]]]]]]]]]  000000000000000000000000000000000}");
 
 
       if (response is Map && response['AuthenticationCode'] == 1) {
@@ -570,7 +572,7 @@ class _LoginPageState extends State<LoginPage> {
           ],
         ),
       ),
-      duration: const Duration(seconds: 3),
+      duration: const Duration(seconds: 1),
     );
 
     ScaffoldMessenger.of(context)
