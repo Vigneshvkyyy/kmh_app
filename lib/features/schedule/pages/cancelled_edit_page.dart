@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/widgets/animated_dropdown_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -174,7 +175,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
     );
 
     final appAuthToken =
-        "W3siTG9naW5JZCI6MSwiUm9sZXMiOiJTa3lSYW5nZXIiLCJDcmVhdGVkVGltZVN0YW1wIjoiSnVsIDI2IDIwMjUgIDI6NDdQTSIsIkV4cGlyeURhdGUiOiJTZXAgMjQgMjAyNSAgMjo0N1BNIiwiQXBwTmFtZSI6IlNreVJhbmdlciJ9XQ==";
+        AppConstants.appAuthToken;
 
     HttpClient client = HttpClient();
     HttpClientRequest request = await client.openUrl('POST', apiUrl);

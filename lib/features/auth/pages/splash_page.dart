@@ -1,147 +1,130 @@
+// splash_screen.dart
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:kmh_my_app/core/constants/app_constants.dart';
+import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
+import 'package:kmh_my_app/features/home/pages/home_page..dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:kmh_my_app/features/auth/pages/login.dart';
 
 class SplashScreen extends StatefulWidget {
-  final Future<Widget> Function() onInitializationComplete;
-  const SplashScreen({super.key, required this.onInitializationComplete});
+  const SplashScreen({super.key, required Future<Widget> Function() onInitializationComplete});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
-    with TickerProviderStateMixin {
-  late AnimationController _scaleDownController;
-  late Animation<double> _scaleDownAnimation;
-
-  late AnimationController _scaleUpController;
-  late Animation<double> _scaleUpAnimation;
-
-  late AnimationController _jumpController;
-  late Animation<double> _jumpAnimation;
-
-  final String _logoPath = 'assets/images/logo.png';
-  bool _started = false;
-
+class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-
-    // Step 1 → Big to small
-    _scaleDownController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1300),
-    );
-    _scaleDownAnimation = Tween<double>(begin: 3.5, end: 1.0).animate(
-      CurvedAnimation(parent: _scaleDownController, curve: Curves.easeOutQuart),
-    );
-
-    // Step 2 → Small to pop
-    _scaleUpController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 700),
-    );
-    _scaleUpAnimation = Tween<double>(begin: 1.0, end: 1.2).animate(
-      CurvedAnimation(parent: _scaleUpController, curve: Curves.easeOutBack),
-    );
-
-    // Step 3 → Jump (instead of shake)
-    _jumpController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 700),
-    );
-    _jumpAnimation = TweenSequence<double>([
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: -30.0), weight: 1), // jump up
-      TweenSequenceItem(tween: Tween(begin: -30.0, end: 0.0), weight: 1), // fall down
-      TweenSequenceItem(tween: Tween(begin: 0.0, end: -12.0), weight: 0.7), // small bounce up
-      TweenSequenceItem(tween: Tween(begin: -12.0, end: 0.0), weight: 0.7), // settle down
-    ]).animate(CurvedAnimation(parent: _jumpController, curve: Curves.easeOut));
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      precacheImage(AssetImage(_logoPath), context).then((_) {
-        _startAnimations();
-      });
-    });
+    _initializeApp();
   }
 
-  void _startAnimations() {
-    if (_started) return;
-    _started = true;
-
-    // Step 1
-    _scaleDownController.forward();
-
-    // Step 2
-    Future.delayed(const Duration(milliseconds: 1400), () {
-      if (mounted) _scaleUpController.forward();
-    });
-
-    // Step 3
-    Future.delayed(const Duration(milliseconds: 2200), () {
-      if (mounted) {
-        _jumpController.forward().whenComplete(() {
-          _navigateNext();
-        });
-      }
-    });
-  }
-
-  Future<void> _navigateNext() async {
-    final nextScreen = await widget.onInitializationComplete();
-    if (!mounted) return;
-
-    Navigator.of(context).pushAndRemoveUntil(
-      PageRouteBuilder(
-        pageBuilder: (_, __, ___) => nextScreen,
-        transitionsBuilder: (_, anim, __, child) {
-          return FadeTransition(opacity: anim, child: child);
+  // Method to validate app token against your API
+  Future<bool> _validateAppTokenWithApi() async {
+    try {
+      const AppAuthToken = AppConstants.appAuthToken;
+      
+      // Make a test API call to validate the token
+      final testApiUrl = Uri(
+        scheme: "http",
+        host: "111.93.118.27",
+        port: 80,
+        path: "KmhIApi/aircare/v1/consultant/schedule/v1",
+        queryParameters: {
+          "fdate": DateTime.now().toIso8601String(), // dummy date
+          "tdate":  DateTime.now().toIso8601String(), // dummy date
+          "locationid": "300300",
         },
-        transitionDuration: const Duration(milliseconds: 700),
-      ),
-      (_) => false,
-    );
+      );
+      
+      final client = HttpClient();
+      final request = await client.getUrl(testApiUrl);
+      request.headers.add('AppAuthToken', AppAuthToken, preserveHeaderCase: true);
+      
+      final response = await request.close();
+      
+      // If API returns 401, the token is expired
+      return response.statusCode != 401;
+    } catch (e) {
+      print('Error validating app token with API: $e');
+      return false;
+    }
+    
   }
 
-  @override
-  void dispose() {
-    _scaleDownController.dispose();
-    _scaleUpController.dispose();
-    _jumpController.dispose();
-    super.dispose();
+  Future<void> _initializeApp() async {
+    // Add a small delay to show the splash screen
+    await Future.delayed(const Duration(seconds: 2));
+    
+    if (!mounted) return;
+    
+    try {
+      // First validate the app token with your API
+      final isAppTokenValid = await _validateAppTokenWithApi();
+      print("App token validation result: $isAppTokenValid");
+      
+      if (!isAppTokenValid) {
+        // Token is expired, show token expired screen
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(
+            builder: (context) => const TokenExpiredScreen(
+              message: "Your application is outdated. For continued access, please contact your administrator to install the latest version.",
+            ),
+          ),
+        );
+        return;
+      }
+      
+      // Token is valid, check user login status
+      final prefs = await SharedPreferences.getInstance();
+      final isLoggedIn = prefs.getBool('isLoggedIn') ?? false;
+      Widget nextScreen;
+
+      if (isLoggedIn) {
+        final loginId = prefs.getString('loginId') ?? '';
+        final loginDataStr = prefs.getString('loginData') ?? '{}';
+        
+        try {
+          final loginData = jsonDecode(loginDataStr) as Map<String, dynamic>;
+          nextScreen = HomePage(loginId: loginId, loginData: loginData);
+        } catch (e) {
+          nextScreen = const LoginPage();
+        }
+      } else {
+        nextScreen = const LoginPage();
+      }
+      
+      // Navigate to the appropriate screen
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (context) => nextScreen),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      
+      // If there's an error, show an error screen
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (context) => const TokenExpiredScreen(
+            message: "Application initialization failed. Please try again.",
+          ),
+        ),
+      );
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final size = MediaQuery.of(context).size;
-
     return Scaffold(
       backgroundColor: Colors.white,
-      body: AnimatedBuilder(
-        animation: Listenable.merge([
-          _scaleDownController,
-          _scaleUpController,
-          _jumpController,
-        ]),
-        builder: (context, child) {
-          double scale = _scaleDownAnimation.value;
-
-          if (_scaleUpController.isAnimating || _scaleUpController.isCompleted) {
-            scale *= _scaleUpAnimation.value;
-          }
-
-          return Center(
-            child: Transform.translate(
-              offset: Offset(0, _jumpAnimation.value),
-              child: Transform.scale(
-                scale: scale,
-                child: Image.asset(
-                  _logoPath,
-                  width: size.width * 0.55,
-                  height: size.width * 0.55,
-                ),
-              ),
-            ),
-          );
-        },
+      body: Center(
+        child: Image.asset(
+          "assets/images/logo.png",
+          width: MediaQuery.of(context).size.width * 0.55,
+          height: MediaQuery.of(context).size.width * 0.55,
+        ),
       ),
     );
   }

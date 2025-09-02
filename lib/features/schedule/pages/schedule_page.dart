@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/widgets/bottom_search_bar.dart';
@@ -212,8 +213,7 @@ class _SchedulePageState extends State<SchedulePage>
       );
 
       try {
-        final AppAuthToken =
-            "W3siTG9naW5JZCI6MSwiUm9sZXMiOiJTa3lSYW5nZXIiLCJDcmVhdGVkVGltZVN0YW1wIjoiSnVsIDI2IDIwMjUgIDI6NDdQTSIsIkV4cGlyeURhdGUiOiJTZXAgMjQgMjAyNSAgMjo0N1BNIiwiQXBwTmFtZSI6IlNreVJhbmdlciJ9XQ==";
+        final AppAuthToken = AppConstants.appAuthToken;
         final AuthToken = widget.loginDatas['UserAuthToken'];
         final registeredBy = widget.loginDatas['LoginId'].toString();
 
@@ -403,7 +403,7 @@ class _SchedulePageState extends State<SchedulePage>
                         size: 20,
                         color: Colors.black,
                       ),
-                      onPressed: _sessionExpired 
+                      onPressed: _sessionExpired
                           ? null // Disable back button when session expired
                           : () => Navigator.pop(context),
                     ),
@@ -449,7 +449,7 @@ class _SchedulePageState extends State<SchedulePage>
                               'Status: ${_getFilterLabel(_selectedStatusFilter)}',
                               style: const TextStyle(fontSize: 12),
                             ),
-                            backgroundColor: Colors.deepPurple.withOpacity(0.1),
+                            backgroundColor: Colors.grey.shade100,
                             deleteIcon: const Icon(Icons.close, size: 16),
                             onDeleted: () {
                               setState(() {
@@ -484,126 +484,127 @@ class _SchedulePageState extends State<SchedulePage>
                     child: _sessionExpired
                         ? _buildSessionExpiredUI() // Show session expired UI
                         : _isLoading
-                            ? ListView.builder(
-                                itemCount: 6,
-                                itemBuilder: (_, __) => shimmerLoadingCard(size),
-                              )
-                            : _filteredConsultants.isNotEmpty
-                                ? Scrollbar(
-                                    controller: _horizontalController,
-                                    thumbVisibility: false,
-                                    trackVisibility: false,
-                                    interactive: true,
-                                    thickness: 4,
-                                    radius: const Radius.circular(10),
-                                    child: ListView.builder(
-                                      controller: _horizontalController,
-                                      padding: const EdgeInsets.only(bottom: 80),
-                                      itemCount: _filteredConsultants.length,
-                                      itemBuilder: (context, index) {
-                                        final c = _filteredConsultants[index];
-                                        return ConsultantCard(
-                                          consultant: c,
-                                          size: size,
-                                          searchQuery: _searchController.text,
-                                          onTap: () async {
-                                            final status =
-                                                (c['ConsultationStatus'] ?? '')
-                                                    .toString()
-                                                    .toLowerCase();
+                        ? ListView.builder(
+                            itemCount: 5,
+                            itemBuilder: (_, __) => shimmerLoadingCard(size),
+                          )
+                        : _filteredConsultants.isNotEmpty
+                        ? Scrollbar(
+                            controller: _horizontalController,
+                            thumbVisibility: false,
+                            trackVisibility: false,
+                            interactive: true,
+                            thickness: 4,
+                            radius: const Radius.circular(10),
+                            child: ListView.builder(
+                              controller: _horizontalController,
+                              padding: const EdgeInsets.only(bottom: 80),
+                              itemCount: _filteredConsultants.length,
+                              itemBuilder: (context, index) {
+                                final c = _filteredConsultants[index];
+                                return ConsultantCard(
+                                  consultant: c,
+                                  size: size,
+                                  searchQuery: _searchController.text,
+                                  onTap: () async {
+                                    final status =
+                                        (c['ConsultationStatus'] ?? '')
+                                            .toString()
+                                            .toLowerCase();
 
-                                            Future<void> refreshData({
-                                              bool resetFilters = true,
-                                            }) async {
-                                              setState(() {
-                                                _isLoading = true;
-                                                _searchController.clear();
-                                                FocusScope.of(context).unfocus();
-                                              });
+                                    Future<void> refreshData({
+                                      bool resetFilters = true,
+                                    }) async {
+                                      setState(() {
+                                        _isLoading = true;
+                                        _searchController.clear();
+                                        FocusScope.of(context).unfocus();
+                                      });
 
-                                              await _fetchData();
+                                      await _fetchData();
 
-                                              setState(() {
-                                                _filteredConsultants = _consultants;
-                                                _isLoading = false;
+                                      setState(() {
+                                        _filteredConsultants = _consultants;
+                                        _isLoading = false;
 
-                                                if (resetFilters) {
-                                                  _selectedStatusFilter = FilterType.all;
-                                                  _selectedModeFilter = FilterType.all;
-                                                }
-                                              });
-                                            }
+                                        if (resetFilters) {
+                                          _selectedStatusFilter =
+                                              FilterType.all;
+                                          _selectedModeFilter = FilterType.all;
+                                        }
+                                      });
+                                    }
 
-                                            if (status.contains('cancelled')) {
-                                              final shouldRefresh =
-                                                  await Navigator.push(
-                                                    context,
-                                                    MaterialPageRoute(
-                                                      builder: (context) =>
-                                                          CancelOpDetailPage(
-                                                            logId: widget.loginId,
-                                                            consultant: c,
-                                                            location:
-                                                                selectedBranchValue,
-                                                            selectedDate:
-                                                                _selectedDate!,
-                                                          ),
-                                                    ),
-                                                  );
-
-                                              if (shouldRefresh == true) {
-                                                await refreshData();
-                                              }
-                                            } else if (status.contains('leave')) {
-                                              final result = await Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (_) => LeaveEditPage(
+                                    if (status.contains('cancelled')) {
+                                      final shouldRefresh =
+                                          await Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  CancelOpDetailPage(
                                                     logId: widget.loginId,
                                                     consultant: c,
-                                                    location: selectedBranchValue,
-                                                    selectedDate: _selectedDate!,
+                                                    location:
+                                                        selectedBranchValue,
+                                                    selectedDate:
+                                                        _selectedDate!,
                                                   ),
-                                                ),
-                                              );
+                                            ),
+                                          );
 
-                                              if (result == true) {
-                                                await refreshData();
-                                              }
-                                            } else {
-                                              _searchFocusNode.unfocus();
-                                              final result = await Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (context) => EditPage(
-                                                    logId: widget.loginId,
-                                                    consultant: c,
-                                                    location: selectedBranchValue,
-                                                    selectedDate: _selectedDate!,
-                                                  ),
-                                                ),
-                                              );
+                                      if (shouldRefresh == true) {
+                                        await refreshData();
+                                      }
+                                    } else if (status.contains('leave')) {
+                                      final result = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => LeaveEditPage(
+                                            logId: widget.loginId,
+                                            consultant: c,
+                                            location: selectedBranchValue,
+                                            selectedDate: _selectedDate!,
+                                          ),
+                                        ),
+                                      );
 
-                                              if (result == true) {
-                                                await refreshData();
-                                              }
-                                            }
-                                          },
-                                          selectedDate: _selectedDate!,
-                                        );
-                                      },
-                                    ),
-                                  )
-                                : RefreshIndicator(
-                                    onRefresh: _fetchData,
-                                    child: SingleChildScrollView(
-                                      physics: const AlwaysScrollableScrollPhysics(),
-                                      child: SizedBox(
-                                        height: size.height * 0.7,
-                                        child: Center(child: _buildEmptyMessage()),
-                                      ),
-                                    ),
-                                  ),
+                                      if (result == true) {
+                                        await refreshData();
+                                      }
+                                    } else {
+                                      _searchFocusNode.unfocus();
+                                      final result = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) => EditPage(
+                                            logId: widget.loginId,
+                                            consultant: c,
+                                            location: selectedBranchValue,
+                                            selectedDate: _selectedDate!,
+                                          ),
+                                        ),
+                                      );
+
+                                      if (result == true) {
+                                        await refreshData();
+                                      }
+                                    }
+                                  },
+                                  selectedDate: _selectedDate!,
+                                );
+                              },
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _fetchData,
+                            child: SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              child: SizedBox(
+                                height: size.height * 0.7,
+                                child: Center(child: _buildEmptyMessage()),
+                              ),
+                            ),
+                          ),
                   ),
                 ),
               ],
@@ -613,19 +614,23 @@ class _SchedulePageState extends State<SchedulePage>
 
         // ---------------- Bottom Search Bar ----------------
         // Only show search bar if session is not expired
+        // In your SchedulePage build method, replace the bottomSheet section:
         bottomSheet: _sessionExpired
             ? null
-            : BottomSearchBar(
-                size: size,
-                searchController: _searchController,
-                searchFocusNode: _searchFocusNode,
-                onFilterPressed: () {
-                  _searchFocusNode.unfocus();
-                  _showFilterDialog();
-                },
-                filteredConsultantsCount: _filteredConsultants.length,
-                isFilterActive: _isFilterActive,
-                onSearchChanged: (_) => _applyFilter(),
+            : Container(
+                color: Colors.grey[50], // Very light background color
+                child: BottomSearchBar(
+                  size: size,
+                  searchController: _searchController,
+                  searchFocusNode: _searchFocusNode,
+                  onFilterPressed: () {
+                    _searchFocusNode.unfocus();
+                    _showFilterDialog();
+                  },
+                  filteredConsultantsCount: _filteredConsultants.length,
+                  isFilterActive: _isFilterActive,
+                  onSearchChanged: (_) => _applyFilter(),
+                ),
               ),
       ),
     );
@@ -643,7 +648,7 @@ class _SchedulePageState extends State<SchedulePage>
         _selectedModeFilter != FilterType.all;
 
     if (isSearchActive && _filteredConsultants.isEmpty) {
-      message = 'No matching consultant found for "${_searchController.text}".';
+      message = 'No matching consultant found.';
     } else if (hasActiveFilters && _filteredConsultants.isEmpty) {
       message = 'No consultants match the selected filters.';
 
@@ -693,24 +698,25 @@ class _SchedulePageState extends State<SchedulePage>
             ),
             const SizedBox(height: 20),
             RichText(
-  text: TextSpan(
-    style: const TextStyle(
-      fontSize: 13,
-      fontWeight: FontWeight.bold,
-      color: Colors.grey, // default color
-    ),
-    children: [
-      const TextSpan(
-        text: "Automatically redirecting to login page in ",
-      ),
-      TextSpan(
-        text: "$_countdown seconds..",
-        style: const TextStyle(color: Colors.red), // red only for countdown
-      ),
-    ],
-  ),
-),
-
+              text: TextSpan(
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey, // default color
+                ),
+                children: [
+                  const TextSpan(
+                    text: "Automatically redirecting to login page in ",
+                  ),
+                  TextSpan(
+                    text: "$_countdown seconds..",
+                    style: const TextStyle(
+                      color: Colors.red,
+                    ), // red only for countdown
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
@@ -718,26 +724,22 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   Widget _buildMessageUI(String message) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 50),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildVectorImage(),
-            const SizedBox(height: 12),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.red,
-              ),
-            ),
-          ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _buildVectorImage(),
+        const SizedBox(height: 12),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: Colors.red,
+          ),
         ),
-      ),
+      ],
     );
   }
 

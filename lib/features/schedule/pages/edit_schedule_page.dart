@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/widgets/animated_dropdown_widget.dart';
@@ -431,7 +432,7 @@ class _EditPageState extends State<EditPage> {
     );
 
     final appAuthToken =
-        "W3siTG9naW5JZCI6MSwiUm9sZXMiOiJTa3lSYW5nZXIiLCJDcmVhdGVkVGltZVN0YW1wIjoiSnVsIDI2IDIwMjUgIDI6NDdQTSIsIkV4cGlyeURhdGUiOiJTZXAgMjQgMjAyNSAgMjo0N1BNIiwiQXBwTmFtZSI6IlNreVJhbmdlciJ9XQ==";
+       AppConstants.appAuthToken;
 
     HttpClient client = HttpClient();
     HttpClientRequest request = await client.openUrl('POST', apiUrl);
@@ -691,6 +692,7 @@ class _EditPageState extends State<EditPage> {
                         ),
                       ),
                     ),
+                    SizedBox(height: size.height * 0.01,)
                   ],
                 ),
               ),
@@ -812,9 +814,9 @@ class _EditPageState extends State<EditPage> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                const Icon(
+                 Icon(
                   Icons.access_time_filled_rounded,
-                  color: Colors.grey,
+                  color: Colors.grey.shade500,
                 ),
               ],
             ),

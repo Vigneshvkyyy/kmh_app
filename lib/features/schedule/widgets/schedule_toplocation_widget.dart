@@ -63,40 +63,45 @@ class _ConsultantCardTopInfoState extends State<ConsultantCardTopInfo>
 
   @override
   Widget build(BuildContext context) {
-    // final size = MediaQuery.of(context).size;
-    // print('[[[[[[[[[[[[[[[[[[[[[[[[[[${slotTime}');
     return SlideTransition(
       position: _slideAnimation,
       child: FadeTransition(
         opacity: _fadeAnimation,
         child: Container(
-          margin: const EdgeInsets.only(top: 1, left: 12, right: 12),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          margin: const EdgeInsets.only(top: 6, left: 12, right: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4), // 🔹 reduced vertical padding
           decoration: BoxDecoration(
-            color:  Colors.grey,
-            borderRadius: BorderRadius.circular(12),
+            gradient: LinearGradient(
+              colors: [
+                Colors.deepPurple.shade500,
+                Colors.deepPurple.shade600,
+              ],
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+            ),
+            borderRadius: BorderRadius.circular(12), // 🔹 slightly smaller radius for compact look
             boxShadow: [
               BoxShadow(
-                color: Colors.deepPurple.withOpacity(0.15),
+                color: Colors.deepPurple.withOpacity(0.25),
                 blurRadius: 10,
                 offset: const Offset(0, 4),
               ),
             ],
           ),
           child: Row(
-            mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              const Icon(Icons.location_pin, color: Colors.white, size: 13),
+              const Icon(Icons.location_on_rounded,
+                  color: Colors.white, size: 12), // 🔹 smaller icon
 
-              const SizedBox(width: 6),
+              const SizedBox(width: 5),
 
               Expanded(
                 flex: 3,
                 child: Text(
                   widget.selectedBranchValue,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                  style: const TextStyle(
+                    fontSize: 12, // 🔹 slightly smaller text
+                    fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
                   overflow: TextOverflow.ellipsis,
@@ -106,10 +111,9 @@ class _ConsultantCardTopInfoState extends State<ConsultantCardTopInfo>
               const SizedBox(width: 10),
 
               const Icon(
-                Icons.access_time,
-                size: 14,
+                Icons.access_time_filled,
+                size: 12, // 🔹 smaller icon
                 color: Colors.white,
-                weight: 2,
               ),
 
               const SizedBox(width: 4),
@@ -117,14 +121,13 @@ class _ConsultantCardTopInfoState extends State<ConsultantCardTopInfo>
               Text(
                 widget.filteredConsultants.isNotEmpty
                     ? formatDate(
-                       widget.filteredConsultants[0]['OPSlotTime']
-                        .toString()
-                        .split(' ')[0],
+                        widget.filteredConsultants[0]['OPSlotTime']
+                            .toString()
+                            .split(' ')[0],
                       )
                     : formatDate(widget.selectedDate.toString()),
-
-                style: TextStyle(
-                  fontSize: 10,
+                style: const TextStyle(
+                  fontSize: 12, // 🔹 smaller text
                   color: Colors.white,
                   fontWeight: FontWeight.w600,
                 ),

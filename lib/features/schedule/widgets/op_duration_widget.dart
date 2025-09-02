@@ -194,7 +194,8 @@ class GridDropdownDuration extends StatelessWidget {
               width: 26,
               child: Image.asset(
                 "assets/images/sand-clock.png",
-                fit: BoxFit.contain, // makes it scale nicely
+                fit: BoxFit.contain,
+                color: Colors.grey.shade600, // makes it scale nicely
               ),
             ),
           ],

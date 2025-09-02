@@ -4,7 +4,7 @@ import 'package:shimmer/shimmer.dart';
 Widget shimmerLoadingCard(Size size) {
   return Container(
     margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
     decoration: BoxDecoration(
       color: Colors.white,
       borderRadius: BorderRadius.circular(20),
@@ -23,7 +23,7 @@ Widget shimmerLoadingCard(Size size) {
         children: [
           // Title Placeholder
           Container(
-            height: 20,
+            height: size.height * 0.015,
             width: size.width * 0.55,
             decoration: BoxDecoration(
               color: Colors.white,
@@ -34,7 +34,7 @@ Widget shimmerLoadingCard(Size size) {
 
           // Subtitle Placeholder
           Container(
-            height: 16,
+               height: size.height * 0.015,
             width: size.width * 0.75,
             decoration: BoxDecoration(
               color: Colors.white,
@@ -47,7 +47,7 @@ Widget shimmerLoadingCard(Size size) {
           Row(
             children: [
               Container(
-                height: 14,
+                    height: size.height * 0.015,
                 width: size.width * 0.3,
                 decoration: BoxDecoration(
                   color: Colors.white,
@@ -56,7 +56,7 @@ Widget shimmerLoadingCard(Size size) {
               ),
               const Spacer(),
               Container(
-                height: 14,
+                  height: size.height * 0.015,
                 width: size.width * 0.2,
                 decoration: BoxDecoration(
                   color: Colors.white,

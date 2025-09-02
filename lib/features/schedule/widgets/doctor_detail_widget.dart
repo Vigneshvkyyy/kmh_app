@@ -78,12 +78,32 @@ class DoctorDetailsWidget extends StatelessWidget {
         consultant['ConsultationStatus']?.toString() ?? 'Unavailable';
     final duration = consultant['Duration'] ?? 1.0;
     final updatedBy = consultant['UpdatedBy'] ?? 'Unknown';
-    final updatedOn = consultant['UpdatedOn'] ?? 'Unknown';
 
     final formattedOPTime = _formatTimeRange(OPSlotTime, duration);
     final formattedAOPTime = _formatTimeRange(AOPSlotTime, duration);
 
     final showStatus = ["Deferred", "Leave", "Cancelled"].contains(status);
+
+    //==============================================
+
+    final updatedOn = consultant['UpdatedOn'] ?? 'Unknown';
+
+String formattedTime = "Unknown";
+
+if (updatedOn != "Unknown") {
+  try {
+    // Parse the string to DateTime
+    final dateTime = DateFormat("dd-MM-yyyy HH:mm:ss").parse(updatedOn);
+
+    // Format to AM/PM
+    formattedTime = DateFormat("dd-MM-yyyy hh:mm:ss a").format(dateTime);
+    // Example output: 02-09-2025 02:18:18 PM
+  } catch (e) {
+    formattedTime = "Invalid Date";
+  }
+}
+
+print(formattedTime);
 
     return Padding(
       padding: const EdgeInsets.all(12),
@@ -222,7 +242,7 @@ class DoctorDetailsWidget extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            " - (${updatedOn})",
+                            " - (${formattedTime})",
                             style: GoogleFonts.poppins(
                               fontSize: 10,
                               fontWeight: FontWeight.w500,

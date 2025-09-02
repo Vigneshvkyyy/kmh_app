@@ -73,17 +73,13 @@ class _FilterDialogState extends State<FilterDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Title
-            Center(
-              child: AnimatedOpacity(
-                opacity: 1,
-                duration: const Duration(milliseconds: 600),
-                child: const Text(
-                  "Consultants Filter",
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.deepPurple,
-                  ),
+            const Center(
+              child: Text(
+                "Consultants Filter",
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.deepPurple,
                 ),
               ),
             ),
@@ -140,9 +136,7 @@ class _FilterDialogState extends State<FilterDialog> {
                         setState(() => _tempSelectedDate = picked);
                       }
                     },
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 250),
-                      curve: Curves.easeInOut,
+                    child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
                       decoration: BoxDecoration(
                         color: Colors.white,
@@ -279,15 +273,17 @@ class _FilterDialogState extends State<FilterDialog> {
       padding: const EdgeInsets.only(right: 6),
       child: ChoiceChip(
         showCheckmark: false,
-        avatar: null,
-        label: Text(label, style: const TextStyle(fontSize: 11.5, color: Colors.black, fontWeight: FontWeight.bold)),
+        label: Text(
+          label,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.bold,
+            color: isSelected ? Colors.deepPurple : Colors.grey.shade800,
+          ),
+        ),
         selected: isSelected,
         onSelected: (selected) => onChanged(selected ? value : null),
         selectedColor: Colors.white,
-        labelStyle: TextStyle(
-          color: isSelected ? Colors.deepPurple : Colors.grey.shade800,
-          fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-        ),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
           side: BorderSide(
