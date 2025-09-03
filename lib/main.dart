@@ -1,4 +1,3 @@
-// main.dart
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,17 +5,29 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 import 'package:kmh_my_app/features/home/pages/home_page..dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'features/auth/pages/login.dart';
 import 'features/auth/pages/splash_page.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-
+  
+  // Set preferred orientations
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((_) {
-    runApp(const MyApp());
+    // Show splash screen immediately
+    runApp(
+      MaterialApp(
+        home: SplashScreen(),
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          primaryColor: Colors.deepPurple,
+          scaffoldBackgroundColor: Colors.white,
+          textTheme: GoogleFonts.poppinsTextTheme(),
+        ),
+      ),
+    );
   });
 }
 
@@ -26,7 +37,7 @@ class MyApp extends StatelessWidget {
   // Enhanced token validation with better error handling
   Future<bool> _validateAppToken() async {
     try {
-      const AppAuthToken =AppConstants.appAuthToken;
+      const AppAuthToken = AppConstants.appAuthToken;
       
       print("Validating app token: $AppAuthToken");
       
@@ -128,7 +139,18 @@ class MyApp extends StatelessWidget {
         scaffoldBackgroundColor: Colors.white,
         textTheme: GoogleFonts.poppinsTextTheme(),
       ),
-      home: SplashScreen(onInitializationComplete: checkLoginStatus),
+      home: FutureBuilder<Widget>(
+        future: checkLoginStatus(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return SplashScreen();
+          } else if (snapshot.hasData) {
+            return snapshot.data!;
+          } else {
+            return const LoginPage();
+          }
+        },
+      ),
     );
   }
 }

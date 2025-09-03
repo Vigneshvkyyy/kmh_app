@@ -221,39 +221,45 @@ print(formattedTime);
             ),
             if (showStatus)
               Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Row(
-                  children: [
-                    const Icon(
-                      Icons.mode_edit_outline_outlined,
-                      color: Colors.deepPurple,
-                      size: 20,
-                    ),
-                    const SizedBox(width: 10),
-                    if (updatedBy != null && updatedBy!.isNotEmpty)
-                      Row(
-                        children: [
-                          Text(
-                            "$updatedBy",
-                            style: GoogleFonts.poppins(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.black,
-                            ),
-                          ),
-                          Text(
-                            " - (${formattedTime})",
-                            style: GoogleFonts.poppins(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w500,
-                              color: Colors.grey[700],
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
+  padding: const EdgeInsets.symmetric(vertical: 6),
+  child: Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      const Icon(
+        Icons.mode_edit_outline_outlined,
+        color: Colors.deepPurple,
+        size: 20,
+      ),
+      const SizedBox(width: 10),
+      if (updatedBy != null && updatedBy!.isNotEmpty)
+        Expanded( // let text use remaining space
+          child: Wrap(
+            spacing: 4, // gap between words
+            runSpacing: 2, // gap between lines
+            children: [
+              Text(
+                "$updatedBy",
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.black,
                 ),
               ),
+              Text(
+                "- ($formattedTime)",
+                style: GoogleFonts.poppins(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.grey[700],
+                ),
+              ),
+            ],
+          ),
+        ),
+    ],
+  ),
+)
+
           ],
         ),
       ),

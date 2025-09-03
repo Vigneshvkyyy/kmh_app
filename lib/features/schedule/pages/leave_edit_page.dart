@@ -305,46 +305,53 @@ class _LeaveEditPageState extends State<LeaveEditPage> {
     );
   }
 
-  Row editDropdownButton(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: ElevatedButton(
-            onPressed: () {
-              bool isValid = true;
-              setState(() {
-                statusError = reasonError = customReasonError = timeErrorText =
-                    durationErrorText = null;
-
-                if (selectedValue == 'Select') {
-                  statusError = 'Please select a Status';
-                  isValid = false;
-                }
-              });
-
-              if (isValid) _postData();
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.deepPurple,
-              foregroundColor: Colors.white,
-              padding: EdgeInsets.symmetric(vertical: 14),
-            ),
-            child: Text("Update"),
-          ),
+  Container editDropdownButton(BuildContext context) {
+    return Container(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.of(context).viewInsets.bottom > 0 
+              ? 0 // No extra padding when keyboard is visible
+              : MediaQuery.of(context).padding.bottom, // Add padding for navigation bar
         ),
-        SizedBox(width: 16),
-        Expanded(
-          child: ElevatedButton(
-            onPressed: () => Navigator.pop(context),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.deepPurple,
-              foregroundColor: Colors.white,
-              padding: EdgeInsets.symmetric(vertical: 14),
+      child: Row(
+        children: [
+          Expanded(
+            child: ElevatedButton(
+              onPressed: () {
+                bool isValid = true;
+                setState(() {
+                  statusError = reasonError = customReasonError = timeErrorText =
+                      durationErrorText = null;
+      
+                  if (selectedValue == 'Select') {
+                    statusError = 'Please select a Status';
+                    isValid = false;
+                  }
+                });
+      
+                if (isValid) _postData();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepPurple,
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.symmetric(vertical: 14),
+              ),
+              child: Text("Update"),
             ),
-            child: Text("Cancel"),
           ),
-        ),
-      ],
+          SizedBox(width: 16),
+          Expanded(
+            child: ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepPurple,
+                foregroundColor: Colors.white,
+                padding: EdgeInsets.symmetric(vertical: 14),
+              ),
+              child: Text("Cancel"),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -9,49 +9,52 @@ class MyDrawerWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var size = MediaQuery.of(context).size;
-    return  Drawer(
-        child: ListView(
+    return Drawer(
+      child: SafeArea( // 👈 fixes bottom overflow / hiding issue
+        child: Column(
           children: [
             DrawerHeader(
-              decoration: BoxDecoration(color: Colors.deepPurple),
+              decoration: const BoxDecoration(color: Colors.deepPurple),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   CircleAvatar(
+                    radius: 28,
                     child: Text(
                       (loginData["PhysicianName"]?.isNotEmpty ?? false)
                           ? loginData["PhysicianName"][0].toUpperCase()
                           : "?",
+                      style: const TextStyle(fontSize: 20),
                     ),
                   ),
-
-                  SizedBox(height: size.height * 0.02),
+                  const SizedBox(height: 10),
                   Text(
                     loginData["PhysicianName"].toString(),
-                    style: TextStyle(
+                    style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),
+                    textAlign: TextAlign.center,
                   ),
+                  const SizedBox(height: 6),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        loginData["PhysicianVisitType"].toString().split(
-                          ';',
-                        )[0],
-                        style: TextStyle(
-                          fontSize: 18,
+                        loginData["PhysicianVisitType"]
+                                .toString()
+                                .split(';')[0],
+                        style: const TextStyle(
+                          fontSize: 16,
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
                         ),
                       ),
                       Text(
                         " - ${loginData["PhysicianEmpid"]}",
-                        style: TextStyle(
-                          fontSize: 18,
+                        style: const TextStyle(
+                          fontSize: 16,
                           fontWeight: FontWeight.bold,
                           color: Colors.white,
                         ),
@@ -61,20 +64,27 @@ class MyDrawerWidget extends StatelessWidget {
                 ],
               ),
             ),
-            SizedBox(height: size.height * 0.68),
-            ListTile(
-              leading: Icon(Icons.logout, color: Colors.black, size: 22),
-              title: Row(
-                // mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Text(
-                    "Logout",
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                  ),
+
+            // 👇 Expanded scrollable area for future menu items
+            Expanded(
+              child: ListView(
+                padding: EdgeInsets.zero,
+                children: const [
+                  // Add other drawer items here
                 ],
               ),
+            ),
+
+            // 👇 Logout button pinned to bottom, but now SafeArea gives padding
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.black, size: 22),
+              title: const Text(
+                "Logout",
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
               onTap: () async {
-                SharedPreferences prefs = await SharedPreferences.getInstance();
+                SharedPreferences prefs =
+                    await SharedPreferences.getInstance();
                 await prefs.clear();
                 Navigator.of(context).pushAndRemoveUntil(
                   MaterialPageRoute(builder: (_) => const LoginPage()),
@@ -84,6 +94,7 @@ class MyDrawerWidget extends StatelessWidget {
             ),
           ],
         ),
-      );
+      ),
+    );
   }
 }
