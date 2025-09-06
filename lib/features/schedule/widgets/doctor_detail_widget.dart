@@ -65,6 +65,7 @@ class DoctorDetailsWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // print("-----------------------------------------------${location}");
     var size = MediaQuery.of(context).size;
 
     final name = consultant['ConsultantName'] ?? 'Dr. Unknown';
@@ -77,7 +78,6 @@ class DoctorDetailsWidget extends StatelessWidget {
     final status =
         consultant['ConsultationStatus']?.toString() ?? 'Unavailable';
     final duration = consultant['Duration'] ?? 1.0;
-    final updatedBy = consultant['UpdatedBy'] ?? 'Unknown';
 
     final formattedOPTime = _formatTimeRange(OPSlotTime, duration);
     final formattedAOPTime = _formatTimeRange(AOPSlotTime, duration);
@@ -85,6 +85,7 @@ class DoctorDetailsWidget extends StatelessWidget {
     final showStatus = ["Deferred", "Leave", "Cancelled"].contains(status);
 
     //==============================================
+    final updatedBy = consultant['UpdatedBy'] ?? 'Unknown';
 
     final updatedOn = consultant['UpdatedOn'] ?? 'Unknown';
 
@@ -103,7 +104,8 @@ if (updatedOn != "Unknown") {
   }
 }
 
-print(formattedTime);
+print('1111111111111111111111111111111111111${consultant['UpdatedBy']}' );
+print("222222222222222222222222222222222222${consultant['UpdatedOn']}" );
 
     return Padding(
       padding: const EdgeInsets.all(12),

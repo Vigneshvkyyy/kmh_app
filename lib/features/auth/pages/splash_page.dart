@@ -1,13 +1,16 @@
-// splash_screen.dart
+// splash_page.dart
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:kmh_my_app/features/home/pages/home_page..dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/features/auth/pages/login.dart';
 import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
+import 'package:kmh_my_app/features/auth/pages/no_internet_screen.dart';
+import 'package:kmh_my_app/features/home/pages/home_page..dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -16,43 +19,50 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderStateMixin {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _opacityAnimation;
-  late Animation<double> _scaleAnimation; // Added scale animation
+  late Animation<double> _scaleAnimation;
 
   @override
   void initState() {
     super.initState();
 
-    // Animation controller
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
+      duration: const Duration(seconds: 4), // 4s animation
     );
 
-    // Fade in animation
+    // ✅ Fade in slowly across the whole duration
     _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeIn),
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.0, 1.0, curve: Curves.easeInOut),
+      ),
     );
 
-    // Scale animation - starts small and grows to normal size
-    _scaleAnimation = Tween<double>(begin: 0.8, end: 1.0).animate(
-      CurvedAnimation(parent: _controller, curve: Curves.easeOutBack),
-    );
+    // ✅ Scale: Big (1.5x) → Small (0.7x) → Bounce back to 1.0
+    _scaleAnimation = TweenSequence<double>([
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 1.5, end: 0.7)
+            .chain(CurveTween(curve: Curves.easeInOut)),
+        weight: 50,
+      ),
+      TweenSequenceItem(
+        tween: Tween<double>(begin: 0.7, end: 1.0)
+            .chain(CurveTween(curve: Curves.elasticOut)),
+        weight: 50,
+      ),
+    ]).animate(_controller);
 
-    // Start animation
     _controller.forward();
 
-    // Start splash flow after animation begins
     _startSplashFlow();
   }
 
   Future<void> _startSplashFlow() async {
-    // Wait for animation to complete
-    await Future.delayed(const Duration(milliseconds: 2000));
-
-    // Then run token + login logic
+    await Future.delayed(const Duration(seconds: 4));
     final nextScreen = await _initializeAppLogic();
 
     if (!mounted) return;
@@ -61,8 +71,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     );
   }
 
-  /// ✅ Validate app token with API
-  Future<bool> _validateAppTokenWithApi() async {
+  Future<bool?> _validateAppTokenWithApi() async {
     try {
       const AppAuthToken = AppConstants.appAuthToken;
 
@@ -78,27 +87,79 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
         },
       );
 
-      final client = HttpClient();
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 5);
+
       final request = await client.getUrl(testApiUrl);
       request.headers.add('AppAuthToken', AppAuthToken, preserveHeaderCase: true);
 
       final response = await request.close();
       return response.statusCode != 401;
     } catch (e) {
-      debugPrint('Error validating app token with API: $e');
+      debugPrint('⚠️ API validation failed: $e');
+      return null;
+    }
+  }
+
+  bool _validateAppTokenLocally() {
+    try {
+      const AppAuthToken = AppConstants.appAuthToken;
+
+      if (AppAuthToken.isEmpty) return false;
+
+      final decoded = utf8.decode(base64.decode(AppAuthToken));
+      final jsonData = json.decode(decoded);
+
+      if (jsonData is List && jsonData.isNotEmpty) {
+        final tokenData = jsonData[0];
+        final expiryDateStr = tokenData['ExpiryDate'];
+
+        if (expiryDateStr != null) {
+          final cleanedDateStr = expiryDateStr.replaceAll('  ', ' ');
+          final dateFormat = DateFormat('MMM dd yyyy h:mma');
+          final expiryDate = dateFormat.parse(cleanedDateStr);
+          final now = DateTime.now();
+
+          return now.isBefore(expiryDate);
+        }
+      }
+      return false;
+    } catch (e) {
+      debugPrint('⚠️ Local token validation failed: $e');
       return false;
     }
   }
 
-  /// ✅ Decide next screen after token + login check
   Future<Widget> _initializeAppLogic() async {
     try {
-      final isAppTokenValid = await _validateAppTokenWithApi();
+      bool isAppTokenValid = false;
+
+      final apiResult = await _validateAppTokenWithApi();
+
+      if (apiResult == null) {
+        final localValid = _validateAppTokenLocally();
+
+        if (localValid) {
+          return NoInternetScreen(
+            onRetry: () {
+              if (!mounted) return;
+              Navigator.of(context).pushReplacement(
+                MaterialPageRoute(builder: (_) => const SplashScreen()),
+              );
+            },
+          );
+        } else {
+          return const TokenExpiredScreen(
+            message: "Your application token has expired. Please contact support.",
+          );
+        }
+      } else {
+        isAppTokenValid = apiResult;
+      }
 
       if (!isAppTokenValid) {
         return const TokenExpiredScreen(
-          message:
-              "Your application is outdated. Please contact your administrator.",
+          message: "Your application token has expired. Please contact support.",
         );
       }
 
@@ -120,7 +181,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
       }
     } catch (e) {
       return const TokenExpiredScreen(
-        message: "Application initialization failed. Please try again.",
+        message: "App initialization failed. Please try again.",
       );
     }
   }
@@ -131,9 +192,16 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
     super.dispose();
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
+ @override
+Widget build(BuildContext context) {
+  return AnnotatedRegion<SystemUiOverlayStyle>(
+    value: const SystemUiOverlayStyle(
+      statusBarColor: Colors.deepPurple, // Status bar color
+      statusBarIconBrightness: Brightness.light, // Light icons
+      systemNavigationBarColor: Colors.deepPurple, // Navigation bar color
+      systemNavigationBarIconBrightness: Brightness.light,
+    ),
+    child: Scaffold(
       backgroundColor: Colors.white,
       body: Center(
         child: AnimatedBuilder(
@@ -149,11 +217,13 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
           },
           child: Image.asset(
             "assets/images/logo.png",
-            width: MediaQuery.of(context).size.width * 0.99,
-            height: MediaQuery.of(context).size.width * 0.99,
+            width: MediaQuery.of(context).size.width,
+            height: MediaQuery.of(context).size.height,
           ),
         ),
       ),
-    );
-  }
+    ),
+  );
+}
+
 }

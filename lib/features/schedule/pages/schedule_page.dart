@@ -7,6 +7,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
+import 'package:kmh_my_app/features/schedule/pages/check_in_out_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/widgets/bottom_search_bar.dart';
@@ -53,11 +54,12 @@ class _SchedulePageState extends State<SchedulePage>
   List<dynamic> _consultants = [];
   List<dynamic> _filteredConsultants = [];
 
-  FilterType _selectedStatusFilter = FilterType.all;
+  // Changed from single FilterType to Set for multiple status selection
+  Set<FilterType> _selectedStatusFilters = {FilterType.all};
   FilterType _selectedModeFilter = FilterType.all;
 
   bool get _isFilterActive =>
-      _selectedStatusFilter != FilterType.all ||
+      !_selectedStatusFilters.contains(FilterType.all) ||
       _selectedModeFilter != FilterType.all;
 
   // branch
@@ -68,7 +70,7 @@ class _SchedulePageState extends State<SchedulePage>
   // timer
   int _countdown = 5;
   Timer? _countdownTimer;
-  
+
   // Connectivity
   final Connectivity _connectivity = Connectivity();
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
@@ -101,9 +103,11 @@ class _SchedulePageState extends State<SchedulePage>
 
     // Initialize connectivity check
     _initConnectivity();
-    
+
     // Listen to connectivity changes
-    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(_updateConnectionStatus);
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _updateConnectionStatus,
+    );
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       _consultants.clear();
@@ -133,7 +137,8 @@ class _SchedulePageState extends State<SchedulePage>
   // -------------------- Connectivity Methods --------------------
   Future<void> _initConnectivity() async {
     try {
-      final List<ConnectivityResult> result = await _connectivity.checkConnectivity();
+      final List<ConnectivityResult> result = await _connectivity
+          .checkConnectivity();
       await _updateConnectionStatus(result);
     } catch (e) {
       print("Couldn't check connectivity status: $e");
@@ -142,10 +147,12 @@ class _SchedulePageState extends State<SchedulePage>
 
   Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
     final previouslyConnected = _isConnected;
-    
+
     // Check if any of the connectivity results indicate a connection
-    final isConnected = results.isNotEmpty && results.any((result) => result != ConnectivityResult.none);
-    
+    final isConnected =
+        results.isNotEmpty &&
+        results.any((result) => result != ConnectivityResult.none);
+
     setState(() {
       _isConnected = isConnected;
     });
@@ -157,7 +164,7 @@ class _SchedulePageState extends State<SchedulePage>
         _isLoading = true; // Show loading
       });
       await _fetchData();
-    } 
+    }
     // If we lost connectivity, show error message
     else if (previouslyConnected && !_isConnected) {
       setState(() {
@@ -177,7 +184,12 @@ class _SchedulePageState extends State<SchedulePage>
   void _applyFilter() {
     final query = _searchController.text.toLowerCase();
     setState(() {
-      _filteredConsultants = _consultants.where((c) {
+      // On initial load, filter out Leave and Cancelled consultants
+      List<dynamic> consultantsToFilter = _consultants;
+
+    
+
+      _filteredConsultants = consultantsToFilter.where((c) {
         final name = (c['ConsultantName'] ?? '').toString().toLowerCase();
         final speciality = (c['Specializations'] ?? '')
             .toString()
@@ -193,20 +205,30 @@ class _SchedulePageState extends State<SchedulePage>
         bool matchesStatus = true;
         bool matchesMode = true;
 
-        // Status filter logic
-        if (_selectedStatusFilter != FilterType.all) {
-          switch (_selectedStatusFilter) {
-            case FilterType.leave:
-              matchesStatus = normalizedStatus.contains('leave');
-              break;
-            case FilterType.cancelOp:
-              matchesStatus = normalizedStatus.contains('cancel');
-              break;
-            case FilterType.deferred:
-              matchesStatus = normalizedStatus.contains('deferred');
-              break;
-            default:
-              matchesStatus = true;
+        // Status filter logic - check if any selected status matches
+        if (!_selectedStatusFilters.contains(FilterType.all)) {
+          matchesStatus = false;
+          for (var statusFilter in _selectedStatusFilters) {
+            switch (statusFilter) {
+              case FilterType.leave:
+                if (normalizedStatus.contains('leave')) {
+                  matchesStatus = true;
+                }
+                break;
+              case FilterType.cancelOp:
+                if (normalizedStatus.contains('cancel')) {
+                  matchesStatus = true;
+                }
+                break;
+              case FilterType.deferred:
+                if (normalizedStatus.contains('deferred')) {
+                  matchesStatus = true;
+                }
+                break;
+              default:
+                matchesStatus = true;
+            }
+            if (matchesStatus) break; // Break early if any status matches
           }
         }
 
@@ -240,8 +262,10 @@ class _SchedulePageState extends State<SchedulePage>
   Future<void> _fetchData() async {
     // First, check the current connectivity status
     final connectivityResult = await _connectivity.checkConnectivity();
-    final currentlyConnected = connectivityResult.isNotEmpty && connectivityResult.any((result) => result != ConnectivityResult.none);
-    
+    final currentlyConnected =
+        connectivityResult.isNotEmpty &&
+        connectivityResult.any((result) => result != ConnectivityResult.none);
+
     // Update our connection state
     setState(() {
       _isConnected = currentlyConnected;
@@ -371,7 +395,7 @@ class _SchedulePageState extends State<SchedulePage>
           });
 
           _countdownTimer?.cancel();
-          _countdownTimer = Timer.periodic(const Duration(seconds:1), (timer) {
+          _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
             if (_countdown > 1) {
               setState(() {
                 _countdown--;
@@ -406,34 +430,103 @@ class _SchedulePageState extends State<SchedulePage>
     });
   }
 
-  // -------------------- Filter Dialog --------------------
-  void _showFilterDialog() {
-    showDialog(
-      context: context,
-      builder: (BuildContext context) {
-        return FilterDialog(
-          initialBranchValue: selectedBranchValue,
-          initialStatusFilter: _selectedStatusFilter,
-          initialModeFilter: _selectedModeFilter,
-          initialSelectedDate: _selectedDate,
-          dropdownBranch: dropdownBranch,
-          onApply: (branchValue, statusFilter, modeFilter, selectedDate) {
-            setState(() {
-              _selectedStatusFilter = statusFilter;
-              _selectedModeFilter = modeFilter;
-              selectedBranchValue = branchValue;
-              if (selectedDate != null) {
-                _selectedDate = selectedDate;
-                _dateController.text = _formatDate(_selectedDate!);
-              }
-              _applyFilter();
-            });
-            _fetchData();
-          },
-        );
-      },
-    );
+  int _getStatusCount(FilterType filter) {
+  switch (filter) {
+    case FilterType.leave:
+      return _consultants.where((c) {
+        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
+        return status.contains('leave');
+      }).length;
+    case FilterType.cancelOp:
+      return _consultants.where((c) {
+        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
+        return status.contains('cancel');
+      }).length;
+    case FilterType.deferred:
+      return _consultants.where((c) {
+        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
+        return status.contains('deferred');
+      }).length;
+    default:
+      return 0;
   }
+}
+
+int _getModeCount(FilterType filter) {
+  switch (filter) {
+    case FilterType.direct:
+      return _consultants.where((c) {
+        final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
+        return mode.contains('direct');
+      }).length;
+    case FilterType.videoCall:
+      return _consultants.where((c) {
+        final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
+        return mode.contains('video');
+      }).length;
+    default:
+      return 0;
+  }
+}
+
+  // -------------------- Filter Dialog --------------------
+void _showFilterDialog() {
+  // Calculate status counts from consultants data
+  final statusCounts = {
+    FilterType.leave: _consultants.where((c) {
+      final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
+      return status.contains('leave');
+    }).length,
+    FilterType.cancelOp: _consultants.where((c) {
+      final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
+      return status.contains('cancel');
+    }).length,
+    FilterType.deferred: _consultants.where((c) {
+      final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
+      return status.contains('deferred');
+    }).length,
+  };
+
+  // Calculate mode counts from consultants data
+  final modeCounts = {
+    FilterType.direct: _consultants.where((c) {
+      final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
+      return mode.contains('direct');
+    }).length,
+    FilterType.videoCall: _consultants.where((c) {
+      final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
+      return mode.contains('video');
+    }).length,
+  };
+
+  showDialog(
+    context: context,
+    builder: (BuildContext context) {
+      return FilterDialog(
+        initialBranchValue: selectedBranchValue,
+        initialStatusFilters: _selectedStatusFilters,
+        initialModeFilter: _selectedModeFilter,
+        initialSelectedDate: _selectedDate,
+        dropdownBranch: dropdownBranch,
+        statusCounts: statusCounts,
+        modeCounts: modeCounts, // ✅ Add this line
+        onApply: (branchValue, statusFilters, modeFilter, selectedDate) {
+          setState(() {
+            _selectedStatusFilters = statusFilters;
+            _selectedModeFilter = modeFilter;
+            selectedBranchValue = branchValue;
+            if (selectedDate != null) {
+              _selectedDate = selectedDate;
+              _dateController.text = _formatDate(_selectedDate!);
+            }
+            _applyFilter();
+          });
+          _fetchData();
+        },
+      );
+    },
+  );
+}
 
   @override
   Widget build(BuildContext context) {
@@ -489,53 +582,64 @@ class _SchedulePageState extends State<SchedulePage>
                 if (!_sessionExpired && _isConnected && _selectedDate != null)
                   ConsultantCardTopInfo(
                     selectedBranchValue: selectedBranchValue,
-                    filteredConsultants: _filteredConsultants.cast<Map<String, dynamic>>(),
+                    filteredConsultants: _filteredConsultants
+                        .cast<Map<String, dynamic>>(),
                     selectedDate: _selectedDate!,
                   ),
 
                 // Filter indicators (only show when filters are active and session is valid)
-                if (_isFilterActive && !_sessionExpired && _isConnected)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: Wrap(
-                      spacing: 8,
-                      children: [
-                        if (_selectedStatusFilter != FilterType.all)
-                          Chip(
-                            label: Text(
-                              'Status: ${_getFilterLabel(_selectedStatusFilter)}',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            backgroundColor: Colors.grey.shade100,
-                            deleteIcon: const Icon(Icons.close, size: 16),
-                            onDeleted: () {
-                              setState(() {
-                                _selectedStatusFilter = FilterType.all;
-                                _applyFilter();
-                              });
-                            },
-                          ),
-                        if (_selectedModeFilter != FilterType.all)
-                          Chip(
-                            label: Text(
-                              'Mode: ${_getFilterLabel(_selectedModeFilter)}',
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            backgroundColor: Colors.deepPurple.withOpacity(0.1),
-                            deleteIcon: const Icon(Icons.close, size: 16),
-                            onDeleted: () {
-                              setState(() {
-                                _selectedModeFilter = FilterType.all;
-                                _applyFilter();
-                              });
-                            },
-                          ),
-                      ],
-                    ),
-                  ),
+               if (_isFilterActive && !_sessionExpired && _isConnected)
+  Padding(
+    padding: const EdgeInsets.symmetric(
+      horizontal: 16,
+      vertical: 8,
+    ),
+    child: Wrap(
+      spacing: 8,
+      children: [
+        if (!_selectedStatusFilters.contains(FilterType.all))
+          ..._selectedStatusFilters.map((filter) {
+            // ✅ Get count for this status
+            final count = _getStatusCount(filter);
+            final label = 'Status: ${_getFilterLabel(filter)}${count > 0 ? ' ($count)' : ''}';
+            
+            return Chip(
+              label: Text(
+                label,
+                style: const TextStyle(fontSize: 12),
+              ),
+              backgroundColor: Colors.grey.shade100,
+              deleteIcon: const Icon(Icons.close, size: 16),
+              onDeleted: () {
+                setState(() {
+                  _selectedStatusFilters.remove(filter);
+                  if (_selectedStatusFilters.isEmpty) {
+                    _selectedStatusFilters.add(FilterType.all);
+                  }
+                  _applyFilter();
+                });
+              },
+            );
+          }).toList(),
+        if (_selectedModeFilter != FilterType.all)
+          // ✅ Get count for this mode
+          Chip(
+            label: Text(
+              'Mode: ${_getFilterLabel(_selectedModeFilter)}${_getModeCount(_selectedModeFilter) > 0 ? ' (${_getModeCount(_selectedModeFilter)})' : ''}',
+              style: const TextStyle(fontSize: 12),
+            ),
+            backgroundColor: Colors.deepPurple.withOpacity(0.1),
+            deleteIcon: const Icon(Icons.close, size: 16),
+            onDeleted: () {
+              setState(() {
+                _selectedModeFilter = FilterType.all;
+                _applyFilter();
+              });
+            },
+          ),
+      ],
+    ),
+  ),
 
                 Expanded(
                   child: Container(
@@ -544,131 +648,157 @@ class _SchedulePageState extends State<SchedulePage>
                     child: _sessionExpired
                         ? _buildSessionExpiredUI()
                         : !_isConnected
-                          ? _buildNoInternetUI()
-                          : _isLoading
-                            ? ListView.builder(
-                                itemCount: 5,
-                                itemBuilder: (_, __) => shimmerLoadingCard(size),
-                              )
-                            : _filteredConsultants.isNotEmpty
-                                ? Scrollbar(
-                                    controller: _horizontalController,
-                                    thumbVisibility: false,
-                                    trackVisibility: false,
-                                    interactive: true,
-                                    thickness: 4,
-                                    radius: const Radius.circular(10),
-                                    child: ListView.builder(
-                                      controller: _horizontalController,
-                                      padding: EdgeInsets.only(
-                                        bottom: 40 + MediaQuery.of(context).padding.bottom,
-                                      ),
-                                      itemCount: _filteredConsultants.length,
-                                      itemBuilder: (context, index) {
-                                        final c = _filteredConsultants[index];
-                                        return ConsultantCard(
-                                          consultant: c,
-                                          size: size,
-                                          searchQuery: _searchController.text,
-                                          onTap: () async {
-                                            final status =
-                                                (c['ConsultationStatus'] ?? '')
-                                                    .toString()
-                                                    .toLowerCase();
+                        ? _buildNoInternetUI()
+                        : _isLoading
+                        ? ListView.builder(
+                            itemCount: 5,
+                            itemBuilder: (_, __) => shimmerLoadingCard(size),
+                          )
+                        : _filteredConsultants.isNotEmpty
+                        ? Scrollbar(
+                            controller: _horizontalController,
+                            thumbVisibility: false,
+                            trackVisibility: false,
+                            interactive: true,
+                            thickness: 4,
+                            radius: const Radius.circular(10),
+                            child: ListView.builder(
+                              controller: _horizontalController,
+                              padding: EdgeInsets.only(
+                                bottom:
+                                    (80 +
+                                    MediaQuery.of(
+                                      context,
+                                    ).padding.bottom), // <-- increase padding
+                              ),
 
-                                            Future<void> refreshData({
-                                              bool resetFilters = true,
-                                            }) async {
-                                              setState(() {
-                                                _isLoading = true;
-                                                _searchController.clear();
-                                                FocusScope.of(context).unfocus();
-                                              });
+                              itemCount: _filteredConsultants.length,
+                              itemBuilder: (context, index) {
+                                final c = _filteredConsultants[index];
+                                return ConsultantCard(
+                                  consultant: c,
+                                  size: size,
+                                  searchQuery: _searchController.text,
+                                  onTap: () async {
+                                    final status =
+                                        (c['ConsultationStatus'] ?? '')
+                                            .toString()
+                                            .toLowerCase();
+                                             final statusCode =
+                                        (c['ConsultationStatusCode'] ?? '')
+                                            .toString()
+                                            .toLowerCase();
 
-                                              await _fetchData();
+                                    Future<void> refreshData({
+                                      bool resetFilters = true,
+                                    }) async {
+                                      setState(() {
+                                        _isLoading = true;
+                                        _searchController.clear();
+                                        FocusScope.of(context).unfocus();
+                                      });
 
-                                              setState(() {
-                                                _filteredConsultants = _consultants;
-                                                _isLoading = false;
+                                      await _fetchData();
 
-                                                if (resetFilters) {
-                                                  _selectedStatusFilter =
-                                                      FilterType.all;
-                                                  _selectedModeFilter = FilterType.all;
-                                                }
-                                              });
-                                            }
+                                      setState(() {
+                                        _filteredConsultants = _consultants;
+                                        _isLoading = false;
 
-                                            if (status.contains('cancelled')) {
-                                              final shouldRefresh =
-                                                  await Navigator.push(
-                                                    context,
-                                                    MaterialPageRoute(
-                                                      builder: (context) =>
-                                                          CancelOpDetailPage(
-                                                            logId: widget.loginId,
-                                                            consultant: c,
-                                                            location:
-                                                                selectedBranchValue,
-                                                            selectedDate:
-                                                                _selectedDate!,
-                                                          ),
-                                                    ),
-                                                  );
+                                        if (resetFilters) {
+                                          _selectedStatusFilters = {
+                                            FilterType.all,
+                                          };
+                                          _selectedModeFilter = FilterType.all;
+                                        }
+                                      });
+                                    }
 
-                                              if (shouldRefresh == true) {
-                                                await refreshData();
-                                              }
-                                            } else if (status.contains('leave')) {
-                                              final result = await Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (_) => LeaveEditPage(
+                                    if (statusCode.contains('-1')) {
+                                      final shouldRefresh =
+                                          await Navigator.push(
+                                            context,
+                                            MaterialPageRoute(
+                                              builder: (context) =>
+                                                  CancelOpDetailPage(
                                                     logId: widget.loginId,
                                                     consultant: c,
-                                                    location: selectedBranchValue,
-                                                    selectedDate: _selectedDate!,
+                                                    location:
+                                                        selectedBranchValue,
+                                                    selectedDate:
+                                                        _selectedDate!,
                                                   ),
-                                                ),
-                                              );
+                                            ),
+                                          );
 
-                                              if (result == true) {
-                                                await refreshData();
-                                              }
-                                            } else {
-                                              _searchFocusNode.unfocus();
-                                              final result = await Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (context) => EditPage(
-                                                    logId: widget.loginId,
-                                                    consultant: c,
-                                                    location: selectedBranchValue,
-                                                    selectedDate: _selectedDate!,
-                                                  ),
-                                                ),
-                                              );
+                                      if (shouldRefresh == true) {
+                                        await refreshData();
+                                      }
+                                    } else if (statusCode.contains('5')) {
+                                      final result = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => LeaveEditPage(
+                                            logId: widget.loginId,
+                                            consultant: c,
+                                            location: selectedBranchValue,
+                                            selectedDate: _selectedDate!,
+                                          ),
+                                        ),
+                                      );
 
-                                              if (result == true) {
-                                                await refreshData();
-                                              }
-                                            }
-                                          },
-                                          selectedDate: _selectedDate!,
-                                        );
-                                      },
-                                    ),
-                                  )
-                                : RefreshIndicator(
-                                    onRefresh: _fetchData,
-                                    child: SingleChildScrollView(
-                                      physics: const AlwaysScrollableScrollPhysics(),
-                                      child: SizedBox(
-                                        height: size.height * 0.7,
-                                        child: Center(child: _buildEmptyMessage()),
-                                      ),
-                                    ),
-                                  ),
+                                      if (result == true) {
+                                        await refreshData();
+                                      }
+                                    } else if (statusCode.contains('1') || statusCode.contains('2')) {
+                                      final result = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => CheckInOut(
+                                            logId: widget.loginId,
+                                            consultant: c,
+                                            location: selectedBranchValue,
+                                            selectedDate: _selectedDate!,
+                                          ),
+                                        ),
+                                      );
+
+                                      if (result == true) {
+                                        await refreshData();
+                                      }
+                                    } else {
+                                      _searchFocusNode.unfocus();
+                                      final result = await Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (context) => EditPage(
+                                            logId: widget.loginId,
+                                            consultant: c,
+                                            location: selectedBranchValue,
+                                            selectedDate: _selectedDate!,
+                                          ),
+                                        ),
+                                      );
+
+                                      if (result == true) {
+                                        await refreshData();
+                                      }
+                                    }
+                                  },
+                                  selectedDate: _selectedDate!,
+                                );
+                              },
+                            ),
+                          )
+                        : RefreshIndicator(
+                            onRefresh: _fetchData,
+                            child: SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              child: SizedBox(
+                                height: size.height * 0.7,
+                                child: Center(child: _buildEmptyMessage()),
+                              ),
+                            ),
+                          ),
                   ),
                 ),
               ],
@@ -682,7 +812,7 @@ class _SchedulePageState extends State<SchedulePage>
             ? null
             : Container(
                 padding: EdgeInsets.only(
-                  bottom: MediaQuery.of(context).viewInsets.bottom > 0 
+                  bottom: MediaQuery.of(context).viewInsets.bottom > 0
                       ? 0
                       : MediaQuery.of(context).padding.bottom,
                 ),
@@ -726,42 +856,27 @@ class _SchedulePageState extends State<SchedulePage>
             const Text(
               "Please check your connection and try again",
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 14,
-                color: Colors.grey,
-              ),
+              style: TextStyle(fontSize: 14, color: Colors.grey),
             ),
             const SizedBox(height: 20),
-            // Retry button with loader
-            SizedBox(
-              width: 120,
-              height: 44,
-              child: ElevatedButton(
-                onPressed: _isLoading ? null : _fetchData,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.deepPurple,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  elevation: 2,
+            // Updated retry button to match your UI style
+            ElevatedButton(
+              onPressed: _fetchData,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepPurple, // Primary color
+                foregroundColor: Colors.white, // Text color
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
                 ),
-                child: _isLoading
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : const Text(
-                        "Retry",
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                elevation: 2,
+              ),
+              child: const Text(
+                "Retry",
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
             ),
           ],
@@ -778,29 +893,13 @@ class _SchedulePageState extends State<SchedulePage>
     String message = '';
     final isSearchActive = _searchController.text.trim().isNotEmpty;
     final hasActiveFilters =
-        _selectedStatusFilter != FilterType.all ||
+        !_selectedStatusFilters.contains(FilterType.all) ||
         _selectedModeFilter != FilterType.all;
 
     if (isSearchActive && _filteredConsultants.isEmpty) {
       message = 'No matching consultant found.';
     } else if (hasActiveFilters && _filteredConsultants.isEmpty) {
       message = 'No consultants match the selected filters.';
-
-      if (_selectedStatusFilter != FilterType.all) {
-        switch (_selectedStatusFilter) {
-          case FilterType.leave:
-            message = 'No consultants on leave.';
-            break;
-          case FilterType.cancelOp:
-            message = 'No consultants with cancelled.';
-            break;
-          case FilterType.deferred:
-            message = 'No consultants with deferred.';
-            break;
-          default:
-            message = 'No consultants match the selected filters.';
-        }
-      }
     } else if (_apiResponse.isNotEmpty) {
       message = _apiResponse;
     } else if (_consultants.isEmpty) {
@@ -844,9 +943,7 @@ class _SchedulePageState extends State<SchedulePage>
                   ),
                   TextSpan(
                     text: "$_countdown seconds..",
-                    style: const TextStyle(
-                      color: Colors.red,
-                    ),
+                    style: const TextStyle(color: Colors.red),
                   ),
                 ],
               ),
@@ -897,9 +994,9 @@ class _SchedulePageState extends State<SchedulePage>
     return Center(
       child: SizedBox(
         child: Image.asset(
-          "assets/images/vector.jpg",
+          "assets/images/no-internet.jpg",
           height: 200, // fixed height
-          width: 200,  // fixed width
+          width: 200, // fixed width
           fit: BoxFit.contain,
         ),
       ),

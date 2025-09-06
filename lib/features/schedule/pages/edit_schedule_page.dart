@@ -1,4 +1,4 @@
-
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 
 import '../../../core/widgets/animated_dropdown_widget.dart';
 import '../widgets/doctor_detail_widget.dart';
@@ -88,6 +89,67 @@ class _EditPageState extends State<EditPage> {
   };
 
   int? currentlyExpandedIndex;
+
+  // -------------------- Connectivity Variables --------------------
+  final Connectivity _connectivity = Connectivity();
+  bool _isConnected = true;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  // ---------------------------------------------------------------
+
+  @override
+  void initState() {
+    super.initState();
+    final opSlotTime = widget.consultant['OPSlotTime'] ?? '';
+    final parts = opSlotTime.trim().split(RegExp(r'\s+'));
+    slotDate = parts.isNotEmpty ? parts[0] : '--';
+    slotTime = parts.length >= 2 ? parts.sublist(1).join(' ') : '--';
+    
+    // Initialize connectivity check
+    _initConnectivity();
+    
+    // Listen to connectivity changes
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _updateConnectionStatus,
+    );
+  }
+
+  @override
+  void dispose() {
+    _connectivitySubscription?.cancel();
+    super.dispose();
+  }
+
+  // -------------------- Connectivity Methods --------------------
+  Future<void> _initConnectivity() async {
+    try {
+      final List<ConnectivityResult> result = await _connectivity
+          .checkConnectivity();
+      await _updateConnectionStatus(result);
+    } catch (e) {
+      print("Couldn't check connectivity status: $e");
+    }
+  }
+
+  Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
+  final isConnected =
+      results.isNotEmpty &&
+      results.any((result) => result != ConnectivityResult.none);
+
+  if (!mounted) return; // 🔥 prevent setState after dispose
+
+  setState(() {
+    _isConnected = isConnected;
+  });
+
+  // Optional: show snackbar only when widget is alive
+  // if (!isConnected && mounted) {
+  //   ScaffoldMessenger.of(context).showSnackBar(
+  //     SnackBar(content: Text('No internet connection')),
+  //   );
+  // }
+}
+
+  // ---------------------------------------------------------------
 
   DateTime parseCustomTime(String input) {
     try {
@@ -326,15 +388,20 @@ class _EditPageState extends State<EditPage> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                           ),
-                          onPressed: () {
-                            setState(() {
-                              _selectedHour = tempHour;
-                              _selectedMinute = tempMinute;
-                              _selectedAmPm = tempAmPm;
-                              timeErrorText = null;
-                            });
-                            Navigator.pop(context);
-                          },
+                         onPressed: () {
+  if (mounted) {
+    setState(() {
+      _selectedHour = tempHour;
+      _selectedMinute = tempMinute;
+      _selectedAmPm = tempAmPm;
+      timeErrorText = null;
+    });
+  }
+  if (Navigator.canPop(context)) {
+    Navigator.pop(context);
+  }
+},
+
                           child: Text(
                             'OK',
                             style: TextStyle(
@@ -374,6 +441,19 @@ class _EditPageState extends State<EditPage> {
   }
 
   Future<void> _postData(DateTime selectedDate) async {
+    // Check internet connection before making API call
+    if (!_isConnected) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('No internet connection. Please check your connection and try again.'),
+            backgroundColor: Colors.grey,
+          ),
+        );
+      }
+      return;
+    }
+
     final prefs = await SharedPreferences.getInstance();
     final storedData = prefs.getString('loginData');
     final storeId = prefs.getString('firstId');
@@ -434,25 +514,45 @@ class _EditPageState extends State<EditPage> {
     final appAuthToken =
        AppConstants.appAuthToken;
 
-    HttpClient client = HttpClient();
-    HttpClientRequest request = await client.openUrl('POST', apiUrl);
-    request.headers.contentType = ContentType.json;
-    request.headers.add('Accept', 'application/json');
-    request.headers.add('AppAuthToken', appAuthToken, preserveHeaderCase: true);
-    request.headers.add('AuthToken', userAuthToken, preserveHeaderCase: true);
-    request.headers.add(
-      'registeredBy',
-      storeId.toString(),
-      preserveHeaderCase: true,
-    );
+    try {
+      HttpClient client = HttpClient();
+      HttpClientRequest request = await client.openUrl('POST', apiUrl);
+      request.headers.contentType = ContentType.json;
+      request.headers.add('Accept', 'application/json');
+      request.headers.add('AppAuthToken', appAuthToken, preserveHeaderCase: true);
+      request.headers.add('AuthToken', userAuthToken, preserveHeaderCase: true);
+      request.headers.add(
+        'registeredBy',
+        storeId.toString(),
+        preserveHeaderCase: true,
+      );
 
-    HttpClientResponse response = await request.close();
-    final responseBody = await response.transform(utf8.decoder).join();
-    final decode = jsonDecode(responseBody);
-    _handleResponse(decode);
+      HttpClientResponse response = await request.close();
+      final responseBody = await response.transform(utf8.decoder).join();
+      final decode = jsonDecode(responseBody);
+      _handleResponse(decode);
 
-    print("📥 Response code: ${response.statusCode}");
-    print("📥 Response body: $responseBody");
+      print("📥 Response code: ${response.statusCode}");
+      print("📥 Response body: $responseBody");
+    } on SocketException catch (_) {
+      // if (mounted) {
+      //   ScaffoldMessenger.of(context).showSnackBar(
+      //     SnackBar(
+      //       content: Text('No internet connection. Please check your connection and try again.'),
+      //       backgroundColor: Colors.grey,
+      //     ),
+      //   );
+      // }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('An error occurred: ${e.toString()}'),
+            backgroundColor: Colors.grey,
+          ),
+        );
+      }
+    }
   }
 
   //==========================================================================
@@ -481,15 +581,6 @@ class _EditPageState extends State<EditPage> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    final opSlotTime = widget.consultant['OPSlotTime'] ?? '';
-    final parts = opSlotTime.trim().split(RegExp(r'\s+'));
-    slotDate = parts.isNotEmpty ? parts[0] : '--';
-    slotTime = parts.length >= 2 ? parts.sublist(1).join(' ') : '--';
-  }
-
-  @override
   Widget build(BuildContext context) {
     final consultant = widget.consultant;
     var size = MediaQuery.of(context).size;
@@ -502,7 +593,213 @@ class _EditPageState extends State<EditPage> {
         title: Text('Edit Schedule'),
         centerTitle: true,
       ),
-      // backgroundColor: Colors.white,
+      // Add connectivity status indicator to the UI
+      body: Stack(
+        children: [
+          Form(
+            key: _formKey,
+            child: consultant.isEmpty
+                ? Center(child: CircularProgressIndicator())
+                : SingleChildScrollView(
+                    padding: EdgeInsets.symmetric(horizontal: 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Show connectivity status at the top
+                        if (!_isConnected)
+                          Container(
+                            width: double.infinity,
+                            padding: EdgeInsets.all(8),
+                            color: Colors.grey,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.wifi_off, color: Colors.white, size: 16),
+                                SizedBox(width: 8),
+                                Text(
+                                  'No internet connection',
+                                  style: TextStyle(color: Colors.white),
+                                ),
+                              ],
+                            ),
+                          ),
+                        
+                        SizedBox(
+                          child: DoctorDetailsWidget(
+                            consultant: consultant,
+                            slotDate: slotDate,
+                            slotTime: slotTime,
+                            location: widget.location,
+                            editedBy: widget.logId
+                          ),
+                        ),
+
+                        SizedBox(height: size.height * 0.02),
+                        AnimatedFancyDropdown(
+                          selectedValue: selectedValue,
+                          items: dropDownItemStatus,
+                          isExpanded: currentlyExpandedIndex == 0,
+                          onExpand: () {
+                            setState(() {
+                              currentlyExpandedIndex = (currentlyExpandedIndex == 0)
+                                  ? null
+                                  : 0;
+                            });
+                          },
+                          onChanged: (val) {
+                            setState(() {
+                              selectedValue = val;
+                              statusError = null;
+                              currentlyExpandedIndex = null;
+
+                              if (val != "Deferred") {
+                                // Reset deferred-specific fields
+                                _selectedHour = null;
+                                _selectedMinute = null;
+                                _selectedAmPm = null;
+                                selectedDurationValue = "Select OPDuration";
+                                timeErrorText = null;
+                                durationErrorText = null;
+                              }
+                            });
+                          },
+                        ),
+
+                        if (statusError != null)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8, top: 4),
+                            child: Text(
+                              statusError!,
+                              style: TextStyle(color: Colors.red, fontSize: 12),
+                            ),
+                          ),
+                        SizedBox(height: size.height * 0.01),
+
+                        if (selectedValue == "Deferred") ...[
+                          SizedBox(height: size.height * 0.01),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.start,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(flex: 10, child: _buildOpTimeRow()),
+                            ],
+                          ),
+                        ],
+
+                        AnimatedFancyDropdown(
+                          selectedValue: selectedReasonValue,
+                          items: dropDownItemReason,
+                          isExpanded: currentlyExpandedIndex == 1,
+                          onExpand: () {
+                            setState(() {
+                              currentlyExpandedIndex = (currentlyExpandedIndex == 1)
+                                  ? null
+                                  : 1;
+                            });
+                          },
+                          onChanged: (val) {
+                            setState(() {
+                              selectedReasonValue = val;
+                              reasonError = null;
+                              customReasonError = null; // <-- clear error
+                              if (val != 'Others') {
+                                customReason = ''; // optionally clear text
+                              }
+                              currentlyExpandedIndex = null;
+                            });
+                          },
+                        ),
+
+                        if (reasonError != null)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 8, top: 4),
+                            child: Text(
+                              reasonError!,
+                              style: TextStyle(color: Colors.red, fontSize: 12),
+                            ),
+                          ),
+                        //=========================================REMARKS
+                        Padding(
+                          padding: const EdgeInsets.only(top: 12),
+                          child: Container(
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(
+                                16,
+                              ), // smooth curve
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Colors.black12,
+                                  blurRadius: 12,
+                                  offset: Offset(0, 6),
+                                ),
+                              ],
+                              border: Border.all(color: Colors.grey.shade300),
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(
+                                16,
+                              ), // clip child to curve
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  TextFormField(
+                                    onChanged: (value) {
+                                      setState(() {
+                                        customReason = value;
+                                        customReasonError = null;
+                                      });
+                                    },
+                                    maxLines: 3,
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 14,
+                                      color: Colors.black,
+                                    ),
+                                    decoration: InputDecoration(
+                                      hintText: selectedReasonValue == "Others"
+                                          ? "Enter your remarks here..."
+                                          : "Enter your remarks here... (optional)",
+                                      hintStyle: TextStyle(
+                                        fontSize: 12,
+                                        color: Colors.grey,
+                                      ), // Optional message
+                                      filled: true,
+                                      fillColor: Colors.white,
+                                      contentPadding: const EdgeInsets.symmetric(
+                                        horizontal: 18,
+                                        vertical: 14,
+                                      ),
+                                      border: InputBorder.none,
+                                    ),
+                                  ),
+
+                                  if (customReasonError != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        left: 16,
+                                        bottom: 8,
+                                      ),
+                                      child: Text(
+                                        customReasonError!,
+                                        style: TextStyle(
+                                          color: Colors.red,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(height: size.height * 0.01,)
+                      ],
+                    ),
+                  ),
+          ),
+        ],
+      ),
       bottomNavigationBar: Padding(
         padding: EdgeInsets.only(
           left: 16,
@@ -510,192 +807,9 @@ class _EditPageState extends State<EditPage> {
           bottom: MediaQuery.of(context).viewInsets.bottom + 5,
           top: 8,
         ),
-        child: SafeArea( // 👈 keeps above system nav bar
-      child: editDropdownButton(context),
-    ),
-      ),
-      body: Form(
-        key: _formKey,
-        child: consultant.isEmpty
-            ? Center(child: CircularProgressIndicator())
-            : SingleChildScrollView(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(
-                      child: DoctorDetailsWidget(
-                        consultant: consultant,
-                        slotDate: slotDate,
-                        slotTime: slotTime,
-                        location: widget.location,
-                        editedBy: widget.logId
-                      ),
-                    ),
-
-                    SizedBox(height: size.height * 0.02),
-                    AnimatedFancyDropdown(
-                      selectedValue: selectedValue,
-                      items: dropDownItemStatus,
-                      isExpanded: currentlyExpandedIndex == 0,
-                      onExpand: () {
-                        setState(() {
-                          currentlyExpandedIndex = (currentlyExpandedIndex == 0)
-                              ? null
-                              : 0;
-                        });
-                      },
-                      onChanged: (val) {
-                        setState(() {
-                          selectedValue = val;
-                          statusError = null;
-                          currentlyExpandedIndex = null;
-
-                          if (val != "Deferred") {
-                            // Reset deferred-specific fields
-                            _selectedHour = null;
-                            _selectedMinute = null;
-                            _selectedAmPm = null;
-                            selectedDurationValue = "Select OPDuration";
-                            timeErrorText = null;
-                            durationErrorText = null;
-                          }
-                        });
-                      },
-                    ),
-
-                    if (statusError != null)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8, top: 4),
-                        child: Text(
-                          statusError!,
-                          style: TextStyle(color: Colors.red, fontSize: 12),
-                        ),
-                      ),
-                    SizedBox(height: size.height * 0.01),
-
-                    if (selectedValue == "Deferred") ...[
-                      SizedBox(height: size.height * 0.01),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.start,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(flex: 10, child: _buildOpTimeRow()),
-                        ],
-                      ),
-                    ],
-
-                    AnimatedFancyDropdown(
-                      selectedValue: selectedReasonValue,
-                      items: dropDownItemReason,
-                      isExpanded: currentlyExpandedIndex == 1,
-                      onExpand: () {
-                        setState(() {
-                          currentlyExpandedIndex = (currentlyExpandedIndex == 1)
-                              ? null
-                              : 1;
-                        });
-                      },
-                      onChanged: (val) {
-                        setState(() {
-                          selectedReasonValue = val;
-                          reasonError = null;
-                          customReasonError = null; // <-- clear error
-                          if (val != 'Others') {
-                            customReason = ''; // optionally clear text
-                          }
-                          currentlyExpandedIndex = null;
-                        });
-                      },
-                    ),
-
-                    if (reasonError != null)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8, top: 4),
-                        child: Text(
-                          reasonError!,
-                          style: TextStyle(color: Colors.red, fontSize: 12),
-                        ),
-                      ),
-                    //=========================================REMARKS
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: Container(
-                        width: double.infinity,
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(
-                            16,
-                          ), // smooth curve
-                          boxShadow: const [
-                            BoxShadow(
-                              color: Colors.black12,
-                              blurRadius: 12,
-                              offset: Offset(0, 6),
-                            ),
-                          ],
-                          border: Border.all(color: Colors.grey.shade300),
-                        ),
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(
-                            16,
-                          ), // clip child to curve
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              TextFormField(
-                                onChanged: (value) {
-                                  setState(() {
-                                    customReason = value;
-                                    customReasonError = null;
-                                  });
-                                },
-                                maxLines: 3,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 14,
-                                  color: Colors.black,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: selectedReasonValue == "Others"
-                                      ? "Enter your remarks here..."
-                                      : "Enter your remarks here... (optional)",
-                                  hintStyle: TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.grey,
-                                  ), // Optional message
-                                  filled: true,
-                                  fillColor: Colors.white,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 18,
-                                    vertical: 14,
-                                  ),
-                                  border: InputBorder.none,
-                                ),
-                              ),
-
-                              if (customReasonError != null)
-                                Padding(
-                                  padding: const EdgeInsets.only(
-                                    left: 16,
-                                    bottom: 8,
-                                  ),
-                                  child: Text(
-                                    customReasonError!,
-                                    style: TextStyle(
-                                      color: Colors.red,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: size.height * 0.01,)
-                  ],
-                ),
-              ),
+        child: SafeArea(
+          child: editDropdownButton(context),
+        ),
       ),
     );
   }

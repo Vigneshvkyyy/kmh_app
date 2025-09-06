@@ -80,11 +80,11 @@ class _LoginPageState extends State<LoginPage> {
         "Longitude": "99",
       },
     );
+          print("[[[[[[[[[[00]]]]]]]]]]  000000000000000000000000000000000}");
 
     try {
       final response = await ApiService.instance.getJson(apiUrl);
 
-          print("[[[[[[[[[[00]]]]]]]]]]  000000000000000000000000000000000}");
 
 
       if (response is Map && response['AuthenticationCode'] == 1) {
@@ -282,7 +282,7 @@ class _LoginPageState extends State<LoginPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    SizedBox(height: size.height * 0.01),
+                    // SizedBox(height: size.height * 0.01),
                     Image.asset(
                       "assets/images/kmh_logo_kb.png",
                       height: size.height * 0.2,

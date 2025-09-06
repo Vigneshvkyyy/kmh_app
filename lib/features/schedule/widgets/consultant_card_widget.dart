@@ -30,8 +30,7 @@ class ConsultantCard extends StatelessWidget {
           color: Colors.white,
           clipBehavior: Clip.antiAlias,
           margin: EdgeInsets.symmetric(
-            vertical:
-                MediaQuery.of(context).size.height * 0.01, // ~0.5% height
+            vertical: MediaQuery.of(context).size.height * 0.01, // ~0.5% height
             horizontal: MediaQuery.of(context).size.width * 0.02, // ~2% width
           ),
           elevation: 5,
@@ -68,30 +67,41 @@ class ConsultantCard extends StatelessWidget {
                     // Doctor name
                     // Replace the name section in your Row with this:
                     Expanded(
-                      child: (c['ConsultantName']?.toString().length ?? 0) > 27
+                      child:
+                          (c['ConsultantName']?.toString().length ?? 0) >
+                              22 // 👈 length threshold
                           ? Container(
-                              height: size.height * 0.035,
+                              height:
+                                  size.height *
+                                  0.04, // slightly taller for bigger font
                               alignment: Alignment.centerRight,
                               child: Marquee(
-                                crossAxisAlignment: CrossAxisAlignment.center,
                                 text: c['ConsultantName'] ?? 'N/A',
-                                style: TextStyle(
-                                  fontSize: 14,
+                                style: const TextStyle(
+                                  fontSize: 14, // 👈 Bigger font size
                                   color: Colors.black,
-                                  fontWeight: FontWeight.w500,
+                                  fontWeight: FontWeight.w600,
                                 ),
-                                
                                 velocity: 30,
                                 blankSpace: 30,
-                                pauseAfterRound: Duration(milliseconds: 800),
+                                pauseAfterRound: const Duration(
+                                  milliseconds: 800,
+                                ),
                               ),
                             )
-                          : _highlightMatch(
+                          : Text(
                               c['ConsultantName'] ?? 'N/A',
-                              searchQuery,
-                              baseColor: Colors.black,
+                              maxLines: 1, // 👈 never go to second line
+                              overflow: TextOverflow
+                                  .ellipsis, // 👈 truncate if too long
+                              style: const TextStyle(
+                                fontSize: 14, // 👈 Bigger font size
+                                color: Colors.black,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                     ),
+
                     SizedBox(width: size.width * 0.08),
 
                     // Fee aligned right
