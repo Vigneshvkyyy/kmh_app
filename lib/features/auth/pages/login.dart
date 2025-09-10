@@ -88,7 +88,7 @@ class _LoginPageState extends State<LoginPage> {
 
 
       if (response is Map && response['AuthenticationCode'] == 1) {
-      print("[[[[[[[[[[00]]]]]]]]]]  ${response['UserAuthToken']}");
+      print("[[[[[[[[[[ APP TOKEN ]]]]]]]]]]  ${response['UserAuthToken']}");
 
         setState(() {
           _showOtp = true;

@@ -89,23 +89,23 @@ class DoctorDetailsWidget extends StatelessWidget {
 
     final updatedOn = consultant['UpdatedOn'] ?? 'Unknown';
 
-String formattedTime = "Unknown";
+    String formattedTime = "Unknown";
 
-if (updatedOn != "Unknown") {
-  try {
-    // Parse the string to DateTime
-    final dateTime = DateFormat("dd-MM-yyyy HH:mm:ss").parse(updatedOn);
+    if (updatedOn != "Unknown") {
+      try {
+        // Parse the string to DateTime
+        final dateTime = DateFormat("dd-MM-yyyy HH:mm:ss").parse(updatedOn);
 
-    // Format to AM/PM
-    formattedTime = DateFormat("dd-MM-yyyy hh:mm:ss a").format(dateTime);
-    // Example output: 02-09-2025 02:18:18 PM
-  } catch (e) {
-    formattedTime = "Invalid Date";
-  }
-}
+        // Format to AM/PM
+        formattedTime = DateFormat("dd-MM-yyyy hh:mm:ss a").format(dateTime);
+        // Example output: 02-09-2025 02:18:18 PM
+      } catch (e) {
+        formattedTime = "Invalid Date";
+      }
+    }
 
-print('1111111111111111111111111111111111111${consultant['UpdatedBy']}' );
-print("222222222222222222222222222222222222${consultant['UpdatedOn']}" );
+    print('1111111111111111111111111111111111111${consultant['UpdatedBy']}');
+    print("222222222222222222222222222222222222${consultant['UpdatedOn']}");
 
     return Padding(
       padding: const EdgeInsets.all(12),
@@ -223,45 +223,45 @@ print("222222222222222222222222222222222222${consultant['UpdatedOn']}" );
             ),
             if (showStatus)
               Padding(
-  padding: const EdgeInsets.symmetric(vertical: 6),
-  child: Row(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      const Icon(
-        Icons.mode_edit_outline_outlined,
-        color: Colors.deepPurple,
-        size: 20,
-      ),
-      const SizedBox(width: 10),
-      if (updatedBy != null && updatedBy!.isNotEmpty)
-        Expanded( // let text use remaining space
-          child: Wrap(
-            spacing: 4, // gap between words
-            runSpacing: 2, // gap between lines
-            children: [
-              Text(
-                "$updatedBy",
-                style: GoogleFonts.poppins(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.black,
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(
+                      Icons.mode_edit_outline_outlined,
+                      color: Colors.deepPurple,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    if (updatedBy != null && updatedBy!.isNotEmpty)
+                      Expanded(
+                        // let text use remaining space
+                        child: Wrap(
+                          spacing: 4, // gap between words
+                          runSpacing: 2, // gap between lines
+                          children: [
+                            Text(
+                              "$updatedBy",
+                              style: GoogleFonts.poppins(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w500,
+                                color: Colors.black,
+                              ),
+                            ),
+                            Text(
+                              "- ($formattedTime)",
+                              style: GoogleFonts.poppins(
+                                fontSize: 10, 
+                                fontWeight: FontWeight.w500,
+                                color: Colors.grey[700],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              Text(
-                "- ($formattedTime)",
-                style: GoogleFonts.poppins(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.grey[700],
-                ),
-              ),
-            ],
-          ),
-        ),
-    ],
-  ),
-)
-
           ],
         ),
       ),

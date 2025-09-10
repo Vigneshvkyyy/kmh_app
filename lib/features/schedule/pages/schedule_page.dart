@@ -187,8 +187,6 @@ class _SchedulePageState extends State<SchedulePage>
       // On initial load, filter out Leave and Cancelled consultants
       List<dynamic> consultantsToFilter = _consultants;
 
-    
-
       _filteredConsultants = consultantsToFilter.where((c) {
         final name = (c['ConsultantName'] ?? '').toString().toLowerCase();
         final speciality = (c['Specializations'] ?? '')
@@ -431,102 +429,108 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   int _getStatusCount(FilterType filter) {
-  switch (filter) {
-    case FilterType.leave:
-      return _consultants.where((c) {
-        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
-        return status.contains('leave');
-      }).length;
-    case FilterType.cancelOp:
-      return _consultants.where((c) {
-        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
-        return status.contains('cancel');
-      }).length;
-    case FilterType.deferred:
-      return _consultants.where((c) {
-        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
-        return status.contains('deferred');
-      }).length;
-    default:
-      return 0;
+    switch (filter) {
+      case FilterType.leave:
+        return _consultants.where((c) {
+          final status = (c['ConsultationStatus'] ?? '')
+              .toString()
+              .toLowerCase();
+          return status.contains('leave');
+        }).length;
+      case FilterType.cancelOp:
+        return _consultants.where((c) {
+          final status = (c['ConsultationStatus'] ?? '')
+              .toString()
+              .toLowerCase();
+          return status.contains('cancel');
+        }).length;
+      case FilterType.deferred:
+        return _consultants.where((c) {
+          final status = (c['ConsultationStatus'] ?? '')
+              .toString()
+              .toLowerCase();
+          return status.contains('deferred');
+        }).length;
+      default:
+        return 0;
+    }
   }
-}
 
-int _getModeCount(FilterType filter) {
-  switch (filter) {
-    case FilterType.direct:
-      return _consultants.where((c) {
-        final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
-        return mode.contains('direct');
-      }).length;
-    case FilterType.videoCall:
-      return _consultants.where((c) {
-        final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
-        return mode.contains('video');
-      }).length;
-    default:
-      return 0;
+  int _getModeCount(FilterType filter) {
+    switch (filter) {
+      case FilterType.direct:
+        return _consultants.where((c) {
+          final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
+          return mode.contains('direct');
+        }).length;
+      case FilterType.videoCall:
+        return _consultants.where((c) {
+          final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
+          return mode.contains('video');
+        }).length;
+      default:
+        return 0;
+    }
   }
-}
 
   // -------------------- Filter Dialog --------------------
-void _showFilterDialog() {
-  // Calculate status counts from consultants data
-  final statusCounts = {
-    FilterType.leave: _consultants.where((c) {
-      final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
-      return status.contains('leave');
-    }).length,
-    FilterType.cancelOp: _consultants.where((c) {
-      final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
-      return status.contains('cancel');
-    }).length,
-    FilterType.deferred: _consultants.where((c) {
-      final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
-      return status.contains('deferred');
-    }).length,
-  };
+  void _showFilterDialog() {
+    // Calculate status counts from consultants data
+    final statusCounts = {
+      FilterType.leave: _consultants.where((c) {
+        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
+        return status.contains('leave');
+      }).length,
+      FilterType.cancelOp: _consultants.where((c) {
+        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
+        return status.contains('cancel');
+      }).length,
+      FilterType.deferred: _consultants.where((c) {
+        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
+        return status.contains('deferred');
+      }).length,
+    };
 
-  // Calculate mode counts from consultants data
-  final modeCounts = {
-    FilterType.direct: _consultants.where((c) {
-      final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
-      return mode.contains('direct');
-    }).length,
-    FilterType.videoCall: _consultants.where((c) {
-      final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
-      return mode.contains('video');
-    }).length,
-  };
+    // Calculate mode counts from consultants data
+    final modeCounts = {
+      FilterType.direct: _consultants.where((c) {
+        final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
+        return mode.contains('direct');
+      }).length,
+      FilterType.videoCall: _consultants.where((c) {
+        final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
+        return mode.contains('video');
+      }).length,
+    };
 
-  showDialog(
-    context: context,
-    builder: (BuildContext context) {
-      return FilterDialog(
-        initialBranchValue: selectedBranchValue,
-        initialStatusFilters: _selectedStatusFilters,
-        initialModeFilter: _selectedModeFilter,
-        initialSelectedDate: _selectedDate,
-        dropdownBranch: dropdownBranch,
-        statusCounts: statusCounts,
-        modeCounts: modeCounts, // ✅ Add this line
-        onApply: (branchValue, statusFilters, modeFilter, selectedDate) {
-          setState(() {
-            _selectedStatusFilters = statusFilters;
-            _selectedModeFilter = modeFilter;
-            selectedBranchValue = branchValue;
-            if (selectedDate != null) {
-              _selectedDate = selectedDate;
-              _dateController.text = _formatDate(_selectedDate!);
-            }
-            _applyFilter();
-          });
-          _fetchData();
-        },
-      );
-    },
-  );
-}
+    showDialog(
+      context: context,
+      builder: (BuildContext context) {
+        return FilterDialog(
+          initialBranchValue: selectedBranchValue,
+          initialStatusFilters: _selectedStatusFilters,
+          initialModeFilter: _selectedModeFilter,
+          initialSelectedDate: _selectedDate,
+          dropdownBranch: dropdownBranch,
+          statusCounts: statusCounts,
+          modeCounts: modeCounts, // ✅ Add this line
+          onApply: (branchValue, statusFilters, modeFilter, selectedDate) {
+            setState(() {
+              _selectedStatusFilters = statusFilters;
+              _selectedModeFilter = modeFilter;
+              selectedBranchValue = branchValue;
+              if (selectedDate != null) {
+                _selectedDate = selectedDate;
+                _dateController.text = _formatDate(_selectedDate!);
+              }
+              _applyFilter();
+            });
+            _fetchData();
+          },
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -588,58 +592,59 @@ void _showFilterDialog() {
                   ),
 
                 // Filter indicators (only show when filters are active and session is valid)
-               if (_isFilterActive && !_sessionExpired && _isConnected)
-  Padding(
-    padding: const EdgeInsets.symmetric(
-      horizontal: 16,
-      vertical: 8,
-    ),
-    child: Wrap(
-      spacing: 8,
-      children: [
-        if (!_selectedStatusFilters.contains(FilterType.all))
-          ..._selectedStatusFilters.map((filter) {
-            // ✅ Get count for this status
-            final count = _getStatusCount(filter);
-            final label = 'Status: ${_getFilterLabel(filter)}${count > 0 ? ' ($count)' : ''}';
-            
-            return Chip(
-              label: Text(
-                label,
-                style: const TextStyle(fontSize: 12),
-              ),
-              backgroundColor: Colors.grey.shade100,
-              deleteIcon: const Icon(Icons.close, size: 16),
-              onDeleted: () {
-                setState(() {
-                  _selectedStatusFilters.remove(filter);
-                  if (_selectedStatusFilters.isEmpty) {
-                    _selectedStatusFilters.add(FilterType.all);
-                  }
-                  _applyFilter();
-                });
-              },
-            );
-          }).toList(),
-        if (_selectedModeFilter != FilterType.all)
-          // ✅ Get count for this mode
-          Chip(
-            label: Text(
-              'Mode: ${_getFilterLabel(_selectedModeFilter)}${_getModeCount(_selectedModeFilter) > 0 ? ' (${_getModeCount(_selectedModeFilter)})' : ''}',
-              style: const TextStyle(fontSize: 12),
-            ),
-            backgroundColor: Colors.deepPurple.withOpacity(0.1),
-            deleteIcon: const Icon(Icons.close, size: 16),
-            onDeleted: () {
-              setState(() {
-                _selectedModeFilter = FilterType.all;
-                _applyFilter();
-              });
-            },
-          ),
-      ],
-    ),
-  ),
+                if (_isFilterActive && !_sessionExpired && _isConnected)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        if (!_selectedStatusFilters.contains(FilterType.all))
+                          ..._selectedStatusFilters.map((filter) {
+                            // ✅ Get count for this status
+                            final count = _getStatusCount(filter);
+                            final label =
+                                'Status: ${_getFilterLabel(filter)}${count > 0 ? ' ($count)' : ''}';
+
+                            return Chip(
+                              label: Text(
+                                label,
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                              backgroundColor: Colors.grey.shade100,
+                              deleteIcon: const Icon(Icons.close, size: 16),
+                              onDeleted: () {
+                                setState(() {
+                                  _selectedStatusFilters.remove(filter);
+                                  if (_selectedStatusFilters.isEmpty) {
+                                    _selectedStatusFilters.add(FilterType.all);
+                                  }
+                                  _applyFilter();
+                                });
+                              },
+                            );
+                          }).toList(),
+                        if (_selectedModeFilter != FilterType.all)
+                          // ✅ Get count for this mode
+                          Chip(
+                            label: Text(
+                              'Mode: ${_getFilterLabel(_selectedModeFilter)}${_getModeCount(_selectedModeFilter) > 0 ? ' (${_getModeCount(_selectedModeFilter)})' : ''}',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                            backgroundColor: Colors.deepPurple.withOpacity(0.1),
+                            deleteIcon: const Icon(Icons.close, size: 16),
+                            onDeleted: () {
+                              setState(() {
+                                _selectedModeFilter = FilterType.all;
+                                _applyFilter();
+                              });
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
 
                 Expanded(
                   child: Container(
@@ -684,7 +689,7 @@ void _showFilterDialog() {
                                         (c['ConsultationStatus'] ?? '')
                                             .toString()
                                             .toLowerCase();
-                                             final statusCode =
+                                    final statusCode =
                                         (c['ConsultationStatusCode'] ?? '')
                                             .toString()
                                             .toLowerCase();
@@ -749,7 +754,8 @@ void _showFilterDialog() {
                                       if (result == true) {
                                         await refreshData();
                                       }
-                                    } else if (statusCode.contains('1') || statusCode.contains('2')) {
+                                    } else if (statusCode.contains('1') ||
+                                        statusCode.contains('2')) {
                                       final result = await Navigator.push(
                                         context,
                                         MaterialPageRoute(

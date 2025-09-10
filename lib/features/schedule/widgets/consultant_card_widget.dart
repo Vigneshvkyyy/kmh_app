@@ -30,16 +30,14 @@ class ConsultantCard extends StatelessWidget {
           color: Colors.white,
           clipBehavior: Clip.antiAlias,
           margin: EdgeInsets.symmetric(
-            vertical: MediaQuery.of(context).size.height * 0.01, // ~0.5% height
-            horizontal: MediaQuery.of(context).size.width * 0.02, // ~2% width
+            vertical: MediaQuery.of(context).size.height * 0.01,
+            horizontal: MediaQuery.of(context).size.width * 0.02,
           ),
           elevation: 5,
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal:
-                  MediaQuery.of(context).size.width * 0.03, // 3% of width
-              vertical:
-                  MediaQuery.of(context).size.height * 0.0, // 2% of height
+              horizontal: MediaQuery.of(context).size.width * 0.03,
+              vertical: MediaQuery.of(context).size.height * 0.0,
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -64,42 +62,13 @@ class ConsultantCard extends StatelessWidget {
 
                     SizedBox(width: size.width * 0.02),
 
-                    // Doctor name
-                    // Replace the name section in your Row with this:
+                    // Doctor name with highlight
                     Expanded(
-                      child:
-                          (c['ConsultantName']?.toString().length ?? 0) >
-                              22 // 👈 length threshold
-                          ? Container(
-                              height:
-                                  size.height *
-                                  0.04, // slightly taller for bigger font
-                              alignment: Alignment.centerRight,
-                              child: Marquee(
-                                text: c['ConsultantName'] ?? 'N/A',
-                                style: const TextStyle(
-                                  fontSize: 14, // 👈 Bigger font size
-                                  color: Colors.black,
-                                  fontWeight: FontWeight.w600,
-                                ),
-                                velocity: 30,
-                                blankSpace: 30,
-                                pauseAfterRound: const Duration(
-                                  milliseconds: 800,
-                                ),
-                              ),
-                            )
-                          : Text(
-                              c['ConsultantName'] ?? 'N/A',
-                              maxLines: 1, // 👈 never go to second line
-                              overflow: TextOverflow
-                                  .ellipsis, // 👈 truncate if too long
-                              style: const TextStyle(
-                                fontSize: 14, // 👈 Bigger font size
-                                color: Colors.black,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
+                      child: _highlightMatch(
+                        c['ConsultantName'] ?? 'N/A',
+                        searchQuery,
+                        baseColor: Colors.black,
+                      ),
                     ),
 
                     SizedBox(width: size.width * 0.08),
@@ -174,7 +143,7 @@ class ConsultantCard extends StatelessWidget {
                             if (status == 'cancelled' || status == 'leave') {
                               return Colors.red;
                             } else if (status == 'deferred') {
-                              return Colors.red; // 🔶 set custom color here
+                              return Colors.red;
                             } else {
                               return Colors.grey.shade600;
                             }
@@ -208,6 +177,7 @@ class ConsultantCard extends StatelessWidget {
                           color: Colors.grey.shade700,
                           fontWeight: FontWeight.w600,
                         ),
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
@@ -239,7 +209,7 @@ class ConsultantCard extends StatelessWidget {
     );
   }
 
-  // Helper method for text highlighting
+  // Highlight helper
   Text _highlightMatch(String source, String query, {Color? baseColor}) {
     if (query.isEmpty) {
       return Text(
@@ -249,6 +219,8 @@ class ConsultantCard extends StatelessWidget {
           fontSize: 14,
           fontWeight: FontWeight.w600,
         ),
+        maxLines: 1, // 👈 never go to second line
+        overflow: TextOverflow.ellipsis, // 👈 truncate
       );
     }
 
@@ -264,6 +236,8 @@ class ConsultantCard extends StatelessWidget {
           fontSize: 14,
           fontWeight: FontWeight.w600,
         ),
+        maxLines: 1, // 👈 never go to second line
+        overflow: TextOverflow.ellipsis,
       );
     }
 
@@ -272,8 +246,8 @@ class ConsultantCard extends StatelessWidget {
       TextSpan(
         style: TextStyle(
           color: baseColor ?? Colors.black,
-          fontSize: 15,
-          fontWeight: FontWeight.w900,
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
         ),
         children: [
           TextSpan(text: source.substring(0, startIndex)),
@@ -288,9 +262,8 @@ class ConsultantCard extends StatelessWidget {
           TextSpan(text: source.substring(endIndex)),
         ],
       ),
-
-      maxLines: 1,
-      overflow: TextOverflow.fade,
+      maxLines: 1, // 👈 enforce single line
+      overflow: TextOverflow.ellipsis, // 👈 truncate
     );
   }
 }
