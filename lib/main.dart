@@ -36,3 +36,6 @@ class MyApp extends StatelessWidget {
     );
   }
 }
+
+// flutter build apk --target-platform=android-arm64
+
