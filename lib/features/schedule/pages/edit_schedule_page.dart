@@ -18,13 +18,13 @@ class EditPage extends StatefulWidget {
   final String location;
   final DateTime selectedDate;
 
-  EditPage({
-    Key? key,
+  const EditPage({
+    super.key,
     required this.logId,
     required this.consultant,
     required this.location,
     required this.selectedDate,
-  }) : super(key: key);
+  });
 
   @override
   State<EditPage> createState() => _EditPageState();

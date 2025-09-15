@@ -625,7 +625,7 @@ class _SchedulePageState extends State<SchedulePage>
                                 });
                               },
                             );
-                          }).toList(),
+                          }),
                         if (_selectedModeFilter != FilterType.all)
                           // ✅ Get count for this mode
                           Chip(

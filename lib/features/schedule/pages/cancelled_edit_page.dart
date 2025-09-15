@@ -332,8 +332,9 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                             onChanged: (val) {
                               setState(() {
                                 selectedDurationValue = val;
-                                if (durationErrorText != null)
+                                if (durationErrorText != null) {
                                   durationErrorText = null;
+                                }
                                 currentlyExpandedDropdownIndex = null;
                               });
                             },
@@ -390,8 +391,9 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                                 onChanged: (value) {
                                   setState(() {
                                     customReason = value;
-                                    if (customReasonError != null)
+                                    if (customReasonError != null) {
                                       customReasonError = null;
+                                    }
                                   });
                                 },
                               ),
@@ -427,7 +429,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
               // Hour dropdown
               Expanded(
                 child: DropdownButtonFormField<int>(
-                  value: _selectedHour,
+                  initialValue: _selectedHour,
                   isExpanded: true,
                   decoration: InputDecoration.collapsed(hintText: null),
                   items: hours.map((hour) {
@@ -451,7 +453,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
               // Minute dropdown
               Expanded(
                 child: DropdownButtonFormField<int>(
-                  value: _selectedMinute,
+                  initialValue: _selectedMinute,
                   isExpanded: true,
                   decoration: InputDecoration.collapsed(hintText: null),
                   items: minutes.map((minute) {
@@ -473,7 +475,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
               // AM/PM dropdown
               Expanded(
                 child: DropdownButtonFormField<String>(
-                  value: _selectedAmPm,
+                  initialValue: _selectedAmPm,
                   isExpanded: true,
                   decoration: InputDecoration.collapsed(hintText: null),
                   items: amPms.map((ampm) {

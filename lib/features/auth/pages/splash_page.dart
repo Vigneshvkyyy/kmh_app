@@ -31,7 +31,7 @@ class _SplashScreenState extends State<SplashScreen>
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 4), // 4s animation
+      duration:  Duration(seconds: 3), // 4s animation
     );
 
     // ✅ Fade in slowly across the whole duration
@@ -62,7 +62,7 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Future<void> _startSplashFlow() async {
-    await Future.delayed(const Duration(seconds: 4));
+    await Future.delayed(const Duration(seconds: 3));
     final nextScreen = await _initializeAppLogic();
 
     if (!mounted) return;
@@ -159,7 +159,7 @@ class _SplashScreenState extends State<SplashScreen>
 
       if (!isAppTokenValid) {
         return const TokenExpiredScreen(
-          message: "Your application token has expired. Please contact support.",
+          message: "Your application is outdated. For continued access, please contact your administrator to install the latest version.",
         );
       }
 
@@ -216,7 +216,7 @@ Widget build(BuildContext context) {
             );
           },
           child: Image.asset(
-            "assets/images/logo.png",
+            "assets/images/kmh_logo_kb.png",
             width: MediaQuery.of(context).size.width,
             height: MediaQuery.of(context).size.height,
           ),

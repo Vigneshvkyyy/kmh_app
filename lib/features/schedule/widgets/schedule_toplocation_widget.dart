@@ -8,11 +8,11 @@ class ConsultantCardTopInfo extends StatefulWidget {
   final DateTime? selectedDate;
 
   const ConsultantCardTopInfo({
-    Key? key,
+    super.key,
     required this.selectedBranchValue,
     required this.filteredConsultants,
     this.selectedDate,
-  }) : super(key: key);
+  });
 
   @override
   State<ConsultantCardTopInfo> createState() => _ConsultantCardTopInfoState();

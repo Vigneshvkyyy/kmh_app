@@ -34,7 +34,7 @@ flutter_launcher_icons:
 
 flutter_native_splash:
   color: "#FFFFFF"
-  image: assets/images/logo.png
+  image: assets/images/kmh_logo_kb.png
   android: true
   ios: true
   fullscreen: true
