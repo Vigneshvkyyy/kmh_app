@@ -103,10 +103,10 @@ class _EditPageState extends State<EditPage> {
     final parts = opSlotTime.trim().split(RegExp(r'\s+'));
     slotDate = parts.isNotEmpty ? parts[0] : '--';
     slotTime = parts.length >= 2 ? parts.sublist(1).join(' ') : '--';
-    
+
     // Initialize connectivity check
     _initConnectivity();
-    
+
     // Listen to connectivity changes
     _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
       _updateConnectionStatus,
@@ -131,23 +131,16 @@ class _EditPageState extends State<EditPage> {
   }
 
   Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
-  final isConnected =
-      results.isNotEmpty &&
-      results.any((result) => result != ConnectivityResult.none);
+    final isConnected =
+        results.isNotEmpty &&
+        results.any((result) => result != ConnectivityResult.none);
 
-  if (!mounted) return; // 🔥 prevent setState after dispose
+    if (!mounted) return; // 🔥 prevent setState after dispose
 
-  setState(() {
-    _isConnected = isConnected;
-  });
-
-  // Optional: show snackbar only when widget is alive
-  // if (!isConnected && mounted) {
-  //   ScaffoldMessenger.of(context).showSnackBar(
-  //     SnackBar(content: Text('No internet connection')),
-  //   );
-  // }
-}
+    setState(() {
+      _isConnected = isConnected;
+    });
+  }
 
   // ---------------------------------------------------------------
 
@@ -234,10 +227,7 @@ class _EditPageState extends State<EditPage> {
                       ),
                       title: Text(
                         'Select OP Slot Time',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Colors.black,
-                        ),
+                        style: TextStyle(fontSize: 14, color: Colors.black),
                       ),
                       content: StatefulBuilder(
                         builder: (context, setDialogState) {
@@ -376,9 +366,7 @@ class _EditPageState extends State<EditPage> {
                           onPressed: () => Navigator.pop(context),
                           child: Text(
                             'Cancel',
-                            style: TextStyle(
-                              color: Colors.deepPurple,
-                            ),
+                            style: TextStyle(color: Colors.deepPurple),
                           ),
                         ),
                         ElevatedButton(
@@ -388,25 +376,23 @@ class _EditPageState extends State<EditPage> {
                               borderRadius: BorderRadius.circular(8),
                             ),
                           ),
-                         onPressed: () {
-  if (mounted) {
-    setState(() {
-      _selectedHour = tempHour;
-      _selectedMinute = tempMinute;
-      _selectedAmPm = tempAmPm;
-      timeErrorText = null;
-    });
-  }
-  if (Navigator.canPop(context)) {
-    Navigator.pop(context);
-  }
-},
+                          onPressed: () {
+                            if (mounted) {
+                              setState(() {
+                                _selectedHour = tempHour;
+                                _selectedMinute = tempMinute;
+                                _selectedAmPm = tempAmPm;
+                                timeErrorText = null;
+                              });
+                            }
+                            if (Navigator.canPop(context)) {
+                              Navigator.pop(context);
+                            }
+                          },
 
                           child: Text(
                             'OK',
-                            style: TextStyle(
-                              color: Colors.white,
-                            ),
+                            style: TextStyle(color: Colors.white),
                           ),
                         ),
                       ],
@@ -446,7 +432,9 @@ class _EditPageState extends State<EditPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('No internet connection. Please check your connection and try again.'),
+            content: Text(
+              'No internet connection. Please check your connection and try again.',
+            ),
             backgroundColor: Colors.grey,
           ),
         );
@@ -507,19 +495,22 @@ class _EditPageState extends State<EditPage> {
       scheme: "http",
       host: "111.93.118.27",
       port: 80,
-      path: "KmhIApi/skyranger/v1/consultant/op/changes",
+      path: "KmhInternalsApi/skyranger/v1/consultant/op/changes",
       queryParameters: queryParams,
     );
 
-    final appAuthToken =
-       AppConstants.appAuthToken;
+    final appAuthToken = AppConstants.appAuthToken;
 
     try {
       HttpClient client = HttpClient();
       HttpClientRequest request = await client.openUrl('POST', apiUrl);
       request.headers.contentType = ContentType.json;
       request.headers.add('Accept', 'application/json');
-      request.headers.add('AppAuthToken', appAuthToken, preserveHeaderCase: true);
+      request.headers.add(
+        'AppAuthToken',
+        appAuthToken,
+        preserveHeaderCase: true,
+      );
       request.headers.add('AuthToken', userAuthToken, preserveHeaderCase: true);
       request.headers.add(
         'registeredBy',
@@ -535,14 +526,7 @@ class _EditPageState extends State<EditPage> {
       print("📥 Response code: ${response.statusCode}");
       print("📥 Response body: $responseBody");
     } on SocketException catch (_) {
-      // if (mounted) {
-      //   ScaffoldMessenger.of(context).showSnackBar(
-      //     SnackBar(
-      //       content: Text('No internet connection. Please check your connection and try again.'),
-      //       backgroundColor: Colors.grey,
-      //     ),
-      //   );
-      // }
+      SizedBox();
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -588,7 +572,7 @@ class _EditPageState extends State<EditPage> {
     return Scaffold(
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
-        surfaceTintColor: Colors.white,   
+        surfaceTintColor: Colors.white,
         backgroundColor: Colors.grey.shade100,
         title: Text('Edit Schedule'),
         centerTitle: true,
@@ -614,7 +598,11 @@ class _EditPageState extends State<EditPage> {
                             child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
-                                Icon(Icons.wifi_off, color: Colors.white, size: 16),
+                                Icon(
+                                  Icons.wifi_off,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
                                 SizedBox(width: 8),
                                 Text(
                                   'No internet connection',
@@ -623,14 +611,14 @@ class _EditPageState extends State<EditPage> {
                               ],
                             ),
                           ),
-                        
+
                         SizedBox(
                           child: DoctorDetailsWidget(
                             consultant: consultant,
                             slotDate: slotDate,
                             slotTime: slotTime,
                             location: widget.location,
-                            editedBy: widget.logId
+                            editedBy: widget.logId,
                           ),
                         ),
 
@@ -641,9 +629,8 @@ class _EditPageState extends State<EditPage> {
                           isExpanded: currentlyExpandedIndex == 0,
                           onExpand: () {
                             setState(() {
-                              currentlyExpandedIndex = (currentlyExpandedIndex == 0)
-                                  ? null
-                                  : 0;
+                              currentlyExpandedIndex =
+                                  (currentlyExpandedIndex == 0) ? null : 0;
                             });
                           },
                           onChanged: (val) {
@@ -692,9 +679,8 @@ class _EditPageState extends State<EditPage> {
                           isExpanded: currentlyExpandedIndex == 1,
                           onExpand: () {
                             setState(() {
-                              currentlyExpandedIndex = (currentlyExpandedIndex == 1)
-                                  ? null
-                                  : 1;
+                              currentlyExpandedIndex =
+                                  (currentlyExpandedIndex == 1) ? null : 1;
                             });
                           },
                           onChanged: (val) {
@@ -766,10 +752,11 @@ class _EditPageState extends State<EditPage> {
                                       ), // Optional message
                                       filled: true,
                                       fillColor: Colors.white,
-                                      contentPadding: const EdgeInsets.symmetric(
-                                        horizontal: 18,
-                                        vertical: 14,
-                                      ),
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 18,
+                                            vertical: 14,
+                                          ),
                                       border: InputBorder.none,
                                     ),
                                   ),
@@ -793,7 +780,7 @@ class _EditPageState extends State<EditPage> {
                             ),
                           ),
                         ),
-                        SizedBox(height: size.height * 0.01,)
+                        SizedBox(height: size.height * 0.01),
                       ],
                     ),
                   ),
@@ -807,9 +794,7 @@ class _EditPageState extends State<EditPage> {
           bottom: MediaQuery.of(context).viewInsets.bottom + 5,
           top: 8,
         ),
-        child: SafeArea(
-          child: editDropdownButton(context),
-        ),
+        child: SafeArea(child: editDropdownButton(context)),
       ),
     );
   }
@@ -928,7 +913,7 @@ class _EditPageState extends State<EditPage> {
                     overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                 Icon(
+                Icon(
                   Icons.access_time_filled_rounded,
                   color: Colors.grey.shade500,
                 ),

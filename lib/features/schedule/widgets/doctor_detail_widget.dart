@@ -42,6 +42,12 @@ class DoctorDetailsWidget extends StatelessWidget {
   /// 🔹 Robust date parser that tries multiple formats
   DateTime _parseDateSafe(dynamic value) {
     if (value == null) return DateTime.now();
+
+    final s = value.toString().trim();
+    if (s.isEmpty || s.toLowerCase() == "unknown") {
+      return DateTime.now();
+    }
+
     try {
       if (value is DateTime) return value;
 
@@ -50,8 +56,6 @@ class DoctorDetailsWidget extends StatelessWidget {
             ? DateTime.fromMillisecondsSinceEpoch(value * 1000)
             : DateTime.fromMillisecondsSinceEpoch(value);
       }
-
-      String s = value.toString().trim();
 
       // Case: only day number
       if (RegExp(r'^\d{1,2}$').hasMatch(s)) {
@@ -101,6 +105,10 @@ class DoctorDetailsWidget extends StatelessWidget {
   /// 🔹 Format time range like "16-Sep 8:00AM-4:00PM"
   String _formatTimeRange(String timeString, dynamic rawDuration) {
     try {
+      if (timeString.isEmpty || timeString.toLowerCase() == "unknown") {
+        return "Not Available";
+      }
+
       if (timeString.contains('-')) {
         // Clean up multiple spaces
         final cleaned = timeString.replaceAll(RegExp(r'\s+'), ' ').trim();
@@ -109,25 +117,28 @@ class DoctorDetailsWidget extends StatelessWidget {
         final parts = cleaned.split(RegExp(r'\s+'));
         if (parts.isNotEmpty) {
           final datePart = parts[0]; // "16-Sep"
-          final times = cleaned.substring(datePart.length).trim(); // "8:00AM-4:00PM"
+          final times =
+              cleaned.substring(datePart.length).trim(); // "8:00AM-4:00PM"
 
           final timeRange = times.split('-');
           if (timeRange.length == 2) {
             final startTimeStr = timeRange[0].trim();
             final endTimeStr = timeRange[1].trim();
-
             final year = DateTime.now().year;
-            
-            // Check if datePart contains a month abbreviation (like Sep) or numeric month (like 09)
+
             if (datePart.contains(RegExp(r'[A-Za-z]'))) {
-              // Contains letters - assume format like "16-Sep"
-              final start = DateFormat("dd-MMM-yyyy h:mma").parse("$datePart-$year $startTimeStr");
-              final end = DateFormat("dd-MMM-yyyy h:mma").parse("$datePart-$year $endTimeStr");
+              // Format: "16-Sep"
+              final start = DateFormat("dd-MMM-yyyy h:mma")
+                  .parse("$datePart-$year $startTimeStr");
+              final end = DateFormat("dd-MMM-yyyy h:mma")
+                  .parse("$datePart-$year $endTimeStr");
               return "$datePart | ${DateFormat('h:mm a').format(start)} - ${DateFormat('h:mm a').format(end)}";
             } else {
-              // Contains only numbers - assume format like "16-09"
-              final start = DateFormat("dd-MM-yyyy h:mma").parse("$datePart-$year $startTimeStr");
-              final end = DateFormat("dd-MM-yyyy h:mma").parse("$datePart-$year $endTimeStr");
+              // Format: "16-09"
+              final start = DateFormat("dd-MM-yyyy h:mma")
+                  .parse("$datePart-$year $startTimeStr");
+              final end = DateFormat("dd-MM-yyyy h:mma")
+                  .parse("$datePart-$year $endTimeStr");
               final formattedDate = DateFormat('dd-MMM').format(start);
               return "$formattedDate | ${DateFormat('h:mm a').format(start)} - ${DateFormat('h:mm a').format(end)}";
             }
@@ -141,7 +152,7 @@ class DoctorDetailsWidget extends StatelessWidget {
 
       return '${DateFormat('h:mm a').format(parsedTime)}-${DateFormat('h:mm a').format(endTime)}';
     } catch (_) {
-      return timeString;
+      return "Not Available";
     }
   }
 
@@ -151,8 +162,8 @@ class DoctorDetailsWidget extends StatelessWidget {
 
     final name = consultant['ConsultantName'] ?? 'Dr. Unknown';
     final specialization = consultant['Specializations'] ?? 'Specialist';
-    final OPSlotTime = consultant['OPSlotTime'] ?? 'Unknown';
-    final AOPSlotTime = consultant['AOPSlotTime'] ?? 'Unknown';
+    final OPSlotTime = consultant['OPSlotTime'] ?? '';
+    final AOPSlotTime = consultant['AOPSlotTime'] ?? '';
     final consultationMode = consultant['ConsultationMode'] ?? 0;
     final patientCount = consultant['PatientCount'] ?? 'Unknown';
     final fee = consultant['ConsultationFee']?.toInt().toString() ?? '--';

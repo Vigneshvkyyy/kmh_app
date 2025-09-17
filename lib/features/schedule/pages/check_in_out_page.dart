@@ -168,7 +168,7 @@ class _CheckInOutState extends State<CheckInOut> {
       scheme: "http",
       host: "111.93.118.27",
       port: 80,
-      path: "KmhIApi/skyranger/v1/consultant/op/changes",
+      path: "KmhInternalsApi/skyranger/v1/consultant/op/changes",
       queryParameters: queryParams,
     );
 
@@ -291,7 +291,7 @@ class _CheckInOutState extends State<CheckInOut> {
                 foregroundColor: Colors.white,
                 padding: EdgeInsets.symmetric(vertical: 14),
               ),
-              child: Text("Cancel"),
+              child: Text("Close"),
             ),
           ),
         ],

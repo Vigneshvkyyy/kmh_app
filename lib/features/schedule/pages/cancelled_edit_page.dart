@@ -170,7 +170,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
       scheme: "http",
       host: "111.93.118.27",
       port: 80,
-      path: "KmhIApi/skyranger/v1/consultant/op/changes",
+      path: "KmhInternalsApi/skyranger/v1/consultant/op/changes",
       queryParameters: queryParams,
     );
 

@@ -69,7 +69,7 @@ class _LoginPageState extends State<LoginPage> {
     final apiUrl = Uri(
       scheme: "http",
       host: "111.93.118.27",
-      path: "/KmhIApi/skyranger/auth/verifyuser",
+      path: "/KmhInternalsApi/skyranger/auth/verifyuser",
       port: 80,
       queryParameters: {
         "PhysicianEmpId": loginId,
@@ -80,21 +80,26 @@ class _LoginPageState extends State<LoginPage> {
         "Longitude": "99",
       },
     );
-          print("[[[[[[[[[[00]]]]]]]]]]  000000000000000000000000000000000}");
 
     try {
       final response = await ApiService.instance.getJson(apiUrl);
 
-
-
       if (response is Map && response['AuthenticationCode'] == 1) {
-      print("[[[[[[[[[[ APP TOKEN ]]]]]]]]]]  ${response['UserAuthToken']}");
-
         setState(() {
           _showOtp = true;
           _loginData = response.cast<String, dynamic>();
         });
-        await _getOtpFromApi(); // 👈 fetch OTP after successful login
+        
+        // Show message that OTP is being sent
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text("OTP has been sent to your registered mobile"),
+            duration: Duration(seconds: 3),
+          ),
+        );
+        
+        // Start checking for OTP after a longer delay (more realistic timing)
+        _startOtpCheck();
         _startCooldown();
       } else {
         _showErrorDialog("Invalid Login ID");
@@ -111,27 +116,49 @@ class _LoginPageState extends State<LoginPage> {
       setState(() => _isLoading = false);
     }
   }
-  //================================================================//
 
-  //================================================================//
+  // Method to start checking for OTP with more realistic delays
+  void _startOtpCheck() {
+    // Wait 15 seconds before first check (give more time for SMS to arrive)
+    Future.delayed(const Duration(seconds: 15), () {
+      if (mounted && _showOtp && _otpController.text.isEmpty) {
+        _getOtpFromApi();
+      }
+    });
+    
+    // Check again after 30 seconds if still not received
+    Future.delayed(const Duration(seconds: 30), () {
+      if (mounted && _showOtp && _otpController.text.isEmpty) {
+        _getOtpFromApi();
+      }
+    });
+    
+    // Final check after 45 seconds
+    Future.delayed(const Duration(seconds: 45), () {
+      if (mounted && _showOtp && _otpController.text.isEmpty) {
+        _getOtpFromApi();
+      }
+    });
+  }
+
   Future<void> _getOtpFromApi() async {
     final queryParams = {
       "RequestType": "13",
-      "RequestId": _loginIdController.text.trim(), // ✅ fixed trim
+      "RequestId": _loginIdController.text.trim(),
     };
 
     final apiUrl = Uri(
       scheme: "http",
       host: "111.93.118.27",
       port: 80,
-      path: "KmhIApi/aircare/otp/generate",
+      path: "KmhInternalsApi/aircare/otp/generate",
       queryParameters: queryParams,
     );
 
     final client = HttpClient();
 
     try {
-      final request = await client.getUrl(apiUrl); // ✅ fixed method
+      final request = await client.getUrl(apiUrl);
       final response = await request.close();
 
       if (response.statusCode == 200) {
@@ -142,14 +169,22 @@ class _LoginPageState extends State<LoginPage> {
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('groupText', groupText);
 
-    
         final otpVal = jsonData['Value'] ?? '';
 
-
-        if (mounted) {
-         
-
-          _otpController.text = otpVal.toString();
+        // Convert otpVal to string before checking if it's not empty
+        final otpString = otpVal.toString();
+        if (mounted && otpString.isNotEmpty && otpString != "null") {
+          setState(() {
+            _otpController.text = otpString;
+          });
+          
+          // Show message that OTP was auto-filled
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text("OTP has been auto-filled"),
+              duration: Duration(seconds: 2),
+            ),
+          );
         }
       } else {
         debugPrint('OTP API failed: ${response.statusCode}');
@@ -178,19 +213,18 @@ class _LoginPageState extends State<LoginPage> {
     final prefs = await SharedPreferences.getInstance();
     groupText = prefs.getString('groupText') ?? '';
 
-
     final apiUrl = Uri(
       scheme: "http",
       host: "111.93.118.27",
       port: 80,
-      path: "/KmhIApi/aircare/otp/verify",
+      path: "/KmhInternalsApi/aircare/otp/verify",
       queryParameters: {
         "RequestId": _loginIdController.text.trim(),
         "OTP": enteredOtp,
         "RequestType": groupText,
       },
     );
-    
+
     try {
       final client = HttpClient();
       final request = await client.getUrl(apiUrl);
@@ -200,16 +234,12 @@ class _LoginPageState extends State<LoginPage> {
         final contents = await response.transform(utf8.decoder).join();
         final jsonData = json.decode(contents);
 
-      
-
         final int value = jsonData["Value"] ?? 0;
         final String message = jsonData["Text"] ?? "Unknown error";
 
         if (value == 1) {
-          // ✅ OTP matched
           showMasterMessage(context, jsonData["Text"], success: true);
 
-          // ✅ Proceed navigation directly after showing message
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
@@ -218,7 +248,6 @@ class _LoginPageState extends State<LoginPage> {
             ),
           );
         } else {
-          // ❌ OTP did not match
           _showErrorDialog("OTP does not match! $message");
         }
       } else {
@@ -236,10 +265,15 @@ class _LoginPageState extends State<LoginPage> {
   void _resendOtp() {
     if (!_resendEnabled) return;
 
-    _getOtpFromApi(); // 👈 ADD THIS
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text("OTP code sended..")));
+    // Clear previous OTP
+    setState(() {
+      _otpController.text = '';
+    });
+    
+    _getOtpFromApi();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text("OTP code sent..")),
+    );
     _startCooldown();
   }
 
@@ -282,7 +316,6 @@ class _LoginPageState extends State<LoginPage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // SizedBox(height: size.height * 0.01),
                     Image.asset(
                       "assets/images/kmh_logo_kb.png",
                       height: size.height * 0.2,
@@ -344,12 +377,10 @@ class _LoginPageState extends State<LoginPage> {
                                 child: Container(
                                   key: ValueKey(_showOtp),
                                   decoration: BoxDecoration(
-                                    color: Colors.white, // clean white card
+                                    color: Colors.white,
                                     borderRadius: BorderRadius.circular(24),
                                     border: Border.all(
-                                      color: Colors
-                                          .grey
-                                          .shade300, // subtle grey border
+                                      color: Colors.grey.shade300,
                                       width: 1.2,
                                     ),
                                     boxShadow: [
@@ -490,9 +521,8 @@ class _LoginPageState extends State<LoginPage> {
               return null;
             },
             onChanged: (value) {
-              // 👇 This triggers validator again
-              if (_loginFormKey.currentState != null) {
-                _loginFormKey.currentState!.validate();
+              if (_otpFormKey.currentState != null) {
+                _otpFormKey.currentState!.validate();
               }
             },
           ),
@@ -502,7 +532,6 @@ class _LoginPageState extends State<LoginPage> {
             height: size.height * 0.06,
             child: ElevatedButton(
               onPressed: _isLoading ? null : _submitOtp,
-
               style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.deepPurple,
                 foregroundColor: Colors.white,
@@ -522,7 +551,7 @@ class _LoginPageState extends State<LoginPage> {
             ),
           ),
         ],
-      ),
+      )
     );
   }
 
@@ -533,7 +562,7 @@ class _LoginPageState extends State<LoginPage> {
   }) {
     final snackBar = SnackBar(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: Colors.transparent, // we style container instead
+      backgroundColor: Colors.transparent,
       elevation: 0,
       content: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),

@@ -79,7 +79,7 @@ class _SplashScreenState extends State<SplashScreen>
         scheme: "http",
         host: "111.93.118.27",
         port: 80,
-        path: "KmhIApi/aircare/v1/consultant/schedule/v1",
+        path: "KmhInternalsApi/aircare/v1/consultant/schedule/v1",
         queryParameters: {
           "fdate": DateTime.now().toIso8601String(),
           "tdate": DateTime.now().toIso8601String(),

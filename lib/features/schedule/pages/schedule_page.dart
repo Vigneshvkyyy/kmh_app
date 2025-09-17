@@ -303,7 +303,7 @@ class _SchedulePageState extends State<SchedulePage>
         scheme: "http",
         host: "111.93.118.27",
         port: 80,
-        path: "KmhIApi/aircare/v1/consultant/schedule/v1",
+        path: "KmhInternalsApi/aircare/v1/consultant/schedule/v1",
         queryParameters: queryParams,
       );
 
