@@ -18,13 +18,11 @@ class DoctorDetailsWidget extends StatelessWidget {
     this.editedBy,
   });
 
-  /// 🔹 Helper to parse duration (supports integer, decimal, and hh:mm formats)
+  /// 🔹 Parse duration (supports hh:mm, decimal, or integer hours)
   int _parseDuration(dynamic rawDuration) {
-    if (rawDuration == null) return 60; // default 1 hr
-
+    if (rawDuration == null) return 60;
     final durationStr = rawDuration.toString().trim();
 
-    // Case 1: colon format (e.g., "1:30" = 1 hr 30 mins)
     if (durationStr.contains(":")) {
       final parts = durationStr.split(":");
       final hours = int.tryParse(parts[0]) ?? 0;
@@ -32,41 +30,124 @@ class DoctorDetailsWidget extends StatelessWidget {
       return hours * 60 + minutes;
     }
 
-    // Case 2: decimal format (e.g., 1.5 = 1 hr 30 mins)
     if (durationStr.contains(".")) {
       final value = double.tryParse(durationStr) ?? 0;
       return (value * 60).round();
     }
 
-    // Case 3: plain integer hours (e.g., "2" = 120 mins)
     final hours = int.tryParse(durationStr) ?? 1;
     return hours * 60;
   }
 
-  /// 🔹 Format time range based on start + duration
+  /// 🔹 Robust date parser that tries multiple formats
+  DateTime _parseDateSafe(dynamic value) {
+    if (value == null) return DateTime.now();
+    try {
+      if (value is DateTime) return value;
+
+      if (value is int) {
+        return value < 10000000000
+            ? DateTime.fromMillisecondsSinceEpoch(value * 1000)
+            : DateTime.fromMillisecondsSinceEpoch(value);
+      }
+
+      String s = value.toString().trim();
+
+      // Case: only day number
+      if (RegExp(r'^\d{1,2}$').hasMatch(s)) {
+        final now = DateTime.now();
+        return DateTime(now.year, now.month, int.parse(s));
+      }
+
+      // Case: "16-Sep"
+      if (RegExp(r'^\d{1,2}-[A-Za-z]{3}$').hasMatch(s)) {
+        final currentYear = DateTime.now().year;
+        return DateFormat('dd-MMM-yyyy').parse('$s-$currentYear');
+      }
+
+      // 🔹 Try multiple common patterns
+      final patterns = [
+        "dd-MM-yyyy HH:mm:ss",
+        "dd-MM-yyyy HH:mm",
+        "dd/MM/yyyy HH:mm:ss",
+        "dd/MM/yyyy HH:mm",
+        "yyyy-MM-dd HH:mm:ss",
+        "yyyy-MM-dd HH:mm",
+        "dd-MMM-yyyy HH:mm:ss",
+        "dd-MMM-yyyy HH:mm",
+        "dd-MM-yyyy",
+        "dd/MM/yyyy",
+        "yyyy-MM-dd",
+        "dd-MMM-yyyy",
+        "dd MMM yyyy",
+        "h:mma",
+        "h:mm a",
+        "HH:mm",
+      ];
+
+      for (final p in patterns) {
+        try {
+          return DateFormat(p).parse(s);
+        } catch (_) {}
+      }
+
+      // Last fallback
+      return DateTime.parse(s);
+    } catch (_) {
+      return DateTime.now();
+    }
+  }
+
+  /// 🔹 Format time range like "16-Sep 8:00AM-4:00PM"
   String _formatTimeRange(String timeString, dynamic rawDuration) {
     try {
-      String startTime = timeString.contains('-')
-          ? timeString.split('-')[0].trim()
-          : timeString.trim();
+      if (timeString.contains('-')) {
+        // Clean up multiple spaces
+        final cleaned = timeString.replaceAll(RegExp(r'\s+'), ' ').trim();
 
-      final timeFormat = DateFormat('h:mma');
-      final parsedTime = timeFormat.parse(startTime.toLowerCase());
+        // Example: "16-Sep 8:00AM-4:00PM"
+        final parts = cleaned.split(RegExp(r'\s+'));
+        if (parts.isNotEmpty) {
+          final datePart = parts[0]; // "16-Sep"
+          final times = cleaned.substring(datePart.length).trim(); // "8:00AM-4:00PM"
 
+          final timeRange = times.split('-');
+          if (timeRange.length == 2) {
+            final startTimeStr = timeRange[0].trim();
+            final endTimeStr = timeRange[1].trim();
+
+            final year = DateTime.now().year;
+            
+            // Check if datePart contains a month abbreviation (like Sep) or numeric month (like 09)
+            if (datePart.contains(RegExp(r'[A-Za-z]'))) {
+              // Contains letters - assume format like "16-Sep"
+              final start = DateFormat("dd-MMM-yyyy h:mma").parse("$datePart-$year $startTimeStr");
+              final end = DateFormat("dd-MMM-yyyy h:mma").parse("$datePart-$year $endTimeStr");
+              return "$datePart | ${DateFormat('h:mm a').format(start)} - ${DateFormat('h:mm a').format(end)}";
+            } else {
+              // Contains only numbers - assume format like "16-09"
+              final start = DateFormat("dd-MM-yyyy h:mma").parse("$datePart-$year $startTimeStr");
+              final end = DateFormat("dd-MM-yyyy h:mma").parse("$datePart-$year $endTimeStr");
+              final formattedDate = DateFormat('dd-MMM').format(start);
+              return "$formattedDate | ${DateFormat('h:mm a').format(start)} - ${DateFormat('h:mm a').format(end)}";
+            }
+          }
+        }
+      }
+
+      final parsedTime = _parseDateSafe(timeString);
       final durationInMinutes = _parseDuration(rawDuration);
       final endTime = parsedTime.add(Duration(minutes: durationInMinutes));
 
-      final displayFormat = DateFormat('h:mm a');
-      return '${displayFormat.format(parsedTime)}-${displayFormat.format(endTime)}';
-    } catch (e) {
-      return timeString; // fallback
+      return '${DateFormat('h:mm a').format(parsedTime)}-${DateFormat('h:mm a').format(endTime)}';
+    } catch (_) {
+      return timeString;
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    // print("-----------------------------------------------${location}");
-    var size = MediaQuery.of(context).size;
+    final size = MediaQuery.of(context).size;
 
     final name = consultant['ConsultantName'] ?? 'Dr. Unknown';
     final specialization = consultant['Specializations'] ?? 'Specialist';
@@ -75,8 +156,7 @@ class DoctorDetailsWidget extends StatelessWidget {
     final consultationMode = consultant['ConsultationMode'] ?? 0;
     final patientCount = consultant['PatientCount'] ?? 'Unknown';
     final fee = consultant['ConsultationFee']?.toInt().toString() ?? '--';
-    final status =
-        consultant['ConsultationStatus']?.toString() ?? 'Unavailable';
+    final status = consultant['ConsultationStatus']?.toString() ?? 'Unavailable';
     final duration = consultant['Duration'] ?? 1.0;
 
     final formattedOPTime = _formatTimeRange(OPSlotTime, duration);
@@ -84,28 +164,11 @@ class DoctorDetailsWidget extends StatelessWidget {
 
     final showStatus = ["Deferred", "Leave", "Cancelled"].contains(status);
 
-    //==============================================
-    final updatedBy = consultant['UpdatedBy'] ?? 'Unknown';
+    final updatedBy = consultant['UpdatedBy']?.toString() ?? 'Unknown';
+    final updatedOn = consultant['UpdatedOn'];
 
-    final updatedOn = consultant['UpdatedOn'] ?? 'Unknown';
-
-    String formattedTime = "Unknown";
-
-    if (updatedOn != "Unknown") {
-      try {
-        // Parse the string to DateTime
-        final dateTime = DateFormat("dd-MM-yyyy HH:mm:ss").parse(updatedOn);
-
-        // Format to AM/PM
-        formattedTime = DateFormat("dd-MM-yyyy hh:mm:ss a").format(dateTime);
-        // Example output: 02-09-2025 02:18:18 PM
-      } catch (e) {
-        formattedTime = "Invalid Date";
-      }
-    }
-
-    print('1111111111111111111111111111111111111${consultant['UpdatedBy']}');
-    print("222222222222222222222222222222222222${consultant['UpdatedOn']}");
+    final dt = _parseDateSafe(updatedOn);
+    final formattedTime = DateFormat("dd-MM-yyyy hh:mm:ss a").format(dt);
 
     return Padding(
       padding: const EdgeInsets.all(12),
@@ -134,16 +197,14 @@ class DoctorDetailsWidget extends StatelessWidget {
                   Text(
                     name,
                     style: GoogleFonts.poppins(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black87,
-                    ),
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    specialization
-                        .toString()
+                    specialization.toString()
                         .replaceAll(RegExp(r"amp;"), "")
                         .replaceAll(RegExp(r"~"), ", "),
                     style: GoogleFonts.poppins(
@@ -157,15 +218,12 @@ class DoctorDetailsWidget extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 20),
-
             _infoRow(Icons.location_on_outlined, location),
             _infoRow(Icons.access_time, formattedAOPTime),
-
-            if (consultant['ConsultationStatus'] == "Deferred")
+            if (status == "Deferred")
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 1),
                 child: Row(
-                  mainAxisAlignment: MainAxisAlignment.start,
                   children: [
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: size.width * 0.9),
@@ -187,7 +245,6 @@ class DoctorDetailsWidget extends StatelessWidget {
                   ],
                 ),
               ),
-
             _infoRow(Icons.currency_rupee, fee),
             _infoRow(
               consultationMode == 0
@@ -196,69 +253,52 @@ class DoctorDetailsWidget extends StatelessWidget {
               consultationMode == 0 ? "Direct" : "Video Call",
             ),
             _infoRow(Icons.people_outline, '$patientCount'),
-
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
                 children: [
-                  Row(
-                    children: [
-                      const Icon(
-                        Icons.info_outline,
-                        color: Colors.deepPurple,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        status,
-                        style: GoogleFonts.poppins(
-                          color: Colors.black87,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
+                  const Icon(Icons.info_outline,
+                      color: Colors.deepPurple, size: 20),
+                  const SizedBox(width: 10),
+                  Text(
+                    status,
+                    style: GoogleFonts.poppins(
+                        color: Colors.black87, fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
             ),
-            if (showStatus)
+            if (showStatus && updatedBy.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
-                      Icons.mode_edit_outline_outlined,
-                      color: Colors.deepPurple,
-                      size: 20,
-                    ),
+                    const Icon(Icons.mode_edit_outline_outlined,
+                        color: Colors.deepPurple, size: 20),
                     const SizedBox(width: 10),
-                    if (updatedBy != null && updatedBy!.isNotEmpty)
-                      Expanded(
-                        // let text use remaining space
-                        child: Wrap(
-                          spacing: 4, // gap between words
-                          runSpacing: 2, // gap between lines
-                          children: [
-                            Text(
-                              "$updatedBy",
-                              style: GoogleFonts.poppins(
+                    Expanded(
+                      child: Wrap(
+                        spacing: 4,
+                        runSpacing: 2,
+                        children: [
+                          Text(
+                            updatedBy,
+                            style: GoogleFonts.poppins(
                                 fontSize: 13,
                                 fontWeight: FontWeight.w500,
-                                color: Colors.black,
-                              ),
-                            ),
-                            Text(
-                              "- ($formattedTime)",
-                              style: GoogleFonts.poppins(
-                                fontSize: 10, 
+                                color: Colors.black),
+                          ),
+                          Text(
+                            "- ($formattedTime)",
+                            style: GoogleFonts.poppins(
+                                fontSize: 10,
                                 fontWeight: FontWeight.w500,
-                                color: Colors.grey[700],
-                              ),
-                            ),
-                          ],
-                        ),
+                                color: Colors.grey[700]),
+                          ),
+                        ],
                       ),
+                    ),
                   ],
                 ),
               ),

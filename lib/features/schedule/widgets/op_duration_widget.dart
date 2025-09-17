@@ -111,8 +111,8 @@ class GridDropdownDuration extends StatelessWidget {
       },
     );
 
-    if (result != null && result != selectedValue) {
-      onChanged(result);
+    if (result != selectedValue) {
+      onChanged(result!);
     }
   }
 
