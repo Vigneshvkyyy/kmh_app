@@ -284,15 +284,15 @@ class DoctorDetailsWidget extends StatelessWidget {
                   ),
                   const SizedBox(width: 10),
 
-                  // ✅ Only show "hel" if status == "Deferred"
+                  // ✅ Show prefix only when available
                   if (status == "Deferred")
                     Text(
                       statusCode == "0"
                           ? ""
                           : statusCode == "1"
-                          ? "Check In"
+                          ? "Check In "
                           : statusCode == "2"
-                          ? "Check Out"
+                          ? "Check Out "
                           : "",
                       style: GoogleFonts.poppins(
                         color: Colors.black,
@@ -300,10 +300,12 @@ class DoctorDetailsWidget extends StatelessWidget {
                         fontSize: 14,
                       ),
                     ),
+
+                  // ✅ Show Deferred conditionally
                   Text(
                     status.toLowerCase() == 'deferred'
-                        ? " (Deferred)" // show only (D) for deferred
-                        : status, // otherwise show full text
+                        ? (statusCode == "0" ? "Deferred" : "(Deferred)")
+                        : status,
                     style: GoogleFonts.poppins(
                       color: Colors.red,
                       fontWeight: FontWeight.w400,

@@ -164,7 +164,9 @@ class _LoginPageState extends State<LoginPage> {
       final response = await ApiService.instance.getJson(apiUrl);
 
       if (response is Map && response['AuthenticationCode'] == 1) {
-        print("✅ Login Success: $response");
+     
+           print("[[[[[[[[[[ APP TOKEN ]]]]]]]]]]  $response");
+        print("[[[[[[[[[[ APP TOKEN ]]]]]]]]]]  ${response['UserAuthToken']}");
 
         setState(() {
           _showOtp = true;
