@@ -164,8 +164,7 @@ class _LoginPageState extends State<LoginPage> {
       final response = await ApiService.instance.getJson(apiUrl);
 
       if (response is Map && response['AuthenticationCode'] == 1) {
-     
-           print("[[[[[[[[[[ APP TOKEN ]]]]]]]]]]  $response");
+        print("[[[[[[[[[[ APP TOKEN ]]]]]]]]]]  $response");
         print("[[[[[[[[[[ APP TOKEN ]]]]]]]]]]  ${response['UserAuthToken']}");
 
         setState(() {
@@ -352,9 +351,15 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               ],
             ),
-    margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), // narrower width
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), // smaller height
-    duration: const Duration(seconds: 3),
+            margin: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 12,
+            ), // narrower width
+            padding: const EdgeInsets.symmetric(
+              horizontal: 10,
+              vertical: 10,
+            ), // smaller height
+            duration: const Duration(seconds: 3),
           ),
         );
       } else {
@@ -526,6 +531,7 @@ class _LoginPageState extends State<LoginPage> {
             ],
             decoration: const InputDecoration(
               labelText: 'Enter Employee ID',
+              labelStyle: TextStyle(color: Colors.grey),
               border: OutlineInputBorder(),
               prefixIcon: Icon(Icons.person, color: Colors.deepPurple),
             ),
@@ -604,6 +610,7 @@ class _LoginPageState extends State<LoginPage> {
               ],
               decoration: const InputDecoration(
                 labelText: 'OTP',
+                labelStyle: TextStyle(color: Colors.grey),
                 border: OutlineInputBorder(),
               ),
               validator: (value) {
@@ -643,15 +650,31 @@ class _LoginPageState extends State<LoginPage> {
           const SizedBox(height: 20),
           TextButton(
             onPressed: _resendEnabled ? _resendOtp : null,
-            child: Text(
-              _resendEnabled
-                  ? "Resend OTP"
-                  : "Resend OTP in $_resendCooldown s",
-              style: TextStyle(
-                color: _resendEnabled ? Colors.deepPurple : Colors.grey,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
+            child: _resendEnabled
+                ? Text(
+                    "Resend OTP",
+                    style: const TextStyle(
+                      color: Colors.deepPurple,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  )
+                : RichText(
+                    text: TextSpan(
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: Colors.grey, // default color
+                      ),
+                      children: [
+                        const TextSpan(text: "Resend OTP in "),
+                        TextSpan(
+                          text: "$_resendCooldown s",
+                          style: const TextStyle(
+                            color: Colors.red,
+                          ), // ✅ red color
+                        ),
+                      ],
+                    ),
+                  ),
           ),
           // Only show attempts message if attempts have been used
           if (_showAttemptsMessage && !_isOtpLocked)
@@ -671,36 +694,41 @@ void showMasterMessage(
   String message, {
   bool success = false,
 }) {
- ScaffoldMessenger.of(context).showSnackBar(
-  SnackBar(
-    content: Row(
-      mainAxisSize: MainAxisSize.min, // shrink to content
-      children: [
-        Icon(
-          success ? Icons.check_circle : Icons.error,
-          color: success ? Colors.green : Colors.red,
-          size: 20, // smaller icon
-        ),
-        const SizedBox(width: 6),
-        Flexible(
-          child: Text(
-            message,
-            style: const TextStyle(
-              color: Colors.black87,
-              fontSize: 14, // smaller text
-              fontWeight: FontWeight.w500,
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Stack(
+        alignment: Alignment.center,
+        children: [
+          Center(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: Colors.black87,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+              textAlign: TextAlign.center,
             ),
           ),
-        ),
-      ],
-    ),
-    backgroundColor: Colors.white,
-    behavior: SnackBarBehavior.floating,
-    margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), // narrower width
-    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), // smaller height
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-    duration: const Duration(seconds: 3),
-  ),
-);
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Icon(
+              success ? Icons.check_circle : Icons.error,
+              color: success ? Colors.green : Colors.red,
+              size: 20,
+            ),
+          ),
+        ],
+      ),
+      backgroundColor: Colors.white,
+      behavior: SnackBarBehavior.floating,
 
+      // 👇 control width for horizontal spacing
+      width: MediaQuery.of(context).size.width * 0.8,
+
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      duration: const Duration(seconds: 3),
+    ),
+  );
 }

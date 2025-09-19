@@ -274,14 +274,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: const SystemUiOverlayStyle(
-        statusBarColor: Colors.deepPurple,
-        statusBarIconBrightness: Brightness.light,
-        systemNavigationBarColor: Colors.deepPurple,
-        systemNavigationBarIconBrightness: Brightness.light,
-      ),
-      child: Scaffold(
+    return Scaffold(
         backgroundColor: Colors.white,
         body: Center(
           child: AnimatedBuilder(
@@ -302,7 +295,7 @@ class _SplashScreenState extends State<SplashScreen>
             ),
           ),
         ),
-      ),
+      
     );
   }
 }
