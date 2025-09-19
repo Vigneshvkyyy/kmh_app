@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 
 class AppVersionWidget extends StatelessWidget {
-  const AppVersionWidget({Key? key}) : super(key: key);
+  const AppVersionWidget({super.key});
 
   Future<String> _getVersion() async {
     final info = await PackageInfo.fromPlatform();
@@ -43,7 +43,7 @@ class AppVersionWidget extends StatelessWidget {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 6.0),
             child: Text(
-              'KMH L${snapshot.data}', // This will now show "KMH v1.0.0"
+              'KMH V${snapshot.data}L18092025', // This will now show "KMH v1.0.0"
               style: const TextStyle(fontSize: 12, color: Colors.black),
               textAlign: TextAlign.center,
             ),

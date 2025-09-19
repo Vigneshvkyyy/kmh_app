@@ -117,8 +117,9 @@ class DoctorDetailsWidget extends StatelessWidget {
         final parts = cleaned.split(RegExp(r'\s+'));
         if (parts.isNotEmpty) {
           final datePart = parts[0]; // "16-Sep"
-          final times =
-              cleaned.substring(datePart.length).trim(); // "8:00AM-4:00PM"
+          final times = cleaned
+              .substring(datePart.length)
+              .trim(); // "8:00AM-4:00PM"
 
           final timeRange = times.split('-');
           if (timeRange.length == 2) {
@@ -128,17 +129,21 @@ class DoctorDetailsWidget extends StatelessWidget {
 
             if (datePart.contains(RegExp(r'[A-Za-z]'))) {
               // Format: "16-Sep"
-              final start = DateFormat("dd-MMM-yyyy h:mma")
-                  .parse("$datePart-$year $startTimeStr");
-              final end = DateFormat("dd-MMM-yyyy h:mma")
-                  .parse("$datePart-$year $endTimeStr");
+              final start = DateFormat(
+                "dd-MMM-yyyy h:mma",
+              ).parse("$datePart-$year $startTimeStr");
+              final end = DateFormat(
+                "dd-MMM-yyyy h:mma",
+              ).parse("$datePart-$year $endTimeStr");
               return "$datePart | ${DateFormat('h:mm a').format(start)} - ${DateFormat('h:mm a').format(end)}";
             } else {
               // Format: "16-09"
-              final start = DateFormat("dd-MM-yyyy h:mma")
-                  .parse("$datePart-$year $startTimeStr");
-              final end = DateFormat("dd-MM-yyyy h:mma")
-                  .parse("$datePart-$year $endTimeStr");
+              final start = DateFormat(
+                "dd-MM-yyyy h:mma",
+              ).parse("$datePart-$year $startTimeStr");
+              final end = DateFormat(
+                "dd-MM-yyyy h:mma",
+              ).parse("$datePart-$year $endTimeStr");
               final formattedDate = DateFormat('dd-MMM').format(start);
               return "$formattedDate | ${DateFormat('h:mm a').format(start)} - ${DateFormat('h:mm a').format(end)}";
             }
@@ -160,14 +165,14 @@ class DoctorDetailsWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
 
-    final name = consultant['ConsultantName'] ?? 'Dr. Unknown';
-    final specialization = consultant['Specializations'] ?? 'Specialist';
-    final OPSlotTime = consultant['OPSlotTime'] ?? '';
-    final AOPSlotTime = consultant['AOPSlotTime'] ?? '';
-    final consultationMode = consultant['ConsultationMode'] ?? 0;
+    final name = consultant['ConsultantName'] ?? '-';
+    final specialization = consultant['Specializations'] ?? '-';
+    final OPSlotTime = consultant['OPSlotTime'] ?? '-';
+    final AOPSlotTime = consultant['AOPSlotTime'] ?? '-';
+    final consultationMode = consultant['ConsultationMode'] ?? "-";
     final patientCount = consultant['PatientCount'] ?? 'Unknown';
-    final fee = consultant['ConsultationFee']?.toInt().toString() ?? '--';
-    final status = consultant['ConsultationStatus']?.toString() ?? 'Unavailable';
+    final fee = consultant['ConsultationFee']?.toInt().toString() ?? '-';
+    final status = consultant['ConsultationStatus']?.toString() ?? '-';
     final duration = consultant['Duration'] ?? 1.0;
 
     final formattedOPTime = _formatTimeRange(OPSlotTime, duration);
@@ -177,6 +182,8 @@ class DoctorDetailsWidget extends StatelessWidget {
 
     final updatedBy = consultant['UpdatedBy']?.toString() ?? 'Unknown';
     final updatedOn = consultant['UpdatedOn'];
+
+    final statusCode = consultant['ConsultationStatusCode']?.toString() ?? '-';
 
     final dt = _parseDateSafe(updatedOn);
     final formattedTime = DateFormat("dd-MM-yyyy hh:mm:ss a").format(dt);
@@ -208,14 +215,16 @@ class DoctorDetailsWidget extends StatelessWidget {
                   Text(
                     name,
                     style: GoogleFonts.poppins(
-                        fontSize: 22,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87),
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    specialization.toString()
+                    specialization
+                        .toString()
                         .replaceAll(RegExp(r"amp;"), "")
                         .replaceAll(RegExp(r"~"), ", "),
                     style: GoogleFonts.poppins(
@@ -268,25 +277,53 @@ class DoctorDetailsWidget extends StatelessWidget {
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: Row(
                 children: [
-                  const Icon(Icons.info_outline,
-                      color: Colors.deepPurple, size: 20),
+                  const Icon(
+                    Icons.info_outline,
+                    color: Colors.deepPurple,
+                    size: 20,
+                  ),
                   const SizedBox(width: 10),
+
+                  // ✅ Only show "hel" if status == "Deferred"
+                  if (status == "Deferred")
+                    Text(
+                      statusCode == "0"
+                          ? ""
+                          : statusCode == "1"
+                          ? "Check In"
+                          : statusCode == "2"
+                          ? "Check Out"
+                          : "",
+                      style: GoogleFonts.poppins(
+                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
+                    ),
                   Text(
-                    status,
+                    status.toLowerCase() == 'deferred'
+                        ? " (Deferred)" // show only (D) for deferred
+                        : status, // otherwise show full text
                     style: GoogleFonts.poppins(
-                        color: Colors.black87, fontWeight: FontWeight.w500),
+                      color: Colors.red,
+                      fontWeight: FontWeight.w400,
+                    ),
                   ),
                 ],
               ),
             ),
+
             if (showStatus && updatedBy.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(Icons.mode_edit_outline_outlined,
-                        color: Colors.deepPurple, size: 20),
+                    const Icon(
+                      Icons.mode_edit_outline_outlined,
+                      color: Colors.deepPurple,
+                      size: 20,
+                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Wrap(
@@ -296,16 +333,18 @@ class DoctorDetailsWidget extends StatelessWidget {
                           Text(
                             updatedBy,
                             style: GoogleFonts.poppins(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.black),
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.black,
+                            ),
                           ),
                           Text(
                             "- ($formattedTime)",
                             style: GoogleFonts.poppins(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                                color: Colors.grey[700]),
+                              fontSize: 10,
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey[700],
+                            ),
                           ),
                         ],
                       ),

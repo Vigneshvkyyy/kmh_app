@@ -257,141 +257,163 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   // -------------------- API --------------------
-  Future<void> _fetchData() async {
-    // First, check the current connectivity status
-    final connectivityResult = await _connectivity.checkConnectivity();
-    final currentlyConnected =
-        connectivityResult.isNotEmpty &&
-        connectivityResult.any((result) => result != ConnectivityResult.none);
+  // -------------------- API --------------------
+Future<void> _fetchData() async {
+  // First, check the current connectivity status
+  final connectivityResult = await _connectivity.checkConnectivity();
+  final currentlyConnected =
+      connectivityResult.isNotEmpty &&
+      connectivityResult.any((result) => result != ConnectivityResult.none);
 
-    // Update our connection state
+  // Update our connection state
+  setState(() {
+    _isConnected = currentlyConnected;
+  });
+
+  // Don't try to fetch data if there's no internet connection
+  if (!_isConnected) {
     setState(() {
-      _isConnected = currentlyConnected;
+      _isLoading = false;
+      _apiResponse = 'No internet connection.';
     });
+    return;
+  }
 
-    // Don't try to fetch data if there's no internet connection
-    if (!_isConnected) {
-      setState(() {
-        _isLoading = false;
-        _apiResponse = 'No internet connection.';
-      });
-      return;
-    }
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.setBool('isLoggedIn', true);
+  await prefs.setString('loginId', widget.loginId);
+  await prefs.setString('firstId', widget.loginDatas['LoginId'].toString());
+  await prefs.setString('loginData', jsonEncode(widget.loginDatas));
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('isLoggedIn', true);
-    await prefs.setString('loginId', widget.loginId);
-    await prefs.setString('firstId', widget.loginDatas['LoginId'].toString());
-    await prefs.setString('loginData', jsonEncode(widget.loginDatas));
+  setState(() {
+    _isLoading = true;
+    _sessionExpired = false;
+  });
 
-    setState(() {
-      _isLoading = true;
-      _sessionExpired = false;
-    });
+  if (_selectedDate != null) {
+    final locationId =
+        branchLocationMap[selectedBranchValue.trim()] ?? "300300";
 
-    if (_selectedDate != null) {
-      final locationId =
-          branchLocationMap[selectedBranchValue.trim()] ?? "300300";
+    final queryParams = {
+      "fdate": _formatDate(_selectedDate!),
+      "tdate": _formatDate(_selectedDate!),
+      "locationid": locationId,
+    };
 
-      final queryParams = {
-        "fdate": _formatDate(_selectedDate!),
-        "tdate": _formatDate(_selectedDate!),
-        "locationid": locationId,
-      };
+    final apiUrl = Uri(
+      scheme: "http",
+      host: "111.93.118.27",
+      port: 80,
+      path: "KmhInternalsApi/aircare/v1/consultant/schedule/v1",
+      queryParameters: queryParams,
+    );
 
-      final apiUrl = Uri(
-        scheme: "http",
-        host: "111.93.118.27",
-        port: 80,
-        path: "KmhInternalsApi/aircare/v1/consultant/schedule/v1",
-        queryParameters: queryParams,
+    try {
+      final AppAuthToken = AppConstants.appAuthToken;
+      final AuthToken = widget.loginDatas['UserAuthToken'] ?? '';
+      final registeredBy = widget.loginDatas['LoginId']?.toString() ?? '';
+
+      final client = HttpClient();
+      final request = await client.openUrl('GET', apiUrl);
+      request.headers.add(
+        'AppAuthToken',
+        AppAuthToken,
+        preserveHeaderCase: true,
+      );
+      request.headers.add('AuthToken', AuthToken, preserveHeaderCase: true);
+      request.headers.add(
+        'registeredBy',
+        registeredBy,
+        preserveHeaderCase: true,
       );
 
-      try {
-        final AppAuthToken = AppConstants.appAuthToken;
-        final AuthToken = widget.loginDatas['UserAuthToken'] ?? '';
-        final registeredBy = widget.loginDatas['LoginId']?.toString() ?? '';
+      final response = await request.close();
+      print("0000000000000000000000000000000kkkkkkkkkkkk0000000000000000${response.statusCode}");
+      
+      if (response.statusCode == 200) {
+        final responseBody = await response.transform(utf8.decoder).join();
+        final jsonData = json.decode(responseBody);
 
-        final client = HttpClient();
-        final request = await client.openUrl('GET', apiUrl);
-        request.headers.add(
-          'AppAuthToken',
-          AppAuthToken,
-          preserveHeaderCase: true,
-        );
-        request.headers.add('AuthToken', AuthToken, preserveHeaderCase: true);
-        request.headers.add(
-          'registeredBy',
-          registeredBy,
-          preserveHeaderCase: true,
-        );
+        setState(() {
+          _consultants.clear();
+          _filteredConsultants.clear();
+          _sessionExpired = false;
 
-        final response = await request.close();
-        if (response.statusCode == 200) {
-          final responseBody = await response.transform(utf8.decoder).join();
-          final jsonData = json.decode(responseBody);
+          if (jsonData is List && jsonData.isNotEmpty) {
+            print("111111111111111111111${jsonData}");
+            _consultants = jsonData.map((consultant) {
+              final opSlotTime = consultant['OPSlotTime']?.toString();
+              final aopSlotTime = consultant['AOPSlotTime']?.toString();
 
-          setState(() {
-            _consultants.clear();
-            _filteredConsultants.clear();
-            _sessionExpired = false;
-
-            if (jsonData is List && jsonData.isNotEmpty) {
-              print("111111111111111111111${jsonData}");
-              _consultants = jsonData.map((consultant) {
-                final opSlotTime = consultant['OPSlotTime']?.toString();
-                final aopSlotTime = consultant['AOPSlotTime']?.toString();
-
-                if (opSlotTime != null &&
-                    aopSlotTime != null &&
-                    opSlotTime != aopSlotTime) {
-                  consultant['ConsultationStatus'] = 'Deferred';
-                }
-                if (consultant['ConsultationStatusCode'] == 5 &&
-                    opSlotTime != aopSlotTime) {
-                  consultant['ConsultationStatus'] = 'Leave';
-                }
-                if (consultant['ConsultationStatusCode'] == -1 &&
-                    opSlotTime != aopSlotTime) {
-                  consultant['ConsultationStatus'] = 'Cancelled';
-                }
-
-                return consultant;
-              }).toList();
-
-              _applyFilter();
-              _apiResponse = '';
-              _apiMessageShown = false;
-            } else if (jsonData is Map && jsonData['Message'] != null) {
-              if (!_apiMessageShown) {
-                _apiResponse = jsonData['Message'].toString();
-                _apiMessageShown = true;
+              if (opSlotTime != null &&
+                  aopSlotTime != null &&
+                  opSlotTime != aopSlotTime) {
+                consultant['ConsultationStatus'] = 'Deferred';
               }
-            } else {
-              if (!_apiMessageShown) {
-                _apiResponse = 'No data available for the selected date.';
-                _apiMessageShown = true;
+              if (consultant['ConsultationStatusCode'] == 5 &&
+                  opSlotTime != aopSlotTime) {
+                consultant['ConsultationStatus'] = 'Leave';
               }
+              if (consultant['ConsultationStatusCode'] == -1 &&
+                  opSlotTime != aopSlotTime) {
+                consultant['ConsultationStatus'] = 'Cancelled';
+              }
+
+              return consultant;
+            }).toList();
+
+            _applyFilter();
+            _apiResponse = '';
+            _apiMessageShown = false;
+          } else if (jsonData is Map && jsonData['Message'] != null) {
+            if (!_apiMessageShown) {
+              _apiResponse = jsonData['Message'].toString();
+              _apiMessageShown = true;
             }
-          });
-        } else if (response.statusCode == 204) {
-          setState(() {
-            _consultants.clear();
-            _filteredConsultants.clear();
-            _sessionExpired = false;
-            _apiResponse = 'No consultant slot available for selected date.';
-          });
-        } else {
-          setState(() {
-            _consultants.clear();
-            _filteredConsultants.clear();
-            _sessionExpired = true;
-            _apiResponse =
-                'Your session has ended. Please sign in again to continue using the app.';
+          } else {
+            if (!_apiMessageShown) {
+              _apiResponse = 'No data available for the selected date.';
+              _apiMessageShown = true;
+            }
+          }
+        });
+      } else if (response.statusCode == 204) {
+        setState(() {
+          _consultants.clear();
+          _filteredConsultants.clear();
+          _sessionExpired = false;
+          _apiResponse = 'No consultant slot available for selected date.';
+        });
+      } else if (response.statusCode == 500) {
+        // Handle server error (500) - DO NOT set sessionExpired = true
+        setState(() {
+          _consultants.clear();
+          _filteredConsultants.clear();
+          _sessionExpired = false; // This is NOT session expiry
+          _apiResponse = 'Server error. Please try again later.';
+          _apiMessageShown = false;
+        });
+      } else {
+        // For all other status codes, check if it's a session expiry (401/403) or other error
+        final isSessionExpiry = response.statusCode == 401 || response.statusCode == 403;
+        
+        setState(() {
+          _consultants.clear();
+          _filteredConsultants.clear();
+          _sessionExpired = isSessionExpiry; // Only true for 401/403
+          
+          if (isSessionExpiry) {
+            _apiResponse = 'Your session has ended. Please sign in again to continue using the app.';
             _apiMessageShown = false;
             _countdown = 10;
-          });
+          } else {
+            // For other errors (400, 404, etc.)
+            _apiResponse = 'Error: ${response.statusCode}. Please try again.';
+          }
+        });
 
+        // Only start countdown timer for session expiry (401/403)
+        if (isSessionExpiry) {
           _countdownTimer?.cancel();
           _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
             if (_countdown > 1) {
@@ -410,23 +432,24 @@ class _SchedulePageState extends State<SchedulePage>
             }
           });
         }
-      } on SocketException catch (_) {
-        setState(() {
-          _isConnected = false;
-          _apiResponse = 'No internet connection.';
-        });
-      } catch (e) {
-        setState(() {
-          _sessionExpired = false;
-          _apiResponse = 'An error occurred: ${e.toString()}';
-        });
       }
+    } on SocketException catch (_) {
+      setState(() {
+        _isConnected = false;
+        _apiResponse = 'No internet connection.';
+      });
+    } catch (e) {
+      setState(() {
+        _sessionExpired = false;
+        _apiResponse = 'An error occurred: ${e.toString()}';
+      });
     }
-
-    setState(() {
-      _isLoading = false;
-    });
   }
+
+  setState(() {
+    _isLoading = false;
+  });
+}
 
   int _getStatusCount(FilterType filter) {
     switch (filter) {

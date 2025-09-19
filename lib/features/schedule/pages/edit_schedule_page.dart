@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:connectivity_plus/connectivity_plus.dart';
 
 import '../../../core/widgets/animated_dropdown_widget.dart';
 import '../widgets/doctor_detail_widget.dart';
@@ -96,6 +96,9 @@ class _EditPageState extends State<EditPage> {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   // ---------------------------------------------------------------
 
+  // Loading state
+  bool _isLoading = false;
+
   @override
   void initState() {
     super.initState();
@@ -126,7 +129,7 @@ class _EditPageState extends State<EditPage> {
           .checkConnectivity();
       await _updateConnectionStatus(result);
     } catch (e) {
-      print("Couldn't check connectivity status: $e");
+      debugPrint("Couldn't check connectivity status: $e");
     }
   }
 
@@ -161,7 +164,7 @@ class _EditPageState extends State<EditPage> {
         return DateTime(2000, 1, 1, hour, minute);
       }
     } catch (e) {
-      print('Time parsing failed: $e');
+      debugPrint('Time parsing failed: $e');
     }
     return DateTime(2000);
   }
@@ -409,20 +412,25 @@ class _EditPageState extends State<EditPage> {
 
   // Fix the duration parsing issue here
   Duration _parseDuration(String durationString) {
-    if (durationString.contains(":")) {
-      // Handle format like "01:30 hr"
-      List<String> parts = durationString.split(':');
-      int hours = int.tryParse(parts[0]) ?? 0;
-      int minutes = int.tryParse(parts[1].split(' ')[0]) ?? 0;
-      return Duration(hours: hours, minutes: minutes);
-    } else if (durationString.contains("Min")) {
-      // Handle format like "45 Min"
-      int minutes = int.tryParse(durationString.split(' ')[0]) ?? 0;
-      return Duration(minutes: minutes);
-    } else {
-      // Handle format like "1 Hrs" or "2 hour"
-      int hours = int.tryParse(durationString.split(' ')[0]) ?? 1;
-      return Duration(hours: hours);
+    try {
+      if (durationString.contains(":")) {
+        // Handle format like "01:30 hr"
+        List<String> parts = durationString.split(':');
+        int hours = int.tryParse(parts[0]) ?? 0;
+        int minutes = int.tryParse(parts[1].split(' ')[0]) ?? 0;
+        return Duration(hours: hours, minutes: minutes);
+      } else if (durationString.contains("Min")) {
+        // Handle format like "45 Min"
+        int minutes = int.tryParse(durationString.split(' ')[0]) ?? 0;
+        return Duration(minutes: minutes);
+      } else {
+        // Handle format like "1 Hrs" or "2 hour"
+        int hours = int.tryParse(durationString.split(' ')[0]) ?? 1;
+        return Duration(hours: hours);
+      }
+    } catch (e) {
+      debugPrint('Duration parsing error: $e');
+      return Duration(hours: 1); // Default to 1 hour on error
     }
   }
 
@@ -442,67 +450,74 @@ class _EditPageState extends State<EditPage> {
       return;
     }
 
-    final prefs = await SharedPreferences.getInstance();
-    final storedData = prefs.getString('loginData');
-    final storeId = prefs.getString('firstId');
-
-    String userAuthToken = '';
-    if (storedData != null) {
-      final Map<String, dynamic> loginMap = jsonDecode(storedData);
-      final token = loginMap['UserAuthToken'];
-      userAuthToken = token.toString();
-    }
-
-    // 🔹 Map status to code
-    final visitStatusMap = {"Deferred": "4", "Leave": "5", "Cancel OP": "-1"};
-    final statusCode = visitStatusMap[selectedValue] ?? "4";
-
-    // 🔹 Build startTime using selectedDate instead of DateTime.now()
-    int hour = (_selectedHour ?? 8) % 12;
-    if (_selectedAmPm == "PM") hour += 12;
-    int minute = _selectedMinute ?? 0;
-
-    DateTime startTime = DateTime(
-      selectedDate.year,
-      selectedDate.month,
-      selectedDate.day,
-      hour,
-      minute,
-    );
-
-    // 🔹 Duration - Fixed parsing
-    Duration duration = _parseDuration(selectedDurationValue);
-    DateTime endTime = startTime.add(duration);
-
-    // 🔹 Location
-    final locationId = branchLocationMap[widget.location.trim()] ?? "300300";
-
-    final queryParams = {
-      "VisitId": (widget.consultant["VisitId"] ?? "").toString(),
-      "ScheduleId": (widget.consultant["ScheduleId"] ?? "").toString(),
-      "VisitDate": startTime.toIso8601String(),
-      "VisitEndDate": endTime.toIso8601String(),
-      "VisitStatus": statusCode,
-      "VisitRemarks": customReason.trim().isEmpty
-          ? selectedReasonValue
-          : customReason.trim(),
-      "visitReason": selectedReasonValue,
-      "LoginId": storeId ?? "",
-      "locationid": locationId,
-    };
-
-    final apiUrl = Uri(
-      scheme: "http",
-      host: "111.93.118.27",
-      port: 80,
-      path: "KmhInternalsApi/skyranger/v1/consultant/op/changes",
-      queryParameters: queryParams,
-    );
-
-    final appAuthToken = AppConstants.appAuthToken;
+    setState(() {
+      _isLoading = true;
+    });
 
     try {
+      final prefs = await SharedPreferences.getInstance();
+      final storedData = prefs.getString('loginData');
+      final storeId = prefs.getString('firstId');
+
+      String userAuthToken = '';
+      if (storedData != null) {
+        final Map<String, dynamic> loginMap = jsonDecode(storedData);
+        final token = loginMap['UserAuthToken'];
+        userAuthToken = token.toString();
+      }
+
+      // 🔹 Map status to code
+      final visitStatusMap = {"Deferred": "4", "Leave": "5", "Cancel OP": "-1"};
+      final statusCode = visitStatusMap[selectedValue] ?? "4";
+
+      // 🔹 Build startTime using selectedDate instead of DateTime.now()
+      int hour = (_selectedHour ?? 8) % 12;
+      if (_selectedAmPm == "PM") hour += 12;
+      int minute = _selectedMinute ?? 0;
+
+      DateTime startTime = DateTime(
+        selectedDate.year,
+        selectedDate.month,
+        selectedDate.day,
+        hour,
+        minute,
+      );
+
+      // 🔹 Duration - Fixed parsing
+      Duration duration = _parseDuration(selectedDurationValue);
+      DateTime endTime = startTime.add(duration);
+
+      // 🔹 Location
+      final locationId = branchLocationMap[widget.location.trim()] ?? "300300";
+
+      final queryParams = {
+        "VisitId": (widget.consultant["VisitId"] ?? "").toString(),
+        "ScheduleId": (widget.consultant["ScheduleId"] ?? "").toString(),
+        "VisitDate": startTime.toIso8601String(),
+        "VisitEndDate": endTime.toIso8601String(),
+        "VisitStatus": statusCode,
+        "VisitRemarks": customReason.trim().isEmpty
+            ? selectedReasonValue
+            : customReason.trim(),
+        "visitReason": selectedReasonValue,
+        "LoginId": storeId ?? "",
+        "locationid": locationId,
+      };
+
+      final apiUrl = Uri(
+        scheme: "http",
+        host: "111.93.118.27",
+        port: 80,
+        path: "KmhInternalsApi/skyranger/v1/consultant/op/changes",
+        queryParameters: queryParams,
+      );
+
+      final appAuthToken = AppConstants.appAuthToken;
+
       HttpClient client = HttpClient();
+      // Set a timeout for the request
+      client.connectionTimeout = Duration(seconds: 30);
+      
       HttpClientRequest request = await client.openUrl('POST', apiUrl);
       request.headers.contentType = ContentType.json;
       request.headers.add('Accept', 'application/json');
@@ -520,35 +535,61 @@ class _EditPageState extends State<EditPage> {
 
       HttpClientResponse response = await request.close();
       final responseBody = await response.transform(utf8.decoder).join();
-      final decode = jsonDecode(responseBody);
-      _handleResponse(decode);
-
-      print("📥 Response code: ${response.statusCode}");
-      print("📥 Response body: $responseBody");
-    } on SocketException catch (_) {
-      SizedBox();
-    } catch (e) {
+      
+      // Handle different HTTP status codes
+      if (response.statusCode >= 200 && response.statusCode < 300) {
+        // Success response
+        final decode = jsonDecode(responseBody);
+        _handleSuccessResponse(decode);
+      } else {
+        // Handle different error status codes
+        _handleErrorResponse(response.statusCode, responseBody);
+      }
+    } on SocketException catch (e) {
+      // Network error
+      _showErrorDialog('Network Error', 'Unable to connect to the server. Please check your internet connection.');
+      debugPrint('SocketException: $e');
+    } on HttpException catch (e) {
+      // HTTP protocol error
+      _showErrorDialog('HTTP Error', 'An error occurred while communicating with the server.');
+      debugPrint('HttpException: $e');
+    } on FormatException catch (e) {
+      // JSON parsing error
+      _showErrorDialog('Data Error', 'Invalid data received from the server.');
+      debugPrint('FormatException: $e');
+    } on TimeoutException catch (e) {
+      // Request timeout
+      _showErrorDialog('Timeout Error', 'The request timed out. Please try again.');
+      debugPrint('TimeoutException: $e');
+    } on HandshakeException catch (e) {
+      // SSL/TLS handshake error
+      _showErrorDialog('Security Error', 'A secure connection could not be established.');
+      debugPrint('HandshakeException: $e');
+    } on IOException catch (e) {
+      // General I/O error
+      _showErrorDialog('I/O Error', 'An error occurred while processing the request.');
+      debugPrint('IOException: $e');
+    } on Exception catch (e) {
+      // Any other exception
+      _showErrorDialog('Unexpected Error', 'An unexpected error occurred. Please try again.');
+      debugPrint('Exception: $e');
+    } finally {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('An error occurred: ${e.toString()}'),
-            backgroundColor: Colors.grey,
-          ),
-        );
+        setState(() {
+          _isLoading = false;
+        });
       }
     }
   }
 
-  //==========================================================================
-
-  void _handleResponse(Map<String, dynamic> decode) {
+  void _handleSuccessResponse(Map<String, dynamic> decode) {
     if (["Deferred", "Leave", "Cancel OP"].contains(selectedValue)) {
       if (context.mounted) {
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
             title: const Text("Success"),
-            content: Text(decode["Text"]),
+            content: Text(decode["Text"] ?? "Schedule updated successfully"),
             actions: [
               TextButton(
                 onPressed: () {
@@ -561,6 +602,92 @@ class _EditPageState extends State<EditPage> {
           ),
         );
       }
+    } else {
+      // Handle other statuses or show a generic success message
+      if (context.mounted) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text("Success"),
+            content: Text("Schedule updated successfully"),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  Navigator.of(context).pop(true);
+                },
+                child: const Text("OK"),
+              ),
+            ],
+          ),
+        );
+      }
+    }
+  }
+
+  void _handleErrorResponse(int statusCode, String responseBody) {
+    String title = 'Error';
+    String message = 'An error occurred while processing your request.';
+    
+    switch (statusCode) {
+      case 400:
+        title = 'Bad Request';
+        message = 'The request was invalid. Please check your input and try again.';
+        break;
+      case 401:
+        title = 'Unauthorized';
+        message = 'Your session has expired. Please log in again.';
+        break;
+      case 403:
+        title = 'Forbidden';
+        message = 'You do not have permission to perform this action.';
+        break;
+      case 404:
+        title = 'Not Found';
+        message = 'The requested resource was not found.';
+        break;
+      case 500:
+        title = 'Server Error';
+        message = 'An internal server error occurred. Please try again later.';
+        break;
+      case 502:
+        title = 'Bad Gateway';
+        message = 'The server is temporarily unavailable. Please try again later.';
+        break;
+      case 503:
+        title = 'Service Unavailable';
+        message = 'The service is temporarily unavailable. Please try again later.';
+        break;
+      default:
+        title = 'Error ($statusCode)';
+        // Try to parse error message from response body
+        try {
+          final errorResponse = jsonDecode(responseBody);
+          message = errorResponse['message'] ?? errorResponse['error'] ?? message;
+        } catch (e) {
+          debugPrint('Failed to parse error response: $e');
+        }
+        break;
+    }
+    
+    _showErrorDialog(title, message);
+  }
+
+  void _showErrorDialog(String title, String message) {
+    if (mounted) {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text("OK"),
+            ),
+          ],
+        ),
+      );
     }
   }
 
@@ -785,6 +912,17 @@ class _EditPageState extends State<EditPage> {
                     ),
                   ),
           ),
+          
+          // Loading overlay
+          if (_isLoading)
+            Container(
+              color: Colors.black.withOpacity(0.3),
+              child: Center(
+                child: CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.deepPurple),
+                ),
+              ),
+            ),
         ],
       ),
       bottomNavigationBar: Padding(
@@ -804,7 +942,7 @@ class _EditPageState extends State<EditPage> {
       children: [
         Expanded(
           child: ElevatedButton(
-            onPressed: () async {
+            onPressed: _isLoading ? null : () async {
               // First, validate the TextFormField (remarks)
               bool isFormValid = _formKey.currentState?.validate() ?? true;
 
@@ -859,13 +997,22 @@ class _EditPageState extends State<EditPage> {
               foregroundColor: Colors.white,
               padding: EdgeInsets.symmetric(vertical: 14),
             ),
-            child: Text("Update"),
+            child: _isLoading 
+                ? SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                    ),
+                  )
+                : Text("Update"),
           ),
         ),
         SizedBox(width: 16),
         Expanded(
           child: ElevatedButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: _isLoading ? null : () => Navigator.pop(context),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.deepPurple,
               foregroundColor: Colors.white,

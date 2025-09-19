@@ -133,25 +133,61 @@ class ConsultantCard extends StatelessWidget {
                                 .toString()
                                 .toLowerCase() !=
                             'not arrived'))
-                      Text(
-                        c['ConsultationStatus'] ?? '',
-                        style: TextStyle(
-                          color: () {
-                            final status = c['ConsultationStatus']
-                                ?.toString()
-                                .toLowerCase();
-                            if (status == 'cancelled' || status == 'leave') {
-                              return Colors.red;
-                            } else if (status == 'deferred') {
-                              return Colors.red;
-                            } else {
-                              return Colors.grey.shade600;
-                            }
-                          }(),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+
+                          // ✅ Show statusCode text only if status is "deferred"
+                          if ((c['ConsultationStatus'] ?? '')
+                                  .toString()
+                                  .toLowerCase() ==
+                              'deferred')
+                            Text(
+                              () {
+                                final code = (c['ConsultationStatusCode'] ?? '')
+                                    .toString();
+                                if (code == "0") return "";
+                                if (code == "1") return "Check-In";
+                                if (code == "2") return "Check-Out";
+                                return "";
+                              }(),
+                              style: TextStyle(
+                                color: Colors.grey.shade600,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w400,
+                              ),
+                            ),
+                            SizedBox(width: size.width * 0.01),
+
+                          Text(
+                            () {
+                              final status = (c['ConsultationStatus'] ?? '')
+                                  .toString();
+                              if (status.toLowerCase() == 'deferred') {
+                                return "(${status.substring(0, 1).toUpperCase()})"; // (D)
+                              }
+                              return status; // Full text for others
+                            }(),
+                            style: TextStyle(
+                              color: () {
+                                final status = c['ConsultationStatus']
+                                    ?.toString()
+                                    .toLowerCase();
+                                if (status == 'cancelled' ||
+                                    status == 'leave') {
+                                  return Colors.red;
+                                } else if (status == 'deferred') {
+                                  return Colors.red;
+                                } else {
+                                  return Colors.grey.shade600;
+                                }
+                              }(),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        
+                        ],
                       ),
                   ],
                 ),

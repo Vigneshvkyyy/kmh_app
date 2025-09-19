@@ -5,7 +5,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-
 import 'package:kmh_my_app/features/auth/widgets/api_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -29,9 +28,16 @@ class _LoginPageState extends State<LoginPage> {
   bool _isLoading = false;
   bool _showOtp = false;
   bool _resendEnabled = true;
-  int _resendCooldown = 30;
+  int _resendCooldown = 20; // cooldown set to 20 seconds
   Timer? _timer;
   Map<String, dynamic>? _loginData;
+
+  // === NEW: OTP attempt/lockout ===
+  final int _maxOtpAttempts = 5;
+  int _otpAttemptsLeft = 5;
+  DateTime? _lockoutUntil;
+  bool _showAttemptsMessage =
+      false; // NEW: Control when to show attempts message
 
   @override
   void dispose() {
@@ -41,11 +47,83 @@ class _LoginPageState extends State<LoginPage> {
     super.dispose();
   }
 
+  // --- Helpers for attempts/lockout ---
+  String _attemptsKey(String loginId) => 'otp_attempts_$loginId';
+  String _lockoutKey(String loginId) => 'otp_lockout_$loginId';
+
+  bool get _isOtpLocked {
+    return _lockoutUntil != null && DateTime.now().isBefore(_lockoutUntil!);
+  }
+
+  String _formatDurationShort(Duration d) {
+    if (d.inHours >= 1) {
+      final h = d.inHours;
+      final m = d.inMinutes.remainder(60);
+      return '${h}h ${m}m';
+    } else if (d.inMinutes >= 1) {
+      return '${d.inMinutes}m ${d.inSeconds.remainder(60)}s';
+    } else {
+      return '${d.inSeconds}s';
+    }
+  }
+
+  Future<void> _loadOtpStateFor(String loginId) async {
+    final prefs = await SharedPreferences.getInstance();
+    final left = prefs.getInt(_attemptsKey(loginId)) ?? _maxOtpAttempts;
+    final lockEpoch = prefs.getInt(_lockoutKey(loginId));
+    DateTime? until;
+    if (lockEpoch != null) {
+      until = DateTime.fromMillisecondsSinceEpoch(lockEpoch);
+      if (until.isBefore(DateTime.now())) {
+        await prefs.remove(_lockoutKey(loginId));
+        until = null;
+      }
+    }
+    setState(() {
+      _otpAttemptsLeft = left;
+      _lockoutUntil = until;
+    });
+  }
+
+  Future<void> _resetOtpAttemptsFor(String loginId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_attemptsKey(loginId), _maxOtpAttempts);
+    await prefs.remove(_lockoutKey(loginId));
+    setState(() {
+      _otpAttemptsLeft = _maxOtpAttempts;
+      _lockoutUntil = null;
+      _showAttemptsMessage = false; // Reset attempts message visibility
+    });
+  }
+
+  Future<void> _decrementOtpAttemptsFor(String loginId) async {
+    final prefs = await SharedPreferences.getInstance();
+    int left = prefs.getInt(_attemptsKey(loginId)) ?? _maxOtpAttempts;
+    left = (left > 0) ? left - 1 : 0;
+    await prefs.setInt(_attemptsKey(loginId), left);
+
+    // Show attempts message only after the first incorrect attempt
+    bool showMessage = left < _maxOtpAttempts;
+
+    setState(() {
+      _otpAttemptsLeft = left;
+      _showAttemptsMessage = showMessage;
+    });
+
+    if (left <= 0) {
+      final until = DateTime.now().add(const Duration(hours: 1));
+      await prefs.setInt(_lockoutKey(loginId), until.millisecondsSinceEpoch);
+      setState(() => _lockoutUntil = until);
+    }
+  }
+
+  // --- Cooldown for resend ---
   void _startCooldown() {
     setState(() {
       _resendEnabled = false;
-      _resendCooldown = 30;
+      _resendCooldown = 20;
     });
+    _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
       setState(() {
@@ -59,6 +137,7 @@ class _LoginPageState extends State<LoginPage> {
     });
   }
 
+  // --- Submit login ---
   Future<void> _submitLogin() async {
     if (!_loginFormKey.currentState!.validate()) return;
 
@@ -85,21 +164,15 @@ class _LoginPageState extends State<LoginPage> {
       final response = await ApiService.instance.getJson(apiUrl);
 
       if (response is Map && response['AuthenticationCode'] == 1) {
+        print("✅ Login Success: $response");
+
         setState(() {
           _showOtp = true;
           _loginData = response.cast<String, dynamic>();
         });
-        
-        // Show message that OTP is being sent
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("OTP has been sent to your registered mobile"),
-            duration: Duration(seconds: 3),
-          ),
-        );
-        
-        // Start checking for OTP after a longer delay (more realistic timing)
-        _startOtpCheck();
+
+        await _resetOtpAttemptsFor(loginId); // reset attempts on new login
+        await _callResendOtpApi();
         _startCooldown();
       } else {
         _showErrorDialog("Invalid Login ID");
@@ -117,84 +190,7 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  // Method to start checking for OTP with more realistic delays
-  void _startOtpCheck() {
-    // Wait 15 seconds before first check (give more time for SMS to arrive)
-    Future.delayed(const Duration(seconds: 15), () {
-      if (mounted && _showOtp && _otpController.text.isEmpty) {
-        _getOtpFromApi();
-      }
-    });
-    
-    // Check again after 30 seconds if still not received
-    Future.delayed(const Duration(seconds: 30), () {
-      if (mounted && _showOtp && _otpController.text.isEmpty) {
-        _getOtpFromApi();
-      }
-    });
-    
-    // Final check after 45 seconds
-    Future.delayed(const Duration(seconds: 45), () {
-      if (mounted && _showOtp && _otpController.text.isEmpty) {
-        _getOtpFromApi();
-      }
-    });
-  }
-
-  Future<void> _getOtpFromApi() async {
-    final queryParams = {
-      "RequestType": "13",
-      "RequestId": _loginIdController.text.trim(),
-    };
-
-    final apiUrl = Uri(
-      scheme: "http",
-      host: "111.93.118.27",
-      port: 80,
-      path: "KmhInternalsApi/aircare/otp/generate",
-      queryParameters: queryParams,
-    );
-
-    final client = HttpClient();
-
-    try {
-      final request = await client.getUrl(apiUrl);
-      final response = await request.close();
-
-      if (response.statusCode == 200) {
-        final contents = await response.transform(const Utf8Decoder()).join();
-        final jsonData = json.decode(contents);
-        final groupText = jsonData['GroupText'] ?? 'N/A';
-
-        final prefs = await SharedPreferences.getInstance();
-        await prefs.setString('groupText', groupText);
-
-        final otpVal = jsonData['Value'] ?? '';
-
-        // Convert otpVal to string before checking if it's not empty
-        final otpString = otpVal.toString();
-        if (mounted && otpString.isNotEmpty && otpString != "null") {
-          setState(() {
-            _otpController.text = otpString;
-          });
-          
-          // Show message that OTP was auto-filled
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text("OTP has been auto-filled"),
-              duration: Duration(seconds: 2),
-            ),
-          );
-        }
-      } else {
-        debugPrint('OTP API failed: ${response.statusCode}');
-      }
-    } catch (e, stackTrace) {
-      debugPrint('OTP API Error: $e');
-      debugPrint('StackTrace: $stackTrace');
-    }
-  }
-
+  // --- Submit OTP (with attempts + lockout) ---
   Future<void> _submitOtp() async {
     if (!_otpFormKey.currentState!.validate()) return;
 
@@ -204,6 +200,16 @@ class _LoginPageState extends State<LoginPage> {
     if (!RegExp(r'^\d{6}$').hasMatch(enteredOtp)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("OTP must be exactly 6 digits")),
+      );
+      return;
+    }
+
+    await _loadOtpStateFor(loginId);
+
+    if (_isOtpLocked) {
+      final remaining = _lockoutUntil!.difference(DateTime.now());
+      _showErrorDialog(
+        "Too many incorrect attempts. Try again in ${_formatDurationShort(remaining)}.",
       );
       return;
     }
@@ -238,6 +244,15 @@ class _LoginPageState extends State<LoginPage> {
         final String message = jsonData["Text"] ?? "Unknown error";
 
         if (value == 1) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(_attemptsKey(loginId));
+          await prefs.remove(_lockoutKey(loginId));
+          setState(() {
+            _otpAttemptsLeft = _maxOtpAttempts;
+            _lockoutUntil = null;
+            _showAttemptsMessage = false; // Hide attempts message on success
+          });
+
           showMasterMessage(context, jsonData["Text"], success: true);
 
           Navigator.pushReplacement(
@@ -248,7 +263,15 @@ class _LoginPageState extends State<LoginPage> {
             ),
           );
         } else {
-          _showErrorDialog("OTP does not match! $message");
+          await _decrementOtpAttemptsFor(loginId);
+
+          if (_otpAttemptsLeft <= 0) {
+            _showErrorDialog(
+              "Incorrect OTP. All attempts used. Try again after 1 hour.",
+            );
+          } else {
+            _showErrorDialog("Incorrect OTP. Attempts left: $_otpAttemptsLeft");
+          }
         }
       } else {
         _showErrorDialog("Failed to verify OTP: ${response.statusCode}");
@@ -262,21 +285,86 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
+  // --- Resend OTP ---
   void _resendOtp() {
     if (!_resendEnabled) return;
 
-    // Clear previous OTP
     setState(() {
       _otpController.text = '';
     });
-    
-    _getOtpFromApi();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("OTP code sent..")),
-    );
+
+    _callResendOtpApi();
     _startCooldown();
   }
 
+  Future<void> _callResendOtpApi() async {
+    final queryParams = {
+      "RequestType": "13",
+      "RequestId": _loginIdController.text.trim(),
+    };
+
+    final apiUrl = Uri(
+      scheme: "http",
+      host: "111.93.118.27",
+      port: 80,
+      path: "KmhInternalsApi/aircare/otp/generate",
+      queryParameters: queryParams,
+    );
+
+    final client = HttpClient();
+
+    try {
+      final request = await client.getUrl(apiUrl);
+      final response = await request.close();
+
+      if (response.statusCode == 200) {
+        final contents = await response.transform(const Utf8Decoder()).join();
+        final jsonData = json.decode(contents);
+        final groupText = jsonData['GroupText'] ?? 'N/A';
+
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString('groupText', groupText);
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.floating,
+            backgroundColor: Colors.white,
+            elevation: 8,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+              side: const BorderSide(color: Colors.grey, width: 1),
+            ),
+            content: Row(
+              children: const [
+                Icon(Icons.check_circle, color: Colors.green, size: 28),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    "OTP has been sent to your mobile",
+                    style: TextStyle(
+                      color: Colors.black,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+    margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), // narrower width
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), // smaller height
+    duration: const Duration(seconds: 3),
+          ),
+        );
+      } else {
+        debugPrint('OTP API failed: ${response.statusCode}');
+      }
+    } catch (e, stackTrace) {
+      debugPrint('OTP API Error: $e');
+      debugPrint('StackTrace: $stackTrace');
+    }
+  }
+
+  // --- Error Dialog ---
   void _showErrorDialog(String message) {
     showDialog(
       context: context,
@@ -293,6 +381,7 @@ class _LoginPageState extends State<LoginPage> {
     );
   }
 
+  // --- UI Build ---
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
@@ -310,7 +399,6 @@ class _LoginPageState extends State<LoginPage> {
         body: SafeArea(
           child: Stack(
             children: [
-              // Top fixed content
               Align(
                 alignment: Alignment.topCenter,
                 child: Column(
@@ -337,8 +425,6 @@ class _LoginPageState extends State<LoginPage> {
                   ],
                 ),
               ),
-
-              // Bottom card that shifts on keyboard
               Align(
                 alignment: Alignment.bottomCenter,
                 child: LayoutBuilder(
@@ -407,7 +493,6 @@ class _LoginPageState extends State<LoginPage> {
                                   ),
                                 ),
                               ),
-
                               const Spacer(flex: 2),
                             ],
                           ),
@@ -495,117 +580,125 @@ class _LoginPageState extends State<LoginPage> {
       child: Column(
         children: [
           const Text(
-            "Enter the 6-digit OTP",
-            style: TextStyle(fontSize: 16, color: Colors.black),
+            "Enter the 6-digit OTP sent to your mobile",
+            style: TextStyle(fontSize: 14, color: Colors.grey),
           ),
           SizedBox(height: size.height * 0.01),
-          TextFormField(
-            controller: _otpController,
-            keyboardType: TextInputType.number,
-            inputFormatters: [
-              FilteringTextInputFormatter.digitsOnly,
-              LengthLimitingTextInputFormatter(6),
-            ],
-            decoration: const InputDecoration(
-              labelText: 'OTP',
-              border: OutlineInputBorder(),
+          if (_isOtpLocked) ...[
+            const SizedBox(height: 8),
+            Text(
+              "Locked due to too many attempts.\nTry again later.",
+              style: TextStyle(color: Colors.red[700], fontSize: 13),
+              textAlign: TextAlign.center,
             ),
-            validator: (value) {
-              if (value == null || value.isEmpty) {
-                return 'Please enter the OTP';
-              } else if (value.length != 6) {
-                return 'OTP must be 6 digits';
-              } else if (RegExp(r'^(\d)\1{5}$').hasMatch(value)) {
-                return 'OTP cannot be 6 identical digits';
-              }
-              return null;
-            },
-            onChanged: (value) {
-              if (_otpFormKey.currentState != null) {
-                _otpFormKey.currentState!.validate();
-              }
-            },
-          ),
-          SizedBox(height: size.height * 0.01),
-          SizedBox(
-            width: double.infinity,
-            height: size.height * 0.06,
-            child: ElevatedButton(
-              onPressed: _isLoading ? null : _submitOtp,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
-                foregroundColor: Colors.white,
-                textStyle: const TextStyle(fontSize: 20),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                ),
+          ] else ...[
+            SizedBox(height: size.height * 0.01),
+            TextFormField(
+              controller: _otpController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.digitsOnly,
+                LengthLimitingTextInputFormatter(6),
+              ],
+              decoration: const InputDecoration(
+                labelText: 'OTP',
+                border: OutlineInputBorder(),
               ),
-              child: const Text('Submit'),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return 'Please enter the OTP';
+                } else if (value.length != 6) {
+                  return 'OTP must be 6 digits';
+                } else if (RegExp(r'^(\d)\1{5}$').hasMatch(value)) {
+                  return 'Invalid OTP (repeated digits)';
+                }
+                return null;
+              },
             ),
-          ),
-          SizedBox(height: size.height * 0.01),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton(
+                onPressed: _isLoading ? null : _submitOtp,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.deepPurple,
+                  foregroundColor: Colors.white,
+                  textStyle: const TextStyle(fontSize: 18),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: _isLoading
+                    ? const CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      )
+                    : const Text('Verify OTP'),
+              ),
+            ),
+          ],
+          const SizedBox(height: 20),
           TextButton(
             onPressed: _resendEnabled ? _resendOtp : null,
             child: Text(
-              _resendEnabled ? 'Resend OTP' : 'Resend in $_resendCooldown sec',
-            ),
-          ),
-        ],
-      )
-    );
-  }
-
-  void showMasterMessage(
-    BuildContext context,
-    String message, {
-    bool success = true,
-  }) {
-    final snackBar = SnackBar(
-      behavior: SnackBarBehavior.floating,
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      content: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: success ? Colors.green.shade200 : Colors.red.shade200,
-            width: 1.2,
-          ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.08),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Icon(
-              success ? Icons.check_circle : Icons.error,
-              color: success ? Colors.green : Colors.red,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                message,
-                style: TextStyle(
-                  color: Colors.black87,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                ),
+              _resendEnabled
+                  ? "Resend OTP"
+                  : "Resend OTP in $_resendCooldown s",
+              style: TextStyle(
+                color: _resendEnabled ? Colors.deepPurple : Colors.grey,
+                fontWeight: FontWeight.w600,
               ),
             ),
-          ],
-        ),
+          ),
+          // Only show attempts message if attempts have been used
+          if (_showAttemptsMessage && !_isOtpLocked)
+            Text(
+              "Attempts left: $_otpAttemptsLeft",
+              style: const TextStyle(color: Colors.red, fontSize: 12),
+            ),
+        ],
       ),
-      duration: const Duration(seconds: 1),
     );
-
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(snackBar);
   }
+}
+
+// --- Success/Error Snack ---
+void showMasterMessage(
+  BuildContext context,
+  String message, {
+  bool success = false,
+}) {
+ ScaffoldMessenger.of(context).showSnackBar(
+  SnackBar(
+    content: Row(
+      mainAxisSize: MainAxisSize.min, // shrink to content
+      children: [
+        Icon(
+          success ? Icons.check_circle : Icons.error,
+          color: success ? Colors.green : Colors.red,
+          size: 20, // smaller icon
+        ),
+        const SizedBox(width: 6),
+        Flexible(
+          child: Text(
+            message,
+            style: const TextStyle(
+              color: Colors.black87,
+              fontSize: 14, // smaller text
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ),
+      ],
+    ),
+    backgroundColor: Colors.white,
+    behavior: SnackBarBehavior.floating,
+    margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), // narrower width
+    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10), // smaller height
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+    duration: const Duration(seconds: 3),
+  ),
+);
+
 }
