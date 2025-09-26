@@ -243,16 +243,8 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
       ),
       backgroundColor: Colors.white,
       bottomNavigationBar: Padding(
-        padding: EdgeInsets.only(
-          left: 16,
-          right: 16,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 5,
-          top: 8,
-        ),
-        child: SafeArea(
-          // 👈 keeps above system nav bar
-          child: editDropdownButton(context),
-        ),
+        padding: const EdgeInsets.fromLTRB(1, 1, 1, 1),
+        child: editDropdownButton(context),
       ),
       body: Form(
         key: _formKey,

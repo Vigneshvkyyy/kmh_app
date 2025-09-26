@@ -17,92 +17,131 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  DateTime? currentBackPressTime;
+
+  Future<bool> _onWillPop() async {
+    DateTime now = DateTime.now();
+    
+    // If drawer is open, close it first
+    if (_scaffoldKey.currentState?.isDrawerOpen == true) {
+      Navigator.of(context).pop();
+      return false;
+    }
+    
+    // Double tap to exit logic
+    if (currentBackPressTime == null || 
+        now.difference(currentBackPressTime!) > Duration(seconds: 2)) {
+      currentBackPressTime = now;
+      
+      // Show snackbar message
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Press back again to exit app'),
+          duration: Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+          margin: EdgeInsets.all(10),
+        ),
+      );
+      
+      return false;
+    }
+    
+    // Exit the app
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
-    // print("[[[[[[[[[[[[[[[ login ID${widget.loginId}");
     var size = MediaQuery.of(context).size;
+    print("9999999999999999999999999999999999999999: ${widget.loginData}");
 
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.grey.shade100, // AppBar stays white
-        surfaceTintColor: Colors.white, // remove Material3 tint
-        elevation: 0,
-        iconTheme: const IconThemeData(size: 30, color: Colors.deepPurple),
-        title: Text(
-          'Dr.Kamakshi Memorial Hospital',
-          style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
+    return WillPopScope(
+      onWillPop: _onWillPop,
+      child: Scaffold(
+        key: _scaffoldKey,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
+          elevation: 0,
+          iconTheme: const IconThemeData(size: 30, color: Colors.deepPurple),
+          title: Text(
+            'Dr.Kamakshi Memorial Hospital',
+            style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
+          ),
+          centerTitle: true,
         ),
-        centerTitle: true,
-      ),
 
-      drawer: MyDrawerWidget(loginData: widget.loginData),
+        drawer: MyDrawerWidget(
+          loginData: widget.loginData,
+          loginId: widget.loginId,
+          scaffoldKey: _scaffoldKey,
+        ),
 
-      // backgroundColor: Colors.white,
-      body: Column(
-        children: [
-          // SizedBox(height: size.height * 0.05),
-          Container(
-            margin: const EdgeInsets.all(12),
-            width: double.infinity,
-            height: size.height * 0.08,
-            child: ElevatedButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => SchedulePage(
-                      loginId: widget.loginId,
-                      loginDatas: widget.loginData,
-                    ),
-                  ),
-                );
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.deepPurple,
-                elevation: 5,
-                splashFactory: NoSplash.splashFactory,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  // side: BorderSide(color: base.withOpacity(0.15), width: 1.5),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  SizedBox(
-                    width: MediaQuery.of(context).size.width * 0.12,
-                    height: MediaQuery.of(context).size.width * 0.12,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.deepPurple,
-                        borderRadius: BorderRadius.circular(10),
+        body: Column(
+          children: [
+            Container(
+              margin: const EdgeInsets.all(12),
+              width: double.infinity,
+              height: size.height * 0.08,
+              child: ElevatedButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => SchedulePage(
+                        loginId: widget.loginId,
+                        loginDatas: widget.loginData,
                       ),
-                      child: Center(
-                        child: SvgPicture.asset(
-                          "assets/images/schedule.svg",
-                          color: Colors.white,
-                          width: MediaQuery.of(context).size.width * 0.07,
-                          height: MediaQuery.of(context).size.width * 0.07,
+                    ),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.deepPurple,
+                  elevation: 5,
+                  splashFactory: NoSplash.splashFactory,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: MediaQuery.of(context).size.width * 0.12,
+                      height: MediaQuery.of(context).size.width * 0.12,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.deepPurple,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Center(
+                          child: SvgPicture.asset(
+                            "assets/images/schedule.svg",
+                            color: Colors.white,
+                            width: MediaQuery.of(context).size.width * 0.07,
+                            height: MediaQuery.of(context).size.width * 0.07,
+                          ),
                         ),
                       ),
+                    ), 
+                    SizedBox(width: size.width * 0.05),
+                    Text(
+                      "Consultants Schedule (OP)",
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: Colors.black,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                  ),
-                  SizedBox(width: size.width * 0.05),
-                  Text(
-                    "Consultants Schedule (OP)",
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Colors.black,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

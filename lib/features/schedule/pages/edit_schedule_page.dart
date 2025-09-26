@@ -55,6 +55,7 @@ class _EditPageState extends State<EditPage> {
     "Deferred",
     "Leave",
     "Cancel OP",
+    "Stop Booking",
   ];
   String selectedValue = 'Select Status';
   String selectedReasonValue = 'Select Reason';
@@ -68,6 +69,10 @@ class _EditPageState extends State<EditPage> {
   int? _selectedHour;
   int? _selectedMinute;
   String? _selectedAmPm;
+
+  // Add controller for Stop Booking input field
+  TextEditingController stopBookingController = TextEditingController();
+  String? stopBookingError;
 
   final List<int> hours = List.generate(12, (index) => (index + 1));
   final List<int> minutes = List.generate(12, (index) => index * 5);
@@ -96,8 +101,12 @@ class _EditPageState extends State<EditPage> {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   // ---------------------------------------------------------------
 
-  // Loading state
-  bool _isLoading = false;
+  // Loading state - Now using ValueNotifier for button-specific loading
+  final ValueNotifier<bool> _isButtonLoading = ValueNotifier<bool>(false);
+  final bool _isPageLoading = false;
+
+  // Track if consultant time has ended
+  bool _hasConsultantTimeEnded = false;
 
   @override
   void initState() {
@@ -106,6 +115,9 @@ class _EditPageState extends State<EditPage> {
     final parts = opSlotTime.trim().split(RegExp(r'\s+'));
     slotDate = parts.isNotEmpty ? parts[0] : '--';
     slotTime = parts.length >= 2 ? parts.sublist(1).join(' ') : '--';
+
+    // Check if consultant time has ended
+    _checkIfConsultantTimeEnded();
 
     // Initialize connectivity check
     _initConnectivity();
@@ -116,9 +128,43 @@ class _EditPageState extends State<EditPage> {
     );
   }
 
+  void _checkIfConsultantTimeEnded() {
+    try {
+      // Parse the end time from the consultant's slot time
+      final opSlot = widget.consultant['OPSlotTime'] ?? '';
+      if (opSlot.isNotEmpty) {
+        // Extract the time range part (e.g., "9:00 AM - 11:00 AM")
+        final timeRange = opSlot.split(' ').skip(1).join(' ').trim();
+        final times = timeRange.split('-');
+
+        if (times.length >= 2) {
+          final endTimeStr = times[1].trim();
+          final endTime = parseCustomTime(endTimeStr);
+          final now = DateTime.now();
+
+          // Create a DateTime for today with the end time
+          final endTimeToday = DateTime(
+            now.year,
+            now.month,
+            now.day,
+            endTime.hour,
+            endTime.minute,
+          );
+
+          // Check if current time is after the end time
+          _hasConsultantTimeEnded = now.isAfter(endTimeToday);
+        }
+      }
+    } catch (e) {
+      debugPrint('Error checking consultant time: $e');
+    }
+  }
+
   @override
   void dispose() {
     _connectivitySubscription?.cancel();
+    stopBookingController.dispose();
+    _isButtonLoading.dispose(); // Dispose the ValueNotifier
     super.dispose();
   }
 
@@ -181,6 +227,10 @@ class _EditPageState extends State<EditPage> {
   }
 
   void _showTimePickerDialog() {
+    if (_hasConsultantTimeEnded) {
+      return; // Don't allow editing if time has ended
+    }
+
     String opSlot = widget.consultant['OPSlotTime'] ?? '';
     String timeRange = opSlot.split(' ').skip(1).join(' ').trim();
     String startTimeStr = timeRange.split('-').first.trim();
@@ -450,9 +500,8 @@ class _EditPageState extends State<EditPage> {
       return;
     }
 
-    setState(() {
-      _isLoading = true;
-    });
+    // Use ValueNotifier for button loading state
+    _isButtonLoading.value = true;
 
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -467,7 +516,12 @@ class _EditPageState extends State<EditPage> {
       }
 
       // 🔹 Map status to code
-      final visitStatusMap = {"Deferred": "4", "Leave": "5", "Cancel OP": "-1"};
+      final visitStatusMap = {
+        "Deferred": "4",
+        "Leave": "5",
+        "Cancel OP": "-1",
+        "Stop Booking": "3",
+      };
       final statusCode = visitStatusMap[selectedValue] ?? "4";
 
       // 🔹 Build startTime using selectedDate instead of DateTime.now()
@@ -490,34 +544,50 @@ class _EditPageState extends State<EditPage> {
       // 🔹 Location
       final locationId = branchLocationMap[widget.location.trim()] ?? "300300";
 
-      final queryParams = {
+      // 🔹 Format dates to match Postman format (MM-dd-yyyy)
+      String formatDate(DateTime date) {
+        return '${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}-${date.year}';
+      }
+
+      // 🔹 Prepare query parameters - CORRECTED PARAMETER NAMES
+      Map<String, String> queryParams = {
         "VisitId": (widget.consultant["VisitId"] ?? "").toString(),
         "ScheduleId": (widget.consultant["ScheduleId"] ?? "").toString(),
-        "VisitDate": startTime.toIso8601String(),
-        "VisitEndDate": endTime.toIso8601String(),
+        "VisitDate": formatDate(startTime), // Format as MM-dd-yyyy
+        "VisitEndDate": formatDate(endTime), // Format as MM-dd-yyyy
         "VisitStatus": statusCode,
         "VisitRemarks": customReason.trim().isEmpty
             ? selectedReasonValue
             : customReason.trim(),
         "visitReason": selectedReasonValue,
         "LoginId": storeId ?? "",
-        "locationid": locationId,
+        "LocationId": locationId, // Changed from locationid to LocationId
       };
+
+      // 🔹 Add AllowedBooking parameter for Stop Booking
+      if (selectedValue == "Stop Booking" &&
+          stopBookingController.text.isNotEmpty) {
+        queryParams["AllowedBooking"] = stopBookingController.text;
+      }
+
+      debugPrint("API Query Parameters: $queryParams");
 
       final apiUrl = Uri(
         scheme: "http",
         host: "111.93.118.27",
         port: 80,
-        path: "KmhInternalsApi/skyranger/v1/consultant/op/changes",
+        path: "/KmhInternalsApi/skyranger/v1/consultant/op/changes",
         queryParameters: queryParams,
       );
+
+      debugPrint("Full API URL: $apiUrl");
 
       final appAuthToken = AppConstants.appAuthToken;
 
       HttpClient client = HttpClient();
       // Set a timeout for the request
       client.connectionTimeout = Duration(seconds: 30);
-      
+
       HttpClientRequest request = await client.openUrl('POST', apiUrl);
       request.headers.contentType = ContentType.json;
       request.headers.add('Accept', 'application/json');
@@ -535,7 +605,10 @@ class _EditPageState extends State<EditPage> {
 
       HttpClientResponse response = await request.close();
       final responseBody = await response.transform(utf8.decoder).join();
-      
+
+      debugPrint("API Response Status: ${response.statusCode}");
+      debugPrint("API Response Body: $responseBody");
+
       // Handle different HTTP status codes
       if (response.statusCode >= 200 && response.statusCode < 300) {
         // Success response
@@ -547,11 +620,17 @@ class _EditPageState extends State<EditPage> {
       }
     } on SocketException catch (e) {
       // Network error
-      _showErrorDialog('Network Error', 'Unable to connect to the server. Please check your internet connection.');
+      _showErrorDialog(
+        'Network Error',
+        'Unable to connect to the server. Please check your internet connection.',
+      );
       debugPrint('SocketException: $e');
     } on HttpException catch (e) {
       // HTTP protocol error
-      _showErrorDialog('HTTP Error', 'An error occurred while communicating with the server.');
+      _showErrorDialog(
+        'HTTP Error',
+        'An error occurred while communicating with the server.',
+      );
       debugPrint('HttpException: $e');
     } on FormatException catch (e) {
       // JSON parsing error
@@ -559,31 +638,45 @@ class _EditPageState extends State<EditPage> {
       debugPrint('FormatException: $e');
     } on TimeoutException catch (e) {
       // Request timeout
-      _showErrorDialog('Timeout Error', 'The request timed out. Please try again.');
+      _showErrorDialog(
+        'Timeout Error',
+        'The request timed out. Please try again.',
+      );
       debugPrint('TimeoutException: $e');
     } on HandshakeException catch (e) {
       // SSL/TLS handshake error
-      _showErrorDialog('Security Error', 'A secure connection could not be established.');
+      _showErrorDialog(
+        'Security Error',
+        'A secure connection could not be established.',
+      );
       debugPrint('HandshakeException: $e');
     } on IOException catch (e) {
       // General I/O error
-      _showErrorDialog('I/O Error', 'An error occurred while processing the request.');
+      _showErrorDialog(
+        'I/O Error',
+        'An error occurred while processing the request.',
+      );
       debugPrint('IOException: $e');
     } on Exception catch (e) {
       // Any other exception
-      _showErrorDialog('Unexpected Error', 'An unexpected error occurred. Please try again.');
+      _showErrorDialog(
+        
+        'Unexpected Error',
+        'An unexpected error occurred. Please try again.',
+      );
       debugPrint('Exception: $e');
     } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+      _isButtonLoading.value = false; // Always reset button loading state
     }
   }
 
   void _handleSuccessResponse(Map<String, dynamic> decode) {
-    if (["Deferred", "Leave", "Cancel OP"].contains(selectedValue)) {
+    if ([
+      "Deferred",
+      "Leave",
+      "Cancel OP",
+      "Stop Booking",
+    ].contains(selectedValue)) {
       if (context.mounted) {
         showDialog(
           context: context,
@@ -628,11 +721,12 @@ class _EditPageState extends State<EditPage> {
   void _handleErrorResponse(int statusCode, String responseBody) {
     String title = 'Error';
     String message = 'An error occurred while processing your request.';
-    
+
     switch (statusCode) {
       case 400:
         title = 'Bad Request';
-        message = 'The request was invalid. Please check your input and try again.';
+        message =
+            'The request was invalid. Please check your input and try again.';
         break;
       case 401:
         title = 'Unauthorized';
@@ -652,24 +746,27 @@ class _EditPageState extends State<EditPage> {
         break;
       case 502:
         title = 'Bad Gateway';
-        message = 'The server is temporarily unavailable. Please try again later.';
+        message =
+            'The server is temporarily unavailable. Please try again later.';
         break;
       case 503:
         title = 'Service Unavailable';
-        message = 'The service is temporarily unavailable. Please try again later.';
+        message =
+            'The service is temporarily unavailable. Please try again later.';
         break;
       default:
         title = 'Error ($statusCode)';
         // Try to parse error message from response body
         try {
           final errorResponse = jsonDecode(responseBody);
-          message = errorResponse['message'] ?? errorResponse['error'] ?? message;
+          message =
+              errorResponse['message'] ?? errorResponse['error'] ?? message;
         } catch (e) {
           debugPrint('Failed to parse error response: $e');
         }
         break;
     }
-    
+
     _showErrorDialog(title, message);
   }
 
@@ -691,6 +788,60 @@ class _EditPageState extends State<EditPage> {
     }
   }
 
+  // Handle update button press with validation
+  void _handleUpdate() async {
+    bool isFormValid = _formKey.currentState?.validate() ?? true;
+
+    setState(() {
+      // Reset all manual error messages
+      statusError = reasonError = customReasonError = timeErrorText = durationErrorText = stopBookingError = null;
+
+      // Validate Status dropdown
+      if (selectedValue == 'Select Status') {
+        statusError = 'Please select a Status';
+        isFormValid = false;
+      }
+
+      // Validate Stop Booking input field
+      if (selectedValue == "Stop Booking" &&
+          (stopBookingController.text.isEmpty ||
+              !RegExp(r'^[0-9]+$').hasMatch(stopBookingController.text))) {
+        stopBookingError = 'Please enter count';
+        isFormValid = false;
+      }
+
+      // Validate Reason dropdown
+      if (selectedReasonValue == 'Select Reason') {
+        reasonError = 'Please select a Reason';
+        isFormValid = false;
+      }
+
+      // Validate custom remarks if "Others" is selected
+      if (selectedReasonValue == 'Others' && customReason.trim().isEmpty) {
+        customReasonError = 'Please enter reason';
+        isFormValid = false;
+      }
+
+      // Validate Deferred time & duration
+      if (selectedValue == "Deferred") {
+        if (_selectedHour == null || _selectedMinute == null || _selectedAmPm == null) {
+          timeErrorText = 'Please select OP Time';
+          isFormValid = false;
+        }
+
+        if (selectedDurationValue == "Select OPDuration") {
+          durationErrorText = 'Please select OP Duration';
+          isFormValid = false;
+        }
+      }
+    });
+
+    // If everything is valid, proceed to post data
+    if (isFormValid) {
+      await _postData(widget.selectedDate);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final consultant = widget.consultant;
@@ -700,7 +851,7 @@ class _EditPageState extends State<EditPage> {
       resizeToAvoidBottomInset: true,
       appBar: AppBar(
         surfaceTintColor: Colors.white,
-        backgroundColor: Colors.grey.shade100,
+        backgroundColor: Colors.white,
         title: Text('Edit Schedule'),
         centerTitle: true,
       ),
@@ -749,172 +900,274 @@ class _EditPageState extends State<EditPage> {
                           ),
                         ),
 
-                        SizedBox(height: size.height * 0.02),
-                        AnimatedFancyDropdown(
-                          selectedValue: selectedValue,
-                          items: dropDownItemStatus,
-                          isExpanded: currentlyExpandedIndex == 0,
-                          onExpand: () {
-                            setState(() {
-                              currentlyExpandedIndex =
-                                  (currentlyExpandedIndex == 0) ? null : 0;
-                            });
-                          },
-                          onChanged: (val) {
-                            setState(() {
-                              selectedValue = val;
-                              statusError = null;
-                              currentlyExpandedIndex = null;
-
-                              if (val != "Deferred") {
-                                // Reset deferred-specific fields
-                                _selectedHour = null;
-                                _selectedMinute = null;
-                                _selectedAmPm = null;
-                                selectedDurationValue = "Select OPDuration";
-                                timeErrorText = null;
-                                durationErrorText = null;
-                              }
-                            });
-                          },
-                        ),
-
-                        if (statusError != null)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 8, top: 4),
-                            child: Text(
-                              statusError!,
-                              style: TextStyle(color: Colors.red, fontSize: 12),
-                            ),
-                          ),
-                        SizedBox(height: size.height * 0.01),
-
-                        if (selectedValue == "Deferred") ...[
-                          SizedBox(height: size.height * 0.01),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.start,
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(flex: 10, child: _buildOpTimeRow()),
-                            ],
-                          ),
-                        ],
-
-                        AnimatedFancyDropdown(
-                          selectedValue: selectedReasonValue,
-                          items: dropDownItemReason,
-                          isExpanded: currentlyExpandedIndex == 1,
-                          onExpand: () {
-                            setState(() {
-                              currentlyExpandedIndex =
-                                  (currentlyExpandedIndex == 1) ? null : 1;
-                            });
-                          },
-                          onChanged: (val) {
-                            setState(() {
-                              selectedReasonValue = val;
-                              reasonError = null;
-                              customReasonError = null; // <-- clear error
-                              if (val != 'Others') {
-                                customReason = ''; // optionally clear text
-                              }
-                              currentlyExpandedIndex = null;
-                            });
-                          },
-                        ),
-
-                        if (reasonError != null)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 8, top: 4),
-                            child: Text(
-                              reasonError!,
-                              style: TextStyle(color: Colors.red, fontSize: 12),
-                            ),
-                          ),
-                        //=========================================REMARKS
-                        Padding(
-                          padding: const EdgeInsets.only(top: 12),
-                          child: Container(
+                        // Show message if consultant time has ended
+                        if (_hasConsultantTimeEnded)
+                          Container(
                             width: double.infinity,
+                            padding: EdgeInsets.all(12),
+                            margin: EdgeInsets.only(top: 16),
                             decoration: BoxDecoration(
-                              color: Colors.white,
-                              borderRadius: BorderRadius.circular(
-                                16,
-                              ), // smooth curve
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Colors.black12,
-                                  blurRadius: 12,
-                                  offset: Offset(0, 6),
-                                ),
-                              ],
-                              border: Border.all(color: Colors.grey.shade300),
+                              color: Colors.grey[200],
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(
-                                16,
-                              ), // clip child to curve
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  TextFormField(
-                                    onChanged: (value) {
-                                      setState(() {
-                                        customReason = value;
-                                        customReasonError = null;
-                                      });
-                                    },
-                                    maxLines: 3,
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 14,
-                                      color: Colors.black,
-                                    ),
-                                    decoration: InputDecoration(
-                                      hintText: selectedReasonValue == "Others"
-                                          ? "Enter your remarks here..."
-                                          : "Enter your remarks here... (optional)",
-                                      hintStyle: TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.grey,
-                                      ), // Optional message
-                                      filled: true,
-                                      fillColor: Colors.white,
-                                      contentPadding:
-                                          const EdgeInsets.symmetric(
-                                            horizontal: 18,
-                                            vertical: 14,
-                                          ),
-                                      border: InputBorder.none,
-                                    ),
-                                  ),
+                            child: Text(
+                              'Consultant time has ended. Update is no longer available.',
+                              style: TextStyle(
+                                color: Colors.grey[700],
+                                fontSize: 14,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
 
-                                  if (customReasonError != null)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        left: 16,
-                                        bottom: 8,
+                        if (!_hasConsultantTimeEnded) ...[
+                          SizedBox(height: size.height * 0.02),
+                          AnimatedFancyDropdown(
+                            selectedValue: selectedValue,
+                            items: dropDownItemStatus,
+                            isExpanded: currentlyExpandedIndex == 0,
+                            onExpand: () {
+                              setState(() {
+                                currentlyExpandedIndex =
+                                    (currentlyExpandedIndex == 0) ? null : 0;
+                              });
+                            },
+                            onChanged: (val) {
+                              setState(() {
+                                selectedValue = val;
+                                statusError = null;
+                                stopBookingError = null;
+                                currentlyExpandedIndex = null;
+
+                                if (val != "Deferred") {
+                                  // Reset deferred-specific fields
+                                  _selectedHour = null;
+                                  _selectedMinute = null;
+                                  _selectedAmPm = null;
+                                  selectedDurationValue = "Select OPDuration";
+                                  timeErrorText = null;
+                                  durationErrorText = null;
+                                }
+                              });
+                            },
+                          ),
+
+                          if (statusError != null)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 8, top: 4),
+                              child: Text(
+                                statusError!,
+                                style: TextStyle(
+                                  color: Colors.red,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          SizedBox(height: size.height * 0.01),
+
+                          // Add Stop Booking input field when Stop Booking is selected
+                          if (selectedValue == "Stop Booking") ...[
+                            SizedBox(height: size.height * 0.02),
+                            TextFormField(
+                              controller: stopBookingController,
+                              keyboardType: TextInputType.number,
+                              maxLength: 2,
+                              cursorColor: Colors.grey,
+                              decoration: InputDecoration(
+                                labelText: "Enter max count",
+                                labelStyle: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.grey,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.grey.shade300),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.grey.shade300),
+                                ),
+                                focusedBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.grey.shade300),
+                                ),
+                                errorBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.red),
+                                ),
+                                focusedErrorBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(color: Colors.red),
+                                ),
+                                disabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: Colors.grey.shade300,
+                                  ),
+                                ),
+                                contentPadding: EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 16,
+                                ),
+                                filled: true,
+                                fillColor: Colors.white,
+                                counterText: "",
+                                focusColor: Colors.black,
+                              ),
+                              style: TextStyle(
+                                fontSize: 16,
+                                color: Colors.black,
+                              ),
+                              onChanged: (value) {
+                                setState(() {
+                                  stopBookingError = null;
+                                });
+                              },
+                              validator: (value) {
+                                if (value!.length > 2) {
+                                  return "Max 2 digits allowed";
+                                }
+                                return null;
+                              },
+                            ),
+                            if (stopBookingError != null)
+                              Padding(
+                                padding: const EdgeInsets.only(left: 8, top: 4),
+                                child: Text(
+                                  stopBookingError!,
+                                  style: TextStyle(
+                                    color: Colors.red,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ),
+                            SizedBox(height: size.height * 0.02),
+                          ],
+                          if (selectedValue == "Deferred") ...[
+                            SizedBox(height: size.height * 0.01),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.start,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(flex: 10, child: _buildOpTimeRow()),
+                              ],
+                            ),
+                          ],
+
+                          AnimatedFancyDropdown(
+                            selectedValue: selectedReasonValue,
+                            items: dropDownItemReason,
+                            isExpanded: currentlyExpandedIndex == 1,
+                            onExpand: () {
+                              setState(() {
+                                currentlyExpandedIndex =
+                                    (currentlyExpandedIndex == 1) ? null : 1;
+                              });
+                            },
+                            onChanged: (val) {
+                              setState(() {
+                                selectedReasonValue = val;
+                                reasonError = null;
+                                customReasonError = null;
+                                if (val != 'Others') {
+                                  customReason = '';
+                                }
+                                currentlyExpandedIndex = null;
+                              });
+                            },
+                          ),
+
+                          if (reasonError != null)
+                            Padding(
+                              padding: const EdgeInsets.only(left: 8, top: 4),
+                              child: Text(
+                                reasonError!,
+                                style: TextStyle(
+                                  color: Colors.red,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          //=========================================REMARKS
+                          Padding(
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Container(
+                              width: double.infinity,
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Colors.black12,
+                                    blurRadius: 12,
+                                    offset: Offset(0, 6),
+                                  ),
+                                ],
+                                border: Border.all(color: Colors.grey.shade300),
+                              ),
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    TextFormField(
+                                      onChanged: (value) {
+                                        setState(() {
+                                          customReason = value;
+                                          customReasonError = null;
+                                        });
+                                      },
+                                      maxLines: 3,
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 14,
+                                        color: Colors.black,
                                       ),
-                                      child: Text(
-                                        customReasonError!,
-                                        style: TextStyle(
-                                          color: Colors.red,
+                                      decoration: InputDecoration(
+                                        hintText: selectedReasonValue == "Others"
+                                            ? "Enter your remarks here..."
+                                            : "Enter your remarks here... (optional)",
+                                        hintStyle: TextStyle(
                                           fontSize: 12,
+                                          color: Colors.grey,
+                                        ),
+                                        filled: true,
+                                        fillColor: Colors.white,
+                                        contentPadding: const EdgeInsets.symmetric(
+                                          horizontal: 18,
+                                          vertical: 14,
+                                        ),
+                                        border: InputBorder.none,
+                                      ),
+                                    ),
+
+                                    if (customReasonError != null)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          left: 16,
+                                          bottom: 8,
+                                        ),
+                                        child: Text(
+                                          customReasonError!,
+                                          style: TextStyle(
+                                            color: Colors.red,
+                                            fontSize: 12,
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        SizedBox(height: size.height * 0.01),
+                          SizedBox(height: size.height * 0.01),
+                        ],
                       ],
                     ),
                   ),
           ),
-          
-          // Loading overlay
-          if (_isLoading)
+
+          // Loading overlay for page-level loading (if needed)
+          if (_isPageLoading)
             Container(
               color: Colors.black.withOpacity(0.3),
               child: Center(
@@ -932,96 +1185,15 @@ class _EditPageState extends State<EditPage> {
           bottom: MediaQuery.of(context).viewInsets.bottom + 5,
           top: 8,
         ),
-        child: SafeArea(child: editDropdownButton(context)),
+        child: SafeArea(
+          child: _EditButtons(
+            isLoading: _isButtonLoading,
+            hasConsultantTimeEnded: _hasConsultantTimeEnded,
+            onUpdate: _handleUpdate,
+            onCancel: () => Navigator.pop(context),
+          ),
+        ),
       ),
-    );
-  }
-
-  Row editDropdownButton(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: ElevatedButton(
-            onPressed: _isLoading ? null : () async {
-              // First, validate the TextFormField (remarks)
-              bool isFormValid = _formKey.currentState?.validate() ?? true;
-
-              setState(() {
-                // Reset all manual error messages
-                statusError = reasonError = customReasonError = timeErrorText =
-                    durationErrorText = null;
-
-                // Validate Status dropdown
-                if (selectedValue == 'Select Status') {
-                  statusError = 'Please select a Status';
-                  isFormValid = false;
-                }
-
-                // Validate Reason dropdown
-                if (selectedReasonValue == 'Select Reason') {
-                  reasonError = 'Please select a Reason';
-                  isFormValid = false;
-                }
-
-                // Validate custom remarks if "Others" is selected
-                if (selectedReasonValue == 'Others' &&
-                    customReason.trim().isEmpty) {
-                  customReasonError = 'Please enter reason';
-                  isFormValid = false;
-                }
-
-                // Validate Deferred time & duration
-                if (selectedValue == "Deferred") {
-                  if (_selectedHour == null ||
-                      _selectedMinute == null ||
-                      _selectedAmPm == null) {
-                    timeErrorText = 'Please select OP Time';
-                    isFormValid = false;
-                  }
-
-                  if (selectedDurationValue == "Select OPDuration") {
-                    durationErrorText = 'Please select OP Duration';
-                    isFormValid = false;
-                  }
-                }
-              });
-
-              // If everything is valid, proceed to post data
-              if (isFormValid) {
-                await _postData(widget.selectedDate);
-              }
-            },
-
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.deepPurple,
-              foregroundColor: Colors.white,
-              padding: EdgeInsets.symmetric(vertical: 14),
-            ),
-            child: _isLoading 
-                ? SizedBox(
-                    height: 20,
-                    width: 20,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-                    ),
-                  )
-                : Text("Update"),
-          ),
-        ),
-        SizedBox(width: 16),
-        Expanded(
-          child: ElevatedButton(
-            onPressed: _isLoading ? null : () => Navigator.pop(context),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.deepPurple,
-              foregroundColor: Colors.white,
-              padding: EdgeInsets.symmetric(vertical: 14),
-            ),
-            child: Text("Cancel"),
-          ),
-        ),
-      ],
     );
   }
 
@@ -1068,12 +1240,12 @@ class _EditPageState extends State<EditPage> {
             ),
           ),
         ),
-        if (timeErrorText != null)
+       if (timeErrorText != null)
           Padding(
-            padding: const EdgeInsets.only(left: 8, top: 4),
+            padding: const EdgeInsets.only(left: 8, top: 4 ),
             child: Text(
               timeErrorText!,
-              style: TextStyle(color: Colors.red, fontSize: 14),
+              style: TextStyle(color: Colors.red, fontSize: 12),
             ),
           ),
 
@@ -1092,13 +1264,94 @@ class _EditPageState extends State<EditPage> {
 
         if (durationErrorText != null)
           Padding(
-            padding: const EdgeInsets.only(left: 8, top: 4),
+            padding: const EdgeInsets.only(left: 8, top: 0),
             child: Text(
               durationErrorText!,
-              style: TextStyle(color: Colors.red, fontSize: 14),
+              style: TextStyle(color: Colors.red, fontSize: 12),
             ),
           ),
       ],
+    );
+  }
+}
+
+// Separate widget for buttons to prevent unnecessary rebuilds
+class _EditButtons extends StatefulWidget {
+  final ValueNotifier<bool> isLoading;
+  final bool hasConsultantTimeEnded;
+  final VoidCallback onUpdate;
+  final VoidCallback onCancel;
+
+  const _EditButtons({
+    required this.isLoading,
+    required this.hasConsultantTimeEnded,
+    required this.onUpdate,
+    required this.onCancel,
+  });
+
+  @override
+  State<_EditButtons> createState() => _EditButtonsState();
+}
+
+class _EditButtonsState extends State<_EditButtons> {
+  @override
+  Widget build(BuildContext context) {
+    if (widget.hasConsultantTimeEnded) {
+      return _buildCancelButtonOnly();
+    }
+
+    return ValueListenableBuilder<bool>(
+      valueListenable: widget.isLoading,
+      builder: (context, isLoading, child) {
+        return Row(
+          children: [
+            Expanded(
+              child: ElevatedButton(
+                onPressed: isLoading ? null : widget.onUpdate,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.deepPurple,
+                  foregroundColor: Colors.white,
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                ),
+                child: isLoading
+                    ? SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      )
+                    : Text("Update"),
+              ),
+            ),
+            SizedBox(width: 16),
+            Expanded(
+              child: ElevatedButton(
+                onPressed: isLoading ? null : widget.onCancel,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.deepPurple,
+                  foregroundColor: Colors.white,
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                ),
+                child: Text("Cancel"),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildCancelButtonOnly() {
+    return ElevatedButton(
+      onPressed: widget.onCancel,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: Colors.deepPurple,
+        foregroundColor: Colors.white,
+        padding: EdgeInsets.symmetric(vertical: 14),
+      ),
+      child: Text("Cancel"),
     );
   }
 }

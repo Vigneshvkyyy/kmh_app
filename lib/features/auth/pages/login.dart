@@ -6,9 +6,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:kmh_my_app/features/auth/widgets/api_service.dart';
+import 'package:kmh_my_app/features/auth/widgets/setup_pin_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../home/pages/home_page..dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -28,7 +28,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _isLoading = false;
   bool _showOtp = false;
   bool _resendEnabled = true;
-  int _resendCooldown = 20; // cooldown set to 20 seconds
+  int _resendCooldown = 60; // cooldown set to 20 seconds
   Timer? _timer;
   Map<String, dynamic>? _loginData;
 
@@ -121,7 +121,7 @@ class _LoginPageState extends State<LoginPage> {
   void _startCooldown() {
     setState(() {
       _resendEnabled = false;
-      _resendCooldown = 20;
+      _resendCooldown = 60;
     });
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
@@ -242,7 +242,7 @@ class _LoginPageState extends State<LoginPage> {
         final jsonData = json.decode(contents);
 
         final int value = jsonData["Value"] ?? 0;
-        final String message = jsonData["Text"] ?? "Unknown error";
+        final String message = jsonData["Text"] ?? "Unknown error";   
 
         if (value == 1) {
           final prefs = await SharedPreferences.getInstance();
@@ -255,12 +255,14 @@ class _LoginPageState extends State<LoginPage> {
           });
 
           showMasterMessage(context, jsonData["Text"], success: true);
-
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
-              builder: (_) =>
-                  HomePage(loginId: loginId, loginData: _loginData ?? {}),
+              builder: (_) => SetupPinPage(
+                isFirstTime: true,
+                loginId: loginId,
+                loginData: _loginData ?? {},
+              ),
             ),
           );
         } else {
@@ -353,13 +355,13 @@ class _LoginPageState extends State<LoginPage> {
             ),
             margin: const EdgeInsets.symmetric(
               horizontal: 20,
-              vertical: 12,
+              vertical: 8,
             ), // narrower width
             padding: const EdgeInsets.symmetric(
               horizontal: 10,
               vertical: 10,
             ), // smaller height
-            duration: const Duration(seconds: 3),
+            duration: const Duration(seconds: 1),
           ),
         );
       } else {
@@ -491,7 +493,7 @@ class _LoginPageState extends State<LoginPage> {
                                   ),
                                   child: Padding(
                                     padding: const EdgeInsets.symmetric(
-                                      vertical: 32,
+                                      vertical: 20,
                                       horizontal: 24,
                                     ),
                                     child: _showOtp
@@ -500,7 +502,7 @@ class _LoginPageState extends State<LoginPage> {
                                   ),
                                 ),
                               ),
-                              const Spacer(flex: 2),
+                              // const Spacer(flex: 2),
                             ],
                           ),
                         ),
@@ -726,9 +728,9 @@ void showMasterMessage(
       // 👇 control width for horizontal spacing
       width: MediaQuery.of(context).size.width * 0.8,
 
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      duration: const Duration(seconds: 3),
+      duration: const Duration(seconds: 1),
     ),
   );
 }

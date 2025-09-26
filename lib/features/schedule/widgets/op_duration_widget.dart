@@ -11,21 +11,21 @@ class GridDropdownDuration extends StatelessWidget {
   });
 
   List<String> get dropdownDuration => List.generate(32, (index) {
-    int totalMinutes = (index + 1) * 15;
+        int totalMinutes = (index + 1) * 15;
 
-    if (totalMinutes < 60) {
-      return '$totalMinutes Min';
-    }
+        if (totalMinutes < 60) {
+          return '$totalMinutes Min';
+        }
 
-    int hours = totalMinutes ~/ 60;
-    int minutes = totalMinutes % 60;
+        int hours = totalMinutes ~/ 60;
+        int minutes = totalMinutes % 60;
 
-    if (minutes == 0) {
-      return '${hours.toString().padLeft(2, '0')} Hrs';
-    } else {
-      return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')} hr';
-    }
-  });
+        if (minutes == 0) {
+          return '${hours.toString().padLeft(2, '0')} Hrs';
+        } else {
+          return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')} hr';
+        }
+      });
 
   void _openDropdownPopup(BuildContext context) async {
     String? result = await showDialog<String>(
@@ -38,33 +38,29 @@ class GridDropdownDuration extends StatelessWidget {
 
         return Dialog(
           insetPadding: const EdgeInsets.all(40),
-          backgroundColor: Colors.transparent, // Changed to transparent
+          backgroundColor: Colors.transparent,
           elevation: 0,
           child: AnimatedBuilder(
             animation: ModalRoute.of(context)!.animation!,
             builder: (context, child) {
-              // Get the animation from the route
               final animation = ModalRoute.of(context)!.animation!;
 
-              // Combined animations
-              final slideAnimation =
-                  Tween<Offset>(
-                    begin: const Offset(0, 0.2),
-                    end: Offset.zero,
-                  ).animate(
-                    CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeOutCubic,
-                    ),
-                  );
+              final slideAnimation = Tween<Offset>(
+                begin: const Offset(0, 0.2),
+                end: Offset.zero,
+              ).animate(
+                CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeOutCubic,
+                ),
+              );
 
-              final scaleAnimation = Tween<double>(begin: 0.95, end: 1.0)
-                  .animate(
-                    CurvedAnimation(
-                      parent: animation,
-                      curve: Curves.easeOutBack,
-                    ),
-                  );
+              final scaleAnimation = Tween<double>(begin: 0.95, end: 1.0).animate(
+                CurvedAnimation(
+                  parent: animation,
+                  curve: Curves.easeOutBack,
+                ),
+              );
 
               final fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
                 CurvedAnimation(parent: animation, curve: Curves.easeInOut),
@@ -88,11 +84,11 @@ class GridDropdownDuration extends StatelessWidget {
                             itemCount: dropdownDuration.length,
                             gridDelegate:
                                 const SliverGridDelegateWithFixedCrossAxisCount(
-                                  crossAxisCount: 4,
-                                  crossAxisSpacing: 12,
-                                  mainAxisSpacing: 12,
-                                  childAspectRatio: 2.4,
-                                ),
+                              crossAxisCount: 4,
+                              crossAxisSpacing: 12,
+                              mainAxisSpacing: 12,
+                              childAspectRatio: 2.4,
+                            ),
                             itemBuilder: (context, index) {
                               final val = dropdownDuration[index];
                               final isSelected = val == selectedValue;
@@ -111,8 +107,9 @@ class GridDropdownDuration extends StatelessWidget {
       },
     );
 
-    if (result != selectedValue) {
-      onChanged(result!);
+    // ✅ Null check to avoid crash when tapping outside
+    if (result != null && result != selectedValue) {
+      onChanged(result);
     }
   }
 
@@ -145,9 +142,8 @@ class GridDropdownDuration extends StatelessWidget {
             style: TextStyle(
               fontSize: 12,
               fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-              color: isSelected
-                  ? Theme.of(context).primaryColor
-                  : Colors.black87,
+              color:
+                  isSelected ? Theme.of(context).primaryColor : Colors.black87,
             ),
           ),
         ),
@@ -183,7 +179,7 @@ class GridDropdownDuration extends StatelessWidget {
           children: [
             Text(
               selectedValue,
-              style: TextStyle(
+              style: const TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.bold,
                 color: Colors.black,
@@ -195,7 +191,7 @@ class GridDropdownDuration extends StatelessWidget {
               child: Image.asset(
                 "assets/images/sand-clock.png",
                 fit: BoxFit.contain,
-                color: Colors.grey.shade600, // makes it scale nicely
+                color: Colors.grey.shade600,
               ),
             ),
           ],

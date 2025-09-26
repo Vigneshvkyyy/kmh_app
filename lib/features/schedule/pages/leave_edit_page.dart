@@ -243,7 +243,7 @@ class _LeaveEditPageState extends State<LeaveEditPage> {
       ),
       backgroundColor: Colors.white,
       bottomNavigationBar: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+        padding: const EdgeInsets.fromLTRB(1, 1, 1, 1),
         child: editDropdownButton(context),
       ),
       body: Form(

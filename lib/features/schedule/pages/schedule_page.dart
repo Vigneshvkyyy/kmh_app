@@ -7,6 +7,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
+import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 import 'package:kmh_my_app/features/schedule/pages/check_in_out_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -41,6 +42,7 @@ class _SchedulePageState extends State<SchedulePage>
 
   bool _isLoading = false;
   bool _sessionExpired = false;
+  bool _appTokenExpired = false; // NEW: Track app token expiry
   bool _isConnected = true;
   DateTime? _selectedDate;
   final TextEditingController _dateController = TextEditingController();
@@ -116,10 +118,12 @@ class _SchedulePageState extends State<SchedulePage>
       if (_isConnected) {
         await _fetchData();
       } else {
-        setState(() {
-          _isLoading = false;
-          _apiResponse = 'No internet connection.';
-        });
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+            _apiResponse = 'No internet connection.';
+          });
+        }
       }
     });
   }
@@ -153,12 +157,14 @@ class _SchedulePageState extends State<SchedulePage>
         results.isNotEmpty &&
         results.any((result) => result != ConnectivityResult.none);
 
-    setState(() {
-      _isConnected = isConnected;
-    });
+    if (mounted) {
+      setState(() {
+        _isConnected = isConnected;
+      });
+    }
 
     // If we just regained connectivity, fetch data immediately
-    if (!previouslyConnected && _isConnected) {
+    if (!previouslyConnected && _isConnected && mounted) {
       setState(() {
         _apiResponse = ''; // Clear error message
         _isLoading = true; // Show loading
@@ -166,7 +172,7 @@ class _SchedulePageState extends State<SchedulePage>
       await _fetchData();
     }
     // If we lost connectivity, show error message
-    else if (previouslyConnected && !_isConnected) {
+    else if (previouslyConnected && !_isConnected && mounted) {
       setState(() {
         _apiResponse = 'No internet connection.';
         _isLoading = false;
@@ -182,6 +188,8 @@ class _SchedulePageState extends State<SchedulePage>
   void _onSearchChanged() => _applyFilter();
 
   void _applyFilter() {
+    if (!mounted) return;
+    
     final query = _searchController.text.toLowerCase();
     setState(() {
       // On initial load, filter out Leave and Cancelled consultants
@@ -253,10 +261,11 @@ class _SchedulePageState extends State<SchedulePage>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _applyFilter();
+    if (mounted) {
+      _applyFilter();
+    }
   }
 
-  // -------------------- API --------------------
   // -------------------- API --------------------
 Future<void> _fetchData() async {
   // First, check the current connectivity status
@@ -265,13 +274,15 @@ Future<void> _fetchData() async {
       connectivityResult.isNotEmpty &&
       connectivityResult.any((result) => result != ConnectivityResult.none);
 
-  // Update our connection state
-  setState(() {
-    _isConnected = currentlyConnected;
-  });
+  // Update our connection state with mounted check
+  if (mounted) {
+    setState(() {
+      _isConnected = currentlyConnected;
+    });
+  }
 
   // Don't try to fetch data if there's no internet connection
-  if (!_isConnected) {
+  if (!_isConnected && mounted) {
     setState(() {
       _isLoading = false;
       _apiResponse = 'No internet connection.';
@@ -285,10 +296,13 @@ Future<void> _fetchData() async {
   await prefs.setString('firstId', widget.loginDatas['LoginId'].toString());
   await prefs.setString('loginData', jsonEncode(widget.loginDatas));
 
-  setState(() {
-    _isLoading = true;
-    _sessionExpired = false;
-  });
+  if (mounted) {
+    setState(() {
+      _isLoading = true;
+      _sessionExpired = false;
+      _appTokenExpired = false; // Reset app token expired state
+    });
+  }
 
   if (_selectedDate != null) {
     final locationId =
@@ -328,127 +342,172 @@ Future<void> _fetchData() async {
       );
 
       final response = await request.close();
-      print("0000000000000000000000000000000kkkkkkkkkkkk0000000000000000${response.statusCode}");
       
       if (response.statusCode == 200) {
         final responseBody = await response.transform(utf8.decoder).join();
         final jsonData = json.decode(responseBody);
 
-        setState(() {
-          _consultants.clear();
-          _filteredConsultants.clear();
-          _sessionExpired = false;
+        if (mounted) {
+          setState(() {
+            _consultants.clear();
+            _filteredConsultants.clear();
+            _sessionExpired = false;
+            _appTokenExpired = false;
 
-          if (jsonData is List && jsonData.isNotEmpty) {
-            print("111111111111111111111${jsonData}");
-            _consultants = jsonData.map((consultant) {
-              final opSlotTime = consultant['OPSlotTime']?.toString();
-              final aopSlotTime = consultant['AOPSlotTime']?.toString();
+            if (jsonData is List && jsonData.isNotEmpty) {
+              _consultants = jsonData.map((consultant) {
+                final opSlotTime = consultant['OPSlotTime']?.toString();
+                final aopSlotTime = consultant['AOPSlotTime']?.toString();
 
-              if (opSlotTime != null &&
-                  aopSlotTime != null &&
-                  opSlotTime != aopSlotTime) {
-                consultant['ConsultationStatus'] = 'Deferred';
+                if (opSlotTime != null &&
+                    aopSlotTime != null &&
+                    opSlotTime != aopSlotTime) {
+                  consultant['ConsultationStatus'] = 'Deferred';
+                }
+                if (consultant['ConsultationStatusCode'] == 5 &&
+                    opSlotTime != aopSlotTime) {
+                  consultant['ConsultationStatus'] = 'Leave';
+                }
+                if (consultant['ConsultationStatusCode'] == -1 &&
+                    opSlotTime != aopSlotTime) {
+                  consultant['ConsultationStatus'] = 'Cancelled';
+                }
+
+                return consultant;
+              }).toList();
+
+              _applyFilter();
+              _apiResponse = '';
+              _apiMessageShown = false;
+            } else if (jsonData is Map && jsonData['Message'] != null) {
+              if (!_apiMessageShown) {
+                _apiResponse = jsonData['Message'].toString();
+                _apiMessageShown = true;
               }
-              if (consultant['ConsultationStatusCode'] == 5 &&
-                  opSlotTime != aopSlotTime) {
-                consultant['ConsultationStatus'] = 'Leave';
-              }
-              if (consultant['ConsultationStatusCode'] == -1 &&
-                  opSlotTime != aopSlotTime) {
-                consultant['ConsultationStatus'] = 'Cancelled';
-              }
-
-              return consultant;
-            }).toList();
-
-            _applyFilter();
-            _apiResponse = '';
-            _apiMessageShown = false;
-          } else if (jsonData is Map && jsonData['Message'] != null) {
-            if (!_apiMessageShown) {
-              _apiResponse = jsonData['Message'].toString();
-              _apiMessageShown = true;
-            }
-          } else {
-            if (!_apiMessageShown) {
-              _apiResponse = 'No data available for the selected date.';
-              _apiMessageShown = true;
-            }
-          }
-        });
-      } else if (response.statusCode == 204) {
-        setState(() {
-          _consultants.clear();
-          _filteredConsultants.clear();
-          _sessionExpired = false;
-          _apiResponse = 'No consultant slot available for selected date.';
-        });
-      } else if (response.statusCode == 500) {
-        // Handle server error (500) - DO NOT set sessionExpired = true
-        setState(() {
-          _consultants.clear();
-          _filteredConsultants.clear();
-          _sessionExpired = false; // This is NOT session expiry
-          _apiResponse = 'Server error. Please try again later.';
-          _apiMessageShown = false;
-        });
-      } else {
-        // For all other status codes, check if it's a session expiry (401/403) or other error
-        final isSessionExpiry = response.statusCode == 401 || response.statusCode == 403;
-        
-        setState(() {
-          _consultants.clear();
-          _filteredConsultants.clear();
-          _sessionExpired = isSessionExpiry; // Only true for 401/403
-          
-          if (isSessionExpiry) {
-            _apiResponse = 'Your session has ended. Please sign in again to continue using the app.';
-            _apiMessageShown = false;
-            _countdown = 10;
-          } else {
-            // For other errors (400, 404, etc.)
-            _apiResponse = 'Error: ${response.statusCode}. Please try again.';
-          }
-        });
-
-        // Only start countdown timer for session expiry (401/403)
-        if (isSessionExpiry) {
-          _countdownTimer?.cancel();
-          _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
-            if (_countdown > 1) {
-              setState(() {
-                _countdown--;
-              });
             } else {
-              timer.cancel();
-              if (mounted) {
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(builder: (context) => LoginPage()),
-                  (route) => false,
-                );
+              if (!_apiMessageShown) {
+                _apiResponse = 'No data available for the selected date.';
+                _apiMessageShown = true;
               }
             }
           });
         }
+      } else if (response.statusCode == 204) {
+        if (mounted) {
+          setState(() {
+            _consultants.clear();
+            _filteredConsultants.clear();
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            _apiResponse = 'No consultant slot available for selected date.';
+          });
+        }
+      } else if (response.statusCode == 500) {
+        // Handle server error (500)
+        if (mounted) {
+          setState(() {
+            _consultants.clear();
+            _filteredConsultants.clear();
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            _apiResponse = 'Server error. Please try again later.';
+            _apiMessageShown = false;
+          });
+        }
+      } else {
+        // For 401/403 status codes, check the error message to distinguish between token types
+        final isSessionExpiry = response.statusCode == 401 || response.statusCode == 403;
+        
+        if (isSessionExpiry) {
+          final responseBody = await response.transform(utf8.decoder).join();
+          final jsonData = json.decode(responseBody);
+          final errorMessage = jsonData['Message']?.toString().toLowerCase() ?? '';
+          
+          // Check if it's app token expiration
+          if (errorMessage.contains('invalid application token') || 
+              errorMessage.contains('app token') ||
+              errorMessage.contains('application token')) {
+            if (mounted) {
+              setState(() {
+                _consultants.clear();
+                _filteredConsultants.clear();
+                _appTokenExpired = true;
+                _sessionExpired = false;
+                _apiResponse = 'Application token expired. Please update the app.';
+                _apiMessageShown = false;
+              });
+            }
+          } else {
+            // User token expiration
+            if (mounted) {
+              setState(() {
+                _consultants.clear();
+                _filteredConsultants.clear();
+                _sessionExpired = true;
+                _appTokenExpired = false;
+                _apiResponse = 'Your session has ended. Please sign in again to continue using the app.';
+                _apiMessageShown = false;
+                _countdown = 10;
+              });
+            }
+
+            // Start countdown timer for session expiry
+            _countdownTimer?.cancel();
+            _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+              if (_countdown > 1) {
+                if (mounted) {
+                  setState(() {
+                    _countdown--;
+                  });
+                }
+              } else {
+                timer.cancel();
+                if (mounted) {
+                  Navigator.pushAndRemoveUntil(
+                    context,
+                    MaterialPageRoute(builder: (context) => LoginPage()),
+                    (route) => false,
+                  );
+                }
+              }
+            });
+          }
+        } else {
+          // For other errors (400, 404, etc.)
+          if (mounted) {
+            setState(() {
+              _consultants.clear();
+              _filteredConsultants.clear();
+              _sessionExpired = false;
+              _appTokenExpired = false;
+              _apiResponse = 'Error: ${response.statusCode}. Please try again.';
+            });
+          }
+        }
       }
     } on SocketException catch (_) {
-      setState(() {
-        _isConnected = false;
-        _apiResponse = 'No internet connection.';
-      });
+      if (mounted) {
+        setState(() {
+          _isConnected = false;
+          _apiResponse = 'No internet connection.';
+        });
+      }
     } catch (e) {
-      setState(() {
-        _sessionExpired = false;
-        _apiResponse = 'An error occurred: ${e.toString()}';
-      });
+      if (mounted) {
+        setState(() {
+          _sessionExpired = false;
+          _appTokenExpired = false;
+          _apiResponse = 'An error occurred: ${e.toString()}';
+        });
+      }
     }
   }
 
-  setState(() {
-    _isLoading = false;
-  });
+  if (mounted) {
+    setState(() {
+      _isLoading = false;
+    });
+  }
 }
 
   int _getStatusCount(FilterType filter) {
@@ -536,18 +595,20 @@ Future<void> _fetchData() async {
           initialSelectedDate: _selectedDate,
           dropdownBranch: dropdownBranch,
           statusCounts: statusCounts,
-          modeCounts: modeCounts, // ✅ Add this line
+          modeCounts: modeCounts,
           onApply: (branchValue, statusFilters, modeFilter, selectedDate) {
-            setState(() {
-              _selectedStatusFilters = statusFilters;
-              _selectedModeFilter = modeFilter;
-              selectedBranchValue = branchValue;
-              if (selectedDate != null) {
-                _selectedDate = selectedDate;
-                _dateController.text = _formatDate(_selectedDate!);
-              }
-              _applyFilter();
-            });
+            if (mounted) {
+              setState(() {
+                _selectedStatusFilters = statusFilters;
+                _selectedModeFilter = modeFilter;
+                selectedBranchValue = branchValue;
+                if (selectedDate != null) {
+                  _selectedDate = selectedDate;
+                  _dateController.text = _formatDate(_selectedDate!);
+                }
+                _applyFilter();
+              });
+            }
             _fetchData();
           },
         );
@@ -563,7 +624,7 @@ Future<void> _fetchData() async {
 
     return WillPopScope(
       onWillPop: () async {
-        if (_sessionExpired) {
+        if (_sessionExpired || _appTokenExpired) {
           return false;
         }
         return true;
@@ -584,7 +645,7 @@ Future<void> _fetchData() async {
                         size: 20,
                         color: Colors.black,
                       ),
-                      onPressed: _sessionExpired
+                      onPressed: _sessionExpired || _appTokenExpired
                           ? null
                           : () => Navigator.pop(context),
                     ),
@@ -606,7 +667,7 @@ Future<void> _fetchData() async {
                 ),
 
                 // Only show consultant info if session is not expired and has internet
-                if (!_sessionExpired && _isConnected && _selectedDate != null)
+                if (!_sessionExpired && !_appTokenExpired && _isConnected && _selectedDate != null)
                   ConsultantCardTopInfo(
                     selectedBranchValue: selectedBranchValue,
                     filteredConsultants: _filteredConsultants
@@ -615,7 +676,7 @@ Future<void> _fetchData() async {
                   ),
 
                 // Filter indicators (only show when filters are active and session is valid)
-                if (_isFilterActive && !_sessionExpired && _isConnected)
+                if (_isFilterActive && !_sessionExpired && !_appTokenExpired && _isConnected)
                   Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 16,
@@ -639,13 +700,15 @@ Future<void> _fetchData() async {
                               backgroundColor: Colors.grey.shade100,
                               deleteIcon: const Icon(Icons.close, size: 16),
                               onDeleted: () {
-                                setState(() {
-                                  _selectedStatusFilters.remove(filter);
-                                  if (_selectedStatusFilters.isEmpty) {
-                                    _selectedStatusFilters.add(FilterType.all);
-                                  }
-                                  _applyFilter();
-                                });
+                                if (mounted) {
+                                  setState(() {
+                                    _selectedStatusFilters.remove(filter);
+                                    if (_selectedStatusFilters.isEmpty) {
+                                      _selectedStatusFilters.add(FilterType.all);
+                                    }
+                                    _applyFilter();
+                                  });
+                                }
                               },
                             );
                           }),
@@ -659,10 +722,12 @@ Future<void> _fetchData() async {
                             backgroundColor: Colors.deepPurple.withOpacity(0.1),
                             deleteIcon: const Icon(Icons.close, size: 16),
                             onDeleted: () {
-                              setState(() {
-                                _selectedModeFilter = FilterType.all;
-                                _applyFilter();
-                              });
+                              if (mounted) {
+                                setState(() {
+                                  _selectedModeFilter = FilterType.all;
+                                  _applyFilter();
+                                });
+                              }
                             },
                           ),
                       ],
@@ -673,7 +738,9 @@ Future<void> _fetchData() async {
                   child: Container(
                     margin: const EdgeInsets.symmetric(horizontal: 10),
                     padding: const EdgeInsets.only(top: 2),
-                    child: _sessionExpired
+                    child: _appTokenExpired
+                        ? TokenExpiredScreen(message: 'Your application is outdated. For continued access, please contact your administrator to install the latest version.', title: '',)
+                        : _sessionExpired
                         ? _buildSessionExpiredUI()
                         : !_isConnected
                         ? _buildNoInternetUI()
@@ -720,25 +787,29 @@ Future<void> _fetchData() async {
                                     Future<void> refreshData({
                                       bool resetFilters = true,
                                     }) async {
-                                      setState(() {
-                                        _isLoading = true;
-                                        _searchController.clear();
-                                        FocusScope.of(context).unfocus();
-                                      });
+                                      if (mounted) {
+                                        setState(() {
+                                          _isLoading = true;
+                                          _searchController.clear();
+                                          FocusScope.of(context).unfocus();
+                                        });
+                                      }
 
                                       await _fetchData();
 
-                                      setState(() {
-                                        _filteredConsultants = _consultants;
-                                        _isLoading = false;
+                                      if (mounted) {
+                                        setState(() {
+                                          _filteredConsultants = _consultants;
+                                          _isLoading = false;
 
-                                        if (resetFilters) {
-                                          _selectedStatusFilters = {
-                                            FilterType.all,
-                                          };
-                                          _selectedModeFilter = FilterType.all;
-                                        }
-                                      });
+                                          if (resetFilters) {
+                                            _selectedStatusFilters = {
+                                              FilterType.all,
+                                            };
+                                            _selectedModeFilter = FilterType.all;
+                                          }
+                                        });
+                                      }
                                     }
 
                                     if (statusCode.contains('-1')) {
@@ -837,7 +908,7 @@ Future<void> _fetchData() async {
 
         // ---------------- Bottom Search Bar ----------------
         // Only show search bar if session is not expired and has internet
-        bottomSheet: _sessionExpired || !_isConnected
+        bottomSheet: _sessionExpired || _appTokenExpired || !_isConnected
             ? null
             : Container(
                 padding: EdgeInsets.only(
@@ -915,7 +986,7 @@ Future<void> _fetchData() async {
   }
 
   Widget _buildEmptyMessage() {
-    if (_isLoading || _sessionExpired || !_isConnected) {
+    if (_isLoading || _sessionExpired || _appTokenExpired || !_isConnected) {
       return const SizedBox.shrink();
     }
 
@@ -1016,6 +1087,14 @@ Future<void> _fetchData() async {
       height: MediaQuery.of(context).size.height * 0.35,
       width: MediaQuery.of(context).size.width,
       child: Image.asset("assets/images/re-login.jpg"),
+    );
+  }
+
+  Widget _buildAppTokenExpiredImage() {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.35,
+      width: MediaQuery.of(context).size.width,
+      child: Image.asset("assets/images/app-token-expired.jpg"), // Add this image to your assets
     );
   }
 

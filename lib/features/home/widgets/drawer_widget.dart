@@ -1,15 +1,149 @@
+// ignore_for_file: public_member_api_docs, sort_constructors_first
 import 'package:flutter/material.dart';
+import 'package:kmh_my_app/features/auth/widgets/pin_service.dart';
+import 'package:kmh_my_app/features/auth/widgets/setup_pin_page.dart';
 import 'package:kmh_my_app/features/home/widgets/app_version_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../auth/pages/login.dart';
 
-class MyDrawerWidget extends StatelessWidget {
+class MyDrawerWidget extends StatefulWidget {
+  final String loginId;
   final Map<String, dynamic> loginData;
-  const MyDrawerWidget({super.key, required this.loginData});
+  final VoidCallback? onPinStatusChanged;
+  final GlobalKey<ScaffoldState>? scaffoldKey;
+
+  const MyDrawerWidget({
+    Key? key,
+    required this.loginId,
+    required this.loginData,
+    this.onPinStatusChanged,
+    this.scaffoldKey,
+  }) : super(key: key);
+
+  @override
+  State<MyDrawerWidget> createState() => _MyDrawerWidgetState();
+}
+
+class _MyDrawerWidgetState extends State<MyDrawerWidget> {
+  bool isPinEnabled = false;
+  bool _isProcessing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPinStatus();
+  }
+
+  Future<void> _loadPinStatus() async {
+    try {
+      bool enabled = await PinService.isPinEnabled();
+      if (mounted) {
+        setState(() {
+          isPinEnabled = enabled;
+        });
+      }
+    } catch (e) {
+      print('Error loading PIN status: $e');
+    }
+  }
+
+  Future<void> _handlePinToggle(bool value) async {
+    if (_isProcessing || !mounted) return;
+    
+    setState(() {
+      _isProcessing = true;
+    });
+
+    try {
+      if (value) {
+        await _closeDrawerAndNavigateToPinSetup();
+      } else {
+        await _disablePin();
+        widget.onPinStatusChanged?.call();
+        
+        if (widget.scaffoldKey?.currentState?.isDrawerOpen == true) {
+          Navigator.of(context).pop();
+        }
+      }
+    } catch (e) {
+      print('Error in pin toggle: $e');
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _closeDrawerAndNavigateToPinSetup() async {
+    if (widget.scaffoldKey?.currentState?.isDrawerOpen == true) {
+      Navigator.of(context).pop();
+    }
+    
+    await Future.delayed(const Duration(milliseconds: 300));
+    
+    if (!mounted) return;
+    
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => SetupPinPage(
+          isFirstTime: true,
+          loginId: widget.loginId,
+          loginData: widget.loginData,
+        ),
+      ),
+    );
+    
+    if (mounted) {
+      await _loadPinStatus();
+      setState(() {
+        _isProcessing = false;
+      });
+      
+      widget.onPinStatusChanged?.call();
+    }
+  }
+
+  Future<void> _disablePin() async {
+    try {
+      await PinService.disablePin();
+      if (mounted) {
+        await _loadPinStatus();
+        setState(() {
+          _isProcessing = false;
+        });
+      }
+    } catch (e) {
+      print('Error disabling PIN: $e');
+      if (mounted) {
+        setState(() {
+          _isProcessing = false;
+        });
+      }
+    }
+  }
+
+  void _handleLogout() async {
+    try {
+      SharedPreferences prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+      
+      if (mounted) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(builder: (_) => const LoginPage()),
+          (route) => false,
+        );
+      }
+    } catch (e) {
+      print('Error during logout: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    print("Login Data in Drawer: ${widget.loginData["PhysicianName"]}");
+    
     return Drawer(
       child: SafeArea(
         child: Column(
@@ -22,15 +156,15 @@ class MyDrawerWidget extends StatelessWidget {
                   CircleAvatar(
                     radius: 28,
                     child: Text(
-                      (loginData["PhysicianName"]?.isNotEmpty ?? false)
-                          ? loginData["PhysicianName"][0].toUpperCase()
+                      (widget.loginData["PhysicianName"]?.isNotEmpty ?? false)
+                          ? widget.loginData["PhysicianName"][0].toUpperCase()
                           : "?",
                       style: const TextStyle(fontSize: 20),
                     ),
                   ),
                   const SizedBox(height: 10),
                   Text(
-                    loginData["PhysicianName"].toString(),
+                    widget.loginData["PhysicianName"].toString(),
                     style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -43,9 +177,7 @@ class MyDrawerWidget extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        loginData["PhysicianVisitType"].toString().split(
-                          ';',
-                        )[0],
+                        widget.loginData["PhysicianVisitType"].toString().split(';')[0],
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -53,7 +185,7 @@ class MyDrawerWidget extends StatelessWidget {
                         ),
                       ),
                       Text(
-                        " - ${loginData["PhysicianEmpid"]}",
+                        " - ${widget.loginData["PhysicianEmpid"]}",
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -66,17 +198,35 @@ class MyDrawerWidget extends StatelessWidget {
               ),
             ),
 
-            // 👇 Expanded scrollable area for menu items
             Expanded(
               child: ListView(
                 padding: EdgeInsets.zero,
-                children: const [
-                  // Add other drawer items here
+                children: [
+                  ListTile(
+                    leading: const Icon(Icons.lock),
+                    title: const Text(
+                      'PIN Lock',
+                      style: TextStyle(fontSize: 16, color: Colors.black),
+                    ),
+                    trailing: _isProcessing 
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Transform.scale(
+                          scale: 0.8,
+                          child: Switch(
+                            value: isPinEnabled,
+                            onChanged: _handlePinToggle,
+                            activeColor: Colors.deepPurple,
+                          ),
+                        ),
+                  ),
                 ],
               ),
             ),
 
-            // 👇 Bottom area with version + logout
             Padding(
               padding: const EdgeInsets.all(16.0),
               child: Container(
@@ -103,18 +253,9 @@ class MyDrawerWidget extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 🔹 Logout Row
                     InkWell(
                       borderRadius: BorderRadius.circular(12),
-                      onTap: () async {
-                        SharedPreferences prefs =
-                            await SharedPreferences.getInstance();
-                        await prefs.clear();
-                        Navigator.of(context).pushAndRemoveUntil(
-                          MaterialPageRoute(builder: (_) => const LoginPage()),
-                          (_) => false,
-                        );
-                      },
+                      onTap: _handleLogout,
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         child: Row(
@@ -157,21 +298,15 @@ class MyDrawerWidget extends StatelessWidget {
                       color: Colors.deepPurple.shade100,
                     ),
 
-                    // 🔹 Footer Row
                     Row(
                       children: [
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.info_outline,
-                              size: 16,
-                              color: Colors.deepPurple.shade400,
-                            ),
-                            const SizedBox(width: 6),
-                            const AppVersionWidget(),
-                          ],
+                        Icon(
+                          Icons.info_outline,
+                          size: 16,
+                          color: Colors.deepPurple.shade400,
                         ),
-                      
+                        const SizedBox(width: 6),
+                        const AppVersionWidget(),
                       ],
                     ),
                   ],
