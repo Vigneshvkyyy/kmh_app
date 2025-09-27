@@ -26,14 +26,16 @@ class BottomSearchBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 04),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(22),
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: Container(
+            height: size.height * 0.07, // Reduced from whatever it was (probably 80+)
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white,
               borderRadius: BorderRadius.circular(22),
               boxShadow: [
                 BoxShadow(
@@ -44,7 +46,6 @@ class BottomSearchBar extends StatelessWidget {
               ],
               border: Border.all(color: Colors.deepPurple.withOpacity(0.1)),
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 1),
             child: Row(
               children: [
                 // Search Field
@@ -58,7 +59,7 @@ class BottomSearchBar extends StatelessWidget {
                       fontWeight: FontWeight.w500,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'Search name & speciality',
+                      hintText: 'Search name & speciality..',
                       hintStyle: TextStyle(
                         fontFamily: 'Poppins',
                         color: Colors.grey.shade600,
@@ -162,7 +163,9 @@ class BottomSearchBar extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(12),
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.deepPurple.withOpacity(0.35),
+                                      color: Colors.deepPurple.withOpacity(
+                                        0.35,
+                                      ),
                                       blurRadius: 5,
                                     ),
                                   ],

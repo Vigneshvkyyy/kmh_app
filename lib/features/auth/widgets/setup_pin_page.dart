@@ -81,11 +81,11 @@ class _SetupPinPageState extends State<SetupPinPage> {
       builder: (BuildContext context) {
         return AlertDialog(
           title: const Text('Skip PIN Setup?'),
-          content: const Text('You can set up a PIN later for added security. Are you sure you want to continue without a PIN?'),
+          content: const Text('You can set up a PIN later for added security. Are you sure you want to continue without a PIN?',style: TextStyle(color: Colors.grey),),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Cancel'),
+              child:  Text('Cancel',style: TextStyle(color: Colors.grey),),
             ),
             TextButton(
               onPressed: () {

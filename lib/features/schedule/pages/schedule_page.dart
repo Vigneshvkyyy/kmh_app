@@ -916,7 +916,7 @@ Future<void> _fetchData() async {
                       ? 0
                       : MediaQuery.of(context).padding.bottom,
                 ),
-                color: Colors.grey[50],
+                color: Colors.white,
                 child: BottomSearchBar(
                   size: size,
                   searchController: _searchController,
@@ -1090,13 +1090,13 @@ Future<void> _fetchData() async {
     );
   }
 
-  Widget _buildAppTokenExpiredImage() {
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.35,
-      width: MediaQuery.of(context).size.width,
-      child: Image.asset("assets/images/app-token-expired.jpg"), // Add this image to your assets
-    );
-  }
+  // Widget _buildAppTokenExpiredImage() {
+  //   return SizedBox(
+  //     height: MediaQuery.of(context).size.height * 0.35,
+  //     width: MediaQuery.of(context).size.width,
+  //     child: Image.asset("assets/images/app-token-expired.jpg"), // Add this image to your assets
+  //   );
+  // }
 
   Widget _buildNoInternetImage() {
     return Center(

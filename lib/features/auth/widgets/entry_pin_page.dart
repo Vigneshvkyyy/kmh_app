@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:kmh_my_app/features/auth/pages/login.dart';
 import 'package:kmh_my_app/features/auth/widgets/pin_service.dart';
 import 'package:kmh_my_app/features/home/pages/home_page..dart';
 
 class EnterPinPage extends StatefulWidget {
   final String loginId;
   final Map<String, dynamic> loginData;
+  final bool isForgotPasswordFlow;
+  final Function(String)? onPinVerified; // For forgot password flow
 
   const EnterPinPage({
     super.key,
     required this.loginId,
     required this.loginData,
+    this.isForgotPasswordFlow = false,
+    this.onPinVerified,
   });
 
   @override
@@ -48,22 +53,42 @@ class _EnterPinPageState extends State<EnterPinPage> {
     if (!mounted) return;
     
     if (isValid) {
-      Navigator.pushAndRemoveUntil(
-        context,
-        MaterialPageRoute(
-          builder: (_) => HomePage(
-            loginId: widget.loginId,
-            loginData: widget.loginData,
+      if (widget.isForgotPasswordFlow) {
+        // Return to forgot password flow with verified PIN
+        if (widget.onPinVerified != null) {
+          widget.onPinVerified!(_enteredPin);
+        }
+        Navigator.pop(context, _enteredPin); // Return the PIN
+      } else {
+        // Normal flow - go to home page
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(
+            builder: (_) => HomePage(
+              loginId: widget.loginId,
+              loginData: widget.loginData,
+            ),
           ),
-        ),
-        (route) => false,
-      );
+          (route) => false,
+        );
+      }
     } else {
       setState(() {
         _errorMessage = 'Invalid PIN. Try again.';
         _enteredPin = '';
       });
     }
+  }
+
+  void _onForgotPasswordPressed() {
+    // Navigate to ForgotPasswordPinPage which will handle the PIN setup/verification
+    // for password reset flow
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => LoginPage(),
+      ),
+    );
   }
 
   Widget _buildPinCircle(int index) {
@@ -107,19 +132,27 @@ class _EnterPinPageState extends State<EnterPinPage> {
       appBar: AppBar(
         backgroundColor: Colors.white,
         elevation: 0,
-        title: const Text(
-          'Enter PIN',
-          style: TextStyle(color: Colors.deepPurple),
+        title: Text( 
+          widget.isForgotPasswordFlow ? 'Verify PIN' : 'Enter PIN',
+          style: const TextStyle(color: Colors.deepPurple),
         ),
         centerTitle: true,
+        leading: widget.isForgotPasswordFlow 
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back, color: Colors.deepPurple),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
       ),
       body: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           const SizedBox(height: 40),
-          const Text(
-            'Enter your 4-digit PIN',
-            style: TextStyle(fontSize: 16, color: Colors.grey),
+          Text(
+            widget.isForgotPasswordFlow 
+                ? 'Enter your PIN to verify identity'
+                : 'Enter your 4-digit PIN',
+            style: const TextStyle(fontSize: 16, color: Colors.grey),
           ),
           const SizedBox(height: 30),
           
@@ -134,6 +167,23 @@ class _EnterPinPageState extends State<EnterPinPage> {
               child: Text(
                 _errorMessage,
                 style: const TextStyle(color: Colors.red, fontSize: 14),
+              ),
+            ),
+          
+          // Forgot Password Button (only show in normal flow, not in forgot password flow)
+          if (!widget.isForgotPasswordFlow)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: TextButton(
+                onPressed: _onForgotPasswordPressed,
+                child: const Text(
+                  'Forgot PIN?',
+                  style: TextStyle(
+                    color: Colors.deepPurple,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
               ),
             ),
           

@@ -85,6 +85,7 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   /// Validate AppToken locally
+  // ignore: unused_element
   bool _validateAppTokenLocally() {
     try {
       const AppAuthToken = AppConstants.appAuthToken;
