@@ -85,7 +85,7 @@ class _SetupPinPageState extends State<SetupPinPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(context).pop(),
-              child:  Text('Cancel',style: TextStyle(color: Colors.grey),),
+              child:  Text('Cancel',style: TextStyle(color: Colors.black),),
             ),
             TextButton(
               onPressed: () {

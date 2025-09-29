@@ -116,6 +116,9 @@ class _EditPageState extends State<EditPage> {
     slotDate = parts.isNotEmpty ? parts[0] : '--';
     slotTime = parts.length >= 2 ? parts.sublist(1).join(' ') : '--';
 
+    // Initialize with current consultant time for deferred status
+    _initializeTimeFromConsultant();
+
     // Check if consultant time has ended
     _checkIfConsultantTimeEnded();
 
@@ -126,6 +129,34 @@ class _EditPageState extends State<EditPage> {
     _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
       _updateConnectionStatus,
     );
+  }
+
+  void _initializeTimeFromConsultant() {
+    try {
+      final opSlot = widget.consultant['OPSlotTime'] ?? '';
+      if (opSlot.isNotEmpty) {
+        // Extract the time range part (e.g., "9:00 AM - 11:00 AM")
+        final timeRange = opSlot.split(' ').skip(1).join(' ').trim();
+        final times = timeRange.split('-');
+
+        if (times.length >= 1) {
+          final startTimeStr = times[0].trim();
+          final startTime = parseCustomTime(startTimeStr);
+          
+          // Convert 24-hour format to 12-hour format for display
+          int hour12 = startTime.hour % 12;
+          if (hour12 == 0) hour12 = 12;
+          
+          setState(() {
+            _selectedHour = hour12;
+            _selectedMinute = startTime.minute;
+            _selectedAmPm = startTime.hour >= 12 ? "PM" : "AM";
+          });
+        }
+      }
+    } catch (e) {
+      debugPrint('Error initializing time from consultant: $e');
+    }
   }
 
   void _checkIfConsultantTimeEnded() {
@@ -527,6 +558,7 @@ class _EditPageState extends State<EditPage> {
       // 🔹 Build startTime using selectedDate instead of DateTime.now()
       int hour = (_selectedHour ?? 8) % 12;
       if (_selectedAmPm == "PM") hour += 12;
+      if (_selectedAmPm == "AM" && hour == 12) hour = 0; // Handle 12 AM case
       int minute = _selectedMinute ?? 0;
 
       DateTime startTime = DateTime(
@@ -544,17 +576,17 @@ class _EditPageState extends State<EditPage> {
       // 🔹 Location
       final locationId = branchLocationMap[widget.location.trim()] ?? "300300";
 
-      // 🔹 Format dates to match Postman format (MM-dd-yyyy)
-      String formatDate(DateTime date) {
-        return '${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}-${date.year}';
+      // 🔹 Format dates to match Postman format (MM-dd-yyyy HH:mm:ss)
+      String formatDateTime(DateTime date) {
+        return '${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}-${date.year} ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}:00';
       }
 
       // 🔹 Prepare query parameters - CORRECTED PARAMETER NAMES
       Map<String, String> queryParams = {
         "VisitId": (widget.consultant["VisitId"] ?? "").toString(),
         "ScheduleId": (widget.consultant["ScheduleId"] ?? "").toString(),
-        "VisitDate": formatDate(startTime), // Format as MM-dd-yyyy
-        "VisitEndDate": formatDate(endTime), // Format as MM-dd-yyyy
+        "VisitDate": formatDateTime(startTime), // Format as MM-dd-yyyy HH:mm:ss
+        "VisitEndDate": formatDateTime(endTime), // Format as MM-dd-yyyy HH:mm:ss
         "VisitStatus": statusCode,
         "VisitRemarks": customReason.trim().isEmpty
             ? selectedReasonValue
@@ -947,6 +979,9 @@ class _EditPageState extends State<EditPage> {
                                   selectedDurationValue = "Select OPDuration";
                                   timeErrorText = null;
                                   durationErrorText = null;
+                                } else {
+                                  // Initialize time when switching to Deferred
+                                  _initializeTimeFromConsultant();
                                 }
                               });
                             },

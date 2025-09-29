@@ -279,22 +279,24 @@ class _CheckInOutState extends State<CheckInOut> {
               ? 0 // No extra padding when keyboard is visible
               : MediaQuery.of(context).padding.bottom, // Add padding for navigation bar
         ),
-      child: Row(
-        children: [
-         
-          SizedBox(width: 16),
-          Expanded(
-            child: ElevatedButton(
-              onPressed: () => Navigator.pop(context),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
-                foregroundColor: Colors.white,
-                padding: EdgeInsets.symmetric(vertical: 14),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Row(
+          children: [
+           
+            Expanded(
+              child: ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.deepPurple,
+                  foregroundColor: Colors.white,
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                ),
+                child: Text("Close"),
               ),
-              child: Text("Close"),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
