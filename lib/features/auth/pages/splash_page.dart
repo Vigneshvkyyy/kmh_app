@@ -170,7 +170,7 @@ class _SplashScreenState extends State<SplashScreen>
     }
 
     if (!apiResult) {
-      return "Application token has expired. Please contact support.";
+      return "Your application is outdated. For continued access, please contact your administrator to install the latest version. ";
     }
 
     return "An unexpected error occurred. Please try again.";

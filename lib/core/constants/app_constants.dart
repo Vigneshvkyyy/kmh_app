@@ -1,7 +1,7 @@
 class AppConstants {
   static const String appName = "KMH Hospital App";
   static const String apiBaseUrl = "http://111.93.118.27:80";
-  static const String appAuthToken = "W3siTG9naW5JZCI6MSwiUm9sZXMiOiJTa3lSYW5nZXIiLCJDcmVhdGVkVGltZVN0YW1wIjoiU2VwIDIzIDIwMjQgIDE6MTdQTSIsIkV4cGlyeURhdGUiOiJTZXAgMjMgMjAyNSAgMToxN1BNIiwiQXBwTmFtZSI6IlNreVJhbmdlciJ9XQ==";
+  static const String appAuthToken = "W3siTG9naW5JZCI6MSwiUm9sZXMiOiJLbWhBZG1pbiIsIkNyZWF0ZWRUaW1lU3RhbXAiOiJTZXAgMzAgMjAyNSAxMjo0OVBNIiwiRXhwaXJ5RGF0ZSI6IkRlYyAyOSAyMDI1IDEyOjQ5UE0iLCJBcHBOYW1lIjoiS21oQWRtaW4ifV0=";
   
   // Branch location mappings
   static const Map<String, String> branchLocationMap = {
