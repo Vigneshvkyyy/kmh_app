@@ -14,12 +14,12 @@ class MyDrawerWidget extends StatefulWidget {
   final GlobalKey<ScaffoldState>? scaffoldKey;
 
   const MyDrawerWidget({
-    Key? key,
+    super.key,
     required this.loginId,
     required this.loginData,
     this.onPinStatusChanged,
     this.scaffoldKey,
-  }) : super(key: key);
+  });
 
   @override
   State<MyDrawerWidget> createState() => _MyDrawerWidgetState();
@@ -219,7 +219,7 @@ class _MyDrawerWidgetState extends State<MyDrawerWidget> {
                           child: Switch(
                             value: isPinEnabled,
                             onChanged: _handlePinToggle,
-                            activeColor: Colors.deepPurple,
+                            activeThumbColor: Colors.deepPurple,
                           ),
                         ),
                   ),

@@ -1,6 +1,5 @@
 // app_token_expired.dart
 import 'package:flutter/material.dart';
-import 'package:kmh_my_app/features/auth/pages/splash_page.dart';
 
 class TokenExpiredScreen extends StatelessWidget {
   final String title;
@@ -45,29 +44,8 @@ class TokenExpiredScreen extends StatelessWidget {
                 style: const TextStyle(fontSize: 16, color: Colors.black),
                 textAlign: TextAlign.center,
               ),
-              const SizedBox(height: 32),
 
-              // If you want retry button back, uncomment this
-              /*
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.of(context).pushReplacement(
-                    MaterialPageRoute(builder: (_) => const SplashScreen()),
-                  );
-                },
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.red,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 32,
-                    vertical: 12,
-                  ),
-                ),
-                child: const Text(
-                  'Retry',
-                  style: TextStyle(fontSize: 16, color: Colors.white),
-                ),
-              ),
-              */
+          
             ],
           ),
         ),

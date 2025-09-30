@@ -9,11 +9,11 @@ class SetupPinPage extends StatefulWidget {
   final Map<String, dynamic> loginData;
 
   const SetupPinPage({
-    Key? key,
+    super.key,
     required this.isFirstTime,
     required this.loginId,
     required this.loginData,
-  }) : super(key: key);
+  });
 
   @override
   State<SetupPinPage> createState() => _SetupPinPageState();

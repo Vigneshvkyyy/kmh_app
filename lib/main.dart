@@ -19,7 +19,6 @@ void main() {
     runApp(const MyApp());
   });
 }
-// the main reason are fixed to leave 
 
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
@@ -37,7 +36,6 @@ class MyApp extends StatelessWidget {
     );
   }
 }
- 
-// flutter build apk --target-platform=android-arm64
 
+// flutter build apk --target-platform=android-arm64
 
