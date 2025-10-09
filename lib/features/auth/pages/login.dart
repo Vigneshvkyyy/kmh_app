@@ -5,10 +5,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:kmh_my_app/core/constants/logger_service.dart';
 import 'package:kmh_my_app/features/auth/widgets/api_service.dart';
 import 'package:kmh_my_app/features/auth/widgets/setup_pin_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+// Add this import for the LoggerService
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -28,7 +30,7 @@ class _LoginPageState extends State<LoginPage> {
   bool _isLoading = false;
   bool _showOtp = false;
   bool _resendEnabled = true;
-  int _resendCooldown = 60; // cooldown set to 20 seconds
+  int _resendCooldown = 60; // cooldown set to 60 seconds
   Timer? _timer;
   Map<String, dynamic>? _loginData;
 
@@ -36,8 +38,31 @@ class _LoginPageState extends State<LoginPage> {
   final int _maxOtpAttempts = 5;
   int _otpAttemptsLeft = 5;
   DateTime? _lockoutUntil;
-  bool _showAttemptsMessage =
-      false; // NEW: Control when to show attempts message
+  bool _showAttemptsMessage = false; // Control when to show attempts message
+
+  @override
+  void initState() {
+    super.initState();
+
+    // keyboard auto-dismiss and update label color when content changes
+    _loginIdController.addListener(() {
+      // Close keyboard when 5 digits entered (your request)
+      if (_loginIdController.text.length >= 5) {
+        if (mounted) FocusScope.of(context).unfocus();
+      }
+      // trigger rebuild so label color updates based on validation
+      if (mounted) setState(() {});
+    });
+
+    _otpController.addListener(() {
+      // Close keyboard when 6 digits entered
+      if (_otpController.text.length >= 6) {
+        if (mounted) FocusScope.of(context).unfocus();
+      }
+      // trigger rebuild so label color updates based on validation
+      if (mounted) setState(() {});
+    });
+  }
 
   @override
   void dispose() {
@@ -137,6 +162,36 @@ class _LoginPageState extends State<LoginPage> {
     });
   }
 
+  // --- Validators (moved to methods so we can reuse them to set label color) ---
+  String? _loginValidator(String? value) {
+    if (value == null || value.isEmpty) {
+      return 'Please enter Login ID';
+    }
+    // Enforce exactly 5 digits as you requested
+    if (!RegExp(r'^\d{5}$').hasMatch(value)) {
+      return 'Login ID must be 5 digits';
+    }
+    final intVal = int.tryParse(value);
+    if (intVal == null || intVal <= 0) {
+      return 'Login ID must be a number greater than 0';
+    }
+    return null;
+  }
+
+  String? _otpValidator(String? value) {
+    if (value == null || value.isEmpty) {
+      return 'Please enter the OTP';
+    } else if (value.length != 6) {
+      return 'OTP must be 6 digits';
+    } else if (RegExp(r'^(\d)\1{5}$').hasMatch(value)) {
+      return 'Invalid OTP (repeated digits)';
+    }
+    return null;
+  }
+
+  bool _loginHasError() => _loginValidator(_loginIdController.text) != null;
+  bool _otpHasError() => _otpValidator(_otpController.text) != null;
+
   // --- Submit login ---
   Future<void> _submitLogin() async {
     if (!_loginFormKey.currentState!.validate()) return;
@@ -161,11 +216,25 @@ class _LoginPageState extends State<LoginPage> {
     );
 
     try {
+      // Log login attempt
+      LoggerService().logInfo(
+        'Login attempt started',
+        userId: loginId,
+        details: 'Attempting to verify user',
+      );
+
       final response = await ApiService.instance.getJson(apiUrl);
 
       if (response is Map && response['AuthenticationCode'] == 1) {
         print("[[[[[[[[[[ APP TOKEN ]]]]]]]]]]  $response");
         print("[[[[[[[[[[ APP TOKEN ]]]]]]]]]]  ${response['UserAuthToken']}");
+
+        // Log successful user verification
+        LoggerService().logInfo(
+          'User verification successful',
+          userId: loginId,
+          details: 'Authentication code: 1, UserAuthToken received',
+        );
 
         setState(() {
           _showOtp = true;
@@ -176,13 +245,37 @@ class _LoginPageState extends State<LoginPage> {
         await _callResendOtpApi();
         _startCooldown();
       } else {
+        // Log failed user verification
+        LoggerService().logError(
+          'Invalid Login ID',
+          userId: loginId,
+          details: 'Authentication failed - AuthenticationCode: ${response['AuthenticationCode']}',
+        );
         _showErrorDialog("Invalid Login ID");
       }
-    } on SocketException {
+    } on SocketException catch (e) {
+      // Log network error
+      LoggerService().logError(
+        'No internet connection',
+        userId: loginId,
+        details: 'SocketException: $e',
+      );
       _showErrorDialog('No internet connection.');
-    } on TimeoutException {
+    } on TimeoutException catch (e) {
+      // Log timeout error
+      LoggerService().logError(
+        'Request timed out',
+        userId: loginId,
+        details: 'TimeoutException: $e',
+      );
       _showErrorDialog('Request timed out.');
     } catch (e, stackTrace) {
+      // Log unexpected error
+      LoggerService().logError(
+        'Unexpected error during login',
+        userId: loginId,
+        details: 'Error: $e, StackTrace: $stackTrace',
+      );
       debugPrint("Login Error: $e");
       debugPrint("StackTrace: $stackTrace");
       _showErrorDialog('Unexpected error occurred.');
@@ -199,6 +292,12 @@ class _LoginPageState extends State<LoginPage> {
     final loginId = _loginIdController.text.trim();
 
     if (!RegExp(r'^\d{6}$').hasMatch(enteredOtp)) {
+      // Log invalid OTP format
+      LoggerService().logWarning(
+        'Invalid OTP format',
+        userId: loginId,
+        details: 'OTP must be exactly 6 digits',
+      );
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("OTP must be exactly 6 digits")),
       );
@@ -209,9 +308,16 @@ class _LoginPageState extends State<LoginPage> {
 
     if (_isOtpLocked) {
       final remaining = _lockoutUntil!.difference(DateTime.now());
-      _showErrorDialog(
-        "Too many incorrect attempts. Try again in ${_formatDurationShort(remaining)}.",
+      final lockoutMessage = "Too many incorrect attempts. Try again in ${_formatDurationShort(remaining)}.";
+      
+      // Log lockout attempt
+      LoggerService().logWarning(
+        'OTP verification attempted during lockout',
+        userId: loginId,
+        details: 'Lockout period remaining: ${_formatDurationShort(remaining)}',
       );
+      
+      _showErrorDialog(lockoutMessage);
       return;
     }
 
@@ -233,6 +339,13 @@ class _LoginPageState extends State<LoginPage> {
     );
 
     try {
+      // Log OTP verification attempt
+      LoggerService().logInfo(
+        'OTP verification started',
+        userId: loginId,
+        details: 'Attempting to verify OTP',
+      );
+
       final client = HttpClient();
       final request = await client.getUrl(apiUrl);
       final response = await request.close();
@@ -242,31 +355,48 @@ class _LoginPageState extends State<LoginPage> {
         final jsonData = json.decode(contents);
 
         final int value = jsonData["Value"] ?? 0;
-        final String message = jsonData["Text"] ?? "Unknown error";   
+        final String message = jsonData["Text"] ?? "Unknown error";
 
-        if (value == 1) {
-          final prefs = await SharedPreferences.getInstance();
-          await prefs.remove(_attemptsKey(loginId));
-          await prefs.remove(_lockoutKey(loginId));
-          setState(() {
-            _otpAttemptsLeft = _maxOtpAttempts;
-            _lockoutUntil = null;
-            _showAttemptsMessage = false; // Hide attempts message on success
-          });
+       if (value == 1) {
+  // Log successful OTP verification
+  LoggerService().logUserLogin(
+    loginId,
+    details: 'OTP verification successful - Value: $value, Message: $message',
+  );
 
-          showMasterMessage(context, jsonData["Text"], success: true);
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (_) => SetupPinPage(
-                isFirstTime: true,
-                loginId: loginId,
-                loginData: _loginData ?? {},
-              ),
-            ),
-          );
-        } else {
+  final prefs = await SharedPreferences.getInstance();
+  await prefs.remove(_attemptsKey(loginId));
+  await prefs.remove(_lockoutKey(loginId));
+  setState(() {
+    _otpAttemptsLeft = _maxOtpAttempts;
+    _lockoutUntil = null;
+    _showAttemptsMessage = false; // Hide attempts message on success
+  });
+
+  showMasterMessage(context, jsonData["Text"], success: true);
+  
+  // === ADD THIS LINE TO TRACK USER INSTALLATION ===
+  await LoggerService().trackUserInstallation(loginId, 'User $loginId');
+  
+  Navigator.pushReplacement(
+    context,
+    MaterialPageRoute(
+      builder: (_) => SetupPinPage(
+        isFirstTime: true,
+        loginId: loginId,
+        loginData: _loginData ?? {},
+      ),
+    ),
+  );
+} else {
           await _decrementOtpAttemptsFor(loginId);
+
+          // Log failed OTP attempt
+          LoggerService().logWarning(
+            'Incorrect OTP entered',
+            userId: loginId,
+            details: 'Value: $value, Message: $message, Attempts left: $_otpAttemptsLeft',
+          );
 
           if (_otpAttemptsLeft <= 0) {
             _showErrorDialog(
@@ -277,9 +407,21 @@ class _LoginPageState extends State<LoginPage> {
           }
         }
       } else {
+        // Log OTP verification HTTP error
+        LoggerService().logError(
+          'OTP verification HTTP error',
+          userId: loginId,
+          details: 'Status code: ${response.statusCode}',
+        );
         _showErrorDialog("Failed to verify OTP: ${response.statusCode}");
       }
     } catch (e, stackTrace) {
+      // Log OTP verification unexpected error
+      LoggerService().logError(
+        'Unexpected error during OTP verification',
+        userId: loginId,
+        details: 'Error: $e, StackTrace: $stackTrace',
+      );
       debugPrint("OTP Verify Error: $e");
       debugPrint("StackTrace: $stackTrace");
       _showErrorDialog("Unexpected error occurred while verifying OTP.");
@@ -296,14 +438,22 @@ class _LoginPageState extends State<LoginPage> {
       _otpController.text = '';
     });
 
+    // Log OTP resend request
+    LoggerService().logInfo(
+      'OTP resend requested',
+      userId: _loginIdController.text.trim(),
+      details: 'User requested to resend OTP',
+    );
+
     _callResendOtpApi();
     _startCooldown();
   }
 
   Future<void> _callResendOtpApi() async {
+    final loginId = _loginIdController.text.trim();
     final queryParams = {
       "RequestType": "13",
-      "RequestId": _loginIdController.text.trim(),
+      "RequestId": loginId,
     };
 
     final apiUrl = Uri(
@@ -317,6 +467,13 @@ class _LoginPageState extends State<LoginPage> {
     final client = HttpClient();
 
     try {
+      // Log OTP generation attempt
+      LoggerService().logInfo(
+        'OTP generation started',
+        userId: loginId,
+        details: 'Attempting to generate new OTP',
+      );
+
       final request = await client.getUrl(apiUrl);
       final response = await request.close();
 
@@ -327,6 +484,13 @@ class _LoginPageState extends State<LoginPage> {
 
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('groupText', groupText);
+
+        // Log successful OTP generation
+        LoggerService().logInfo(
+          'OTP generated successfully',
+          userId: loginId,
+          details: 'GroupText: $groupText',
+        );
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -353,21 +517,27 @@ class _LoginPageState extends State<LoginPage> {
                 ),
               ],
             ),
-            margin: const EdgeInsets.symmetric(
-              horizontal: 20,
-              vertical: 8,
-            ), // narrower width
-            padding: const EdgeInsets.symmetric(
-              horizontal: 10,
-              vertical: 10,
-            ), // smaller height
+            margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
             duration: const Duration(seconds: 1),
           ),
         );
       } else {
+        // Log OTP generation failure
+        LoggerService().logError(
+          'OTP generation API failed',
+          userId: loginId,
+          details: 'Status code: ${response.statusCode}',
+        );
         debugPrint('OTP API failed: ${response.statusCode}');
       }
     } catch (e, stackTrace) {
+      // Log OTP generation error
+      LoggerService().logError(
+        'OTP generation error',
+        userId: loginId,
+        details: 'Error: $e, StackTrace: $stackTrace',
+      );
       debugPrint('OTP API Error: $e');
       debugPrint('StackTrace: $stackTrace');
     }
@@ -502,7 +672,6 @@ class _LoginPageState extends State<LoginPage> {
                                   ),
                                 ),
                               ),
-                              // const Spacer(flex: 2),
                             ],
                           ),
                         ),
@@ -531,28 +700,22 @@ class _LoginPageState extends State<LoginPage> {
               FilteringTextInputFormatter.digitsOnly,
               LengthLimitingTextInputFormatter(5),
             ],
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               labelText: 'Enter Employee ID',
-              labelStyle: TextStyle(color: Colors.grey),
-              border: OutlineInputBorder(),
-              prefixIcon: Icon(Icons.person, color: Colors.deepPurple),
+              labelStyle: TextStyle(
+                color: _loginHasError() ? Colors.red : Colors.grey,
+              ),
+              border: const OutlineInputBorder(),
+              prefixIcon: const Icon(Icons.person, color: Colors.deepPurple),
+              errorStyle: const TextStyle(color: Colors.red, fontSize: 12),
+              focusedErrorBorder: const OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.red, width: 2),
+              ),
+              errorBorder: const OutlineInputBorder(
+                borderSide: BorderSide(color: Colors.red, width: 2),
+              ),
             ),
-            validator: (value) {
-              if (value == null || value.isEmpty) {
-                return 'Please enter Login ID';
-              }
-
-              if (!RegExp(r'^\d{4,6}$').hasMatch(value)) {
-                return 'Login ID must be greater than 4 digits';
-              }
-
-              final intVal = int.tryParse(value);
-              if (intVal == null || intVal <= 0) {
-                return 'Login ID must be a number greater than 0';
-              }
-
-              return null;
-            },
+            validator: _loginValidator,
           ),
           const SizedBox(height: 20),
           SizedBox(
@@ -610,21 +773,21 @@ class _LoginPageState extends State<LoginPage> {
                 FilteringTextInputFormatter.digitsOnly,
                 LengthLimitingTextInputFormatter(6),
               ],
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 labelText: 'OTP',
-                labelStyle: TextStyle(color: Colors.grey),
-                border: OutlineInputBorder(),
+                labelStyle: TextStyle(
+                  color: _otpHasError() ? Colors.red : Colors.grey,
+                ),
+                border: const OutlineInputBorder(),
+                errorStyle: const TextStyle(color: Colors.red, fontSize: 12),
+                focusedErrorBorder: const OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.red, width: 2),
+                ),
+                errorBorder: const OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.red, width: 2),
+                ),
               ),
-              validator: (value) {
-                if (value == null || value.isEmpty) {
-                  return 'Please enter the OTP';
-                } else if (value.length != 6) {
-                  return 'OTP must be 6 digits';
-                } else if (RegExp(r'^(\d)\1{5}$').hasMatch(value)) {
-                  return 'Invalid OTP (repeated digits)';
-                }
-                return null;
-              },
+              validator: _otpValidator,
             ),
             const SizedBox(height: 20),
             SizedBox(
@@ -672,7 +835,7 @@ class _LoginPageState extends State<LoginPage> {
                           text: "$_resendCooldown s",
                           style: const TextStyle(
                             color: Colors.red,
-                          ), // ✅ red color
+                          ),
                         ),
                       ],
                     ),
@@ -724,10 +887,7 @@ void showMasterMessage(
       ),
       backgroundColor: Colors.white,
       behavior: SnackBarBehavior.floating,
-
-      // 👇 control width for horizontal spacing
       width: MediaQuery.of(context).size.width * 0.8,
-
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       duration: const Duration(seconds: 1),

@@ -20,72 +20,44 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _opacityAnimation;
-  late Animation<double> _scaleAnimation;
-
-  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+class _SplashScreenState extends State<SplashScreen> {
   bool _hasNavigated = false;
+  late Timer _timeoutTimer;
 
   @override
   void initState() {
     super.initState();
+    
+    // Set a hard timeout of 3 seconds maximum
+    _timeoutTimer = Timer(const Duration(seconds: 3), () {
+      if (!_hasNavigated && mounted) {
+        debugPrint('Splash screen timeout - forcing navigation');
+        _forceNavigationToFallback();
+      }
+    });
 
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    );
-
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: Curves.easeInOut,
-      ),
-    );
-
-    _scaleAnimation = TweenSequence<double>([
-      TweenSequenceItem(
-        tween: Tween<double>(begin: 1.5, end: 0.7)
-            .chain(CurveTween(curve: Curves.easeInOut)),
-        weight: 50,
-      ),
-      TweenSequenceItem(
-        tween: Tween<double>(begin: 0.7, end: 1.0)
-            .chain(CurveTween(curve: Curves.elasticOut)),
-        weight: 50,
-      ),
-    ]).animate(_controller);
-
-    // 🚀 Start animation
-    _controller.forward();
-
-    // 🚀 Start navigation immediately (don’t wait for animation)
-    _initializeAndNavigate();
+    // Start navigation immediately
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initializeAndNavigate();
+    });
   }
 
-  /// Check internet connection
+  /// Quick internet connection check with reduced timeout
   Future<bool> _hasInternetConnection() async {
     try {
       final connectivityResult = await Connectivity().checkConnectivity();
       if (connectivityResult == ConnectivityResult.none) return false;
 
-      try {
-        final result = await InternetAddress.lookup('example.com')
-            .timeout(const Duration(seconds: 1));
-        return result.isNotEmpty && result[0].rawAddress.isNotEmpty;
-      } catch (_) {
-        return false;
-      }
-    } catch (e) {
-      debugPrint('Internet check error: $e');
+      // Reduced timeout for quicker failure
+      final result = await InternetAddress.lookup('google.com')
+          .timeout(const Duration(milliseconds: 800));
+      return result.isNotEmpty && result[0].rawAddress.isNotEmpty;
+    } catch (_) {
       return false;
     }
   }
 
-  /// Validate AppToken locally
-  // ignore: unused_element
+  /// ✅ Validate AppToken locally (FAST - no network call)
   bool _validateAppTokenLocally() {
     try {
       const AppAuthToken = AppConstants.appAuthToken;
@@ -111,7 +83,7 @@ class _SplashScreenState extends State<SplashScreen>
     }
   }
 
-  /// Validate AppToken via API
+  /// Fast token validation with shorter timeout (ONLY when needed)
   Future<bool?> _validateAppTokenWithApi() async {
     try {
       const AppAuthToken = AppConstants.appAuthToken;
@@ -128,7 +100,9 @@ class _SplashScreenState extends State<SplashScreen>
         },
       );
 
-      final client = HttpClient()..connectionTimeout = const Duration(seconds: 2);
+      final client = HttpClient()
+        ..connectionTimeout = const Duration(seconds: 1);
+
       final request = await client.getUrl(testApiUrl);
       request.headers.add('AppAuthToken', AppAuthToken, preserveHeaderCase: true);
 
@@ -136,30 +110,63 @@ class _SplashScreenState extends State<SplashScreen>
       return response.statusCode != 401;
     } catch (e) {
       debugPrint('API validation failed: $e');
-      return null; // null = network error
+      return null;
     }
   }
 
-  /// Check if user is logged in
+  /// ✅ IMPROVED: Check if user is logged in with proper validation
   Future<Map<String, dynamic>> _checkUserLoginStatus() async {
-    final prefs = await SharedPreferences.getInstance();
-    final isLoggedIn = prefs.getBool('isLoggedIn') ?? false;
-
-    if (isLoggedIn) {
-      final loginId = prefs.getString('loginId') ?? '';
-      final loginDataStr = prefs.getString('loginData') ?? '{}';
-      try {
-        final loginData = jsonDecode(loginDataStr) as Map<String, dynamic>;
-        return {'isLoggedIn': true, 'loginId': loginId, 'loginData': loginData};
-      } catch (_) {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final isLoggedIn = prefs.getBool('isLoggedIn') ?? false;
+      
+      debugPrint('Login status from SharedPreferences: $isLoggedIn');
+      
+      if (isLoggedIn) {
+        final loginId = prefs.getString('loginId') ?? '';
+        final loginDataStr = prefs.getString('loginData') ?? '{}';
+        
+        // Validate that we have actual login data
+        if (loginId.isEmpty || loginDataStr == '{}') {
+          debugPrint('Invalid login data - forcing logout');
+          await prefs.setBool('isLoggedIn', false);
+          await prefs.remove('loginId');
+          await prefs.remove('loginData');
+          return {'isLoggedIn': false};
+        }
+        
+        try {
+          final loginData = jsonDecode(loginDataStr) as Map<String, dynamic>;
+          
+          if (loginData.isEmpty) {
+            debugPrint('Incomplete login data - forcing logout');
+            await prefs.setBool('isLoggedIn', false);
+            return {'isLoggedIn': false};
+          }
+          
+          debugPrint('User is logged in with ID: $loginId');
+          return {
+            'isLoggedIn': true, 
+            'loginId': loginId, 
+            'loginData': loginData
+          };
+        } catch (e) {
+          debugPrint('Error parsing login data: $e');
+          await prefs.setBool('isLoggedIn', false);
+          await prefs.remove('loginData');
+          return {'isLoggedIn': false};
+        }
+      } else {
+        debugPrint('User is not logged in');
         return {'isLoggedIn': false};
       }
-    } else {
+    } catch (e) {
+      debugPrint('Error checking login status: $e');
       return {'isLoggedIn': false};
     }
   }
 
-  /// Get appropriate error message based on validation result
+  /// Get appropriate error message
   String _getErrorMessage(bool? apiResult, bool hasInternet) {
     if (!hasInternet) {
       return "No internet connection. Please check your network and try again.";
@@ -170,7 +177,7 @@ class _SplashScreenState extends State<SplashScreen>
     }
 
     if (!apiResult) {
-      return "Your application is outdated. For continued access, please contact your administrator to install the latest version. ";
+      return "Application token has expired. Please contact support.";
     }
 
     return "An unexpected error occurred. Please try again.";
@@ -193,84 +200,192 @@ class _SplashScreenState extends State<SplashScreen>
     return "Error";
   }
 
-  /// Main navigation logic
+  /// Fast PIN check
+  Future<Map<String, bool>> _checkPinStatus() async {
+    try {
+      final isPinSet = await PinService.isPinSet();
+      final isPinEnabled = await PinService.isPinEnabled();
+      return {'isPinSet': isPinSet, 'isPinEnabled': isPinEnabled};
+    } catch (_) {
+      return {'isPinSet': false, 'isPinEnabled': false};
+    }
+  }
+
+  /// ✅ FIXED: Simplified and optimized navigation logic
   Future<void> _initializeAndNavigate() async {
     if (_hasNavigated) return;
 
-    // 1️⃣ FIRST PRIORITY: Check internet connection
-    final hasInternet = await _hasInternetConnection();
-
-    if (!hasInternet) {
-      debugPrint('No internet connection detected');
-      _navigateToErrorScreen(
-        title: _getErrorTitle(false, hasInternet),
-        message: _getErrorMessage(false, hasInternet),
-      );
-      return;
-    }
-
-    // 2️⃣ SECOND PRIORITY: Validate token via API
-    debugPrint('Internet available - validating token via API');
-    final apiResult = await _validateAppTokenWithApi();
-
-    if (apiResult == null) {
-      debugPrint('API validation failed due to network error');
-      _navigateToErrorScreen(
-        title: _getErrorTitle(null, hasInternet),
-        message: _getErrorMessage(null, hasInternet),
-      );
-      return;
-    }
-
-    if (!apiResult) {
-      debugPrint('Token validation failed via API');
-      _navigateToErrorScreen(
-        title: _getErrorTitle(apiResult, hasInternet),
-        message: _getErrorMessage(apiResult, hasInternet),
-      );
-      return;
-    }
-
-    // 3️⃣ Token is valid, check login status
-    final loginStatus = await _checkUserLoginStatus();
-
-    if (!mounted || _hasNavigated) return;
-    _hasNavigated = true;
-
-    if (loginStatus['isLoggedIn'] == true) {
-      final isPinSet = await PinService.isPinSet();
-      final isPinEnabled = await PinService.isPinEnabled();
-
-      if (isPinSet && isPinEnabled) {
+    try {
+      // 1️⃣ FIRST: Check login status (FAST - local storage)
+      final loginStatus = await _checkUserLoginStatus();
+      
+      // 2️⃣ SECOND: If user is NOT logged in, skip token validation and go directly to login
+      if (loginStatus['isLoggedIn'] != true) {
+        debugPrint('User not logged in - navigating directly to login');
+        if (!mounted || _hasNavigated) return;
+        
+        _hasNavigated = true;
+        _timeoutTimer.cancel();
         Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => EnterPinPage(
-              loginId: loginStatus['loginId'] as String,
-              loginData: loginStatus['loginData'] as Map<String, dynamic>,
-            ),
-          ),
+          MaterialPageRoute(builder: (_) => const LoginPage()),
         );
-      } else {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-            builder: (_) => HomePage(
-              loginId: loginStatus['loginId'] as String,
-              loginData: loginStatus['loginData'] as Map<String, dynamic>,
-            ),
-          ),
-        );
+        return;
       }
+
+      // 3️⃣ THIRD: User IS logged in, now check token validity
+      
+      // First try LOCAL validation (FAST - no network)
+      debugPrint('User logged in - validating token locally first');
+      final localTokenValid = _validateAppTokenLocally();
+      
+      if (localTokenValid) {
+        debugPrint('Local token validation PASSED - proceeding to home');
+        if (!mounted || _hasNavigated) return;
+        await _navigateBasedOnLoginStatus(loginStatus);
+        return;
+      }
+
+      debugPrint('Local token validation FAILED - checking internet for API validation');
+      
+      // Local validation failed, check internet for API validation
+      final hasInternet = await _hasInternetConnection();
+
+      if (!hasInternet) {
+        debugPrint('No internet - cannot validate expired token');
+        _navigateToErrorScreen(
+          title: _getErrorTitle(false, hasInternet),
+          message: _getErrorMessage(false, hasInternet),
+        );
+        return;
+      }
+
+      // 4️⃣ FOURTH: Validate token via API (only when local validation fails)
+      debugPrint('Internet available - validating token via API');
+      final apiResult = await _validateAppTokenWithApi();
+
+      if (apiResult == null) {
+        debugPrint('API validation failed due to network error');
+        _navigateToErrorScreen(
+          title: _getErrorTitle(null, hasInternet),
+          message: _getErrorMessage(null, hasInternet),
+        );
+        return;
+      }
+
+      if (!apiResult) {
+        debugPrint('Token validation failed via API');
+        _navigateToErrorScreen(
+          title: _getErrorTitle(apiResult, hasInternet),
+          message: _getErrorMessage(apiResult, hasInternet),
+        );
+        return;
+      }
+
+      // 5️⃣ FINALLY: All validations passed, navigate to home
+      debugPrint('API token validation PASSED - proceeding to home');
+      if (!mounted || _hasNavigated) return;
+      await _navigateBasedOnLoginStatus(loginStatus);
+
+    } on TimeoutException {
+      debugPrint('Navigation timed out - using fallback');
+      if (!_hasNavigated && mounted) {
+        _forceNavigationToFallback();
+      }
+    } catch (e) {
+      debugPrint('Navigation error: $e');
+      if (!_hasNavigated && mounted) {
+        _forceNavigationToFallback();
+      }
+    }
+  }
+
+  /// Navigate based on login status with PIN check
+  Future<void> _navigateBasedOnLoginStatus(Map<String, dynamic> loginStatus) async {
+    if (!mounted || _hasNavigated) return;
+    
+    _hasNavigated = true;
+    _timeoutTimer.cancel();
+
+    // Quick PIN check
+    final pinStatus = await _checkPinStatus();
+    
+    if (pinStatus['isPinSet'] == true && pinStatus['isPinEnabled'] == true) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => EnterPinPage(
+            loginId: loginStatus['loginId'] as String,
+            loginData: loginStatus['loginData'] as Map<String, dynamic>,
+          ),
+        ),
+      );
     } else {
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => const LoginPage()),
+        MaterialPageRoute(
+          builder: (_) => HomePage(
+            loginId: loginStatus['loginId'] as String,
+            loginData: loginStatus['loginData'] as Map<String, dynamic>,
+          ),
+        ),
       );
     }
+  }
+
+  /// Fallback navigation when timeout occurs
+  void _forceNavigationToFallback() {
+    if (_hasNavigated) return;
+    
+    _hasNavigated = true;
+    _timeoutTimer.cancel();
+
+    // Try to get login status quickly for fallback
+    SharedPreferences.getInstance().then((prefs) {
+      final isLoggedIn = prefs.getBool('isLoggedIn') ?? false;
+      
+      if (isLoggedIn && mounted) {
+        final loginId = prefs.getString('loginId') ?? '';
+        final loginDataStr = prefs.getString('loginData') ?? '{}';
+        
+        if (loginId.isNotEmpty && loginDataStr != '{}') {
+          try {
+            final loginData = jsonDecode(loginDataStr) as Map<String, dynamic>;
+            
+            Navigator.of(context).pushReplacement(
+              MaterialPageRoute(
+                builder: (_) => HomePage(
+                  loginId: loginId,
+                  loginData: loginData,
+                ),
+              ),
+            );
+            return;
+          } catch (_) {
+            // Fall through to login page if data is corrupted
+          }
+        }
+      }
+      
+      // Ultimate fallback - go to login page
+      if (mounted) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const LoginPage()),
+        );
+      }
+    }).catchError((_) {
+      // Ultimate fallback - just go to login
+      if (mounted) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (_) => const LoginPage()),
+        );
+      }
+    });
   }
 
   void _navigateToErrorScreen({required String title, required String message}) {
     if (!mounted || _hasNavigated) return;
 
     _hasNavigated = true;
+    _timeoutTimer.cancel();
+    
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(
         builder: (_) => TokenExpiredScreen(
@@ -283,8 +398,7 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   void dispose() {
-    _controller.dispose();
-    _connectivitySubscription?.cancel();
+    _timeoutTimer.cancel();
     super.dispose();
   }
 
@@ -293,13 +407,15 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       backgroundColor: Colors.white,
       body: Center(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (context, child) {
+        child: TweenAnimationBuilder<double>(
+          duration: const Duration(milliseconds: 1500),
+          tween: Tween<double>(begin: 0.0, end: 1.0),
+          curve: Curves.easeInOut,
+          builder: (context, value, child) {
             return Opacity(
-              opacity: _opacityAnimation.value,
+              opacity: value,
               child: Transform.scale(
-                scale: _scaleAnimation.value,
+                scale: 0.8 + (value * 0.2),
                 child: child,
               ),
             );

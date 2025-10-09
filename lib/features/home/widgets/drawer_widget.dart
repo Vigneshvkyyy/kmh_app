@@ -1,5 +1,6 @@
 // ignore_for_file: public_member_api_docs, sort_constructors_first
 import 'package:flutter/material.dart';
+import 'package:kmh_my_app/core/constants/dashboard_page.dart';
 import 'package:kmh_my_app/features/auth/widgets/pin_service.dart';
 import 'package:kmh_my_app/features/auth/widgets/setup_pin_page.dart';
 import 'package:kmh_my_app/features/home/widgets/app_version_widget.dart';
@@ -50,7 +51,7 @@ class _MyDrawerWidgetState extends State<MyDrawerWidget> {
 
   Future<void> _handlePinToggle(bool value) async {
     if (_isProcessing || !mounted) return;
-    
+
     setState(() {
       _isProcessing = true;
     });
@@ -61,7 +62,7 @@ class _MyDrawerWidgetState extends State<MyDrawerWidget> {
       } else {
         await _disablePin();
         widget.onPinStatusChanged?.call();
-        
+
         if (widget.scaffoldKey?.currentState?.isDrawerOpen == true) {
           Navigator.of(context).pop();
         }
@@ -80,11 +81,11 @@ class _MyDrawerWidgetState extends State<MyDrawerWidget> {
     if (widget.scaffoldKey?.currentState?.isDrawerOpen == true) {
       Navigator.of(context).pop();
     }
-    
+
     await Future.delayed(const Duration(milliseconds: 300));
-    
+
     if (!mounted) return;
-    
+
     await Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => SetupPinPage(
@@ -94,13 +95,13 @@ class _MyDrawerWidgetState extends State<MyDrawerWidget> {
         ),
       ),
     );
-    
+
     if (mounted) {
       await _loadPinStatus();
       setState(() {
         _isProcessing = false;
       });
-      
+
       widget.onPinStatusChanged?.call();
     }
   }
@@ -128,7 +129,7 @@ class _MyDrawerWidgetState extends State<MyDrawerWidget> {
     try {
       SharedPreferences prefs = await SharedPreferences.getInstance();
       await prefs.clear();
-      
+
       if (mounted) {
         Navigator.of(context).pushAndRemoveUntil(
           MaterialPageRoute(builder: (_) => const LoginPage()),
@@ -143,7 +144,7 @@ class _MyDrawerWidgetState extends State<MyDrawerWidget> {
   @override
   Widget build(BuildContext context) {
     print("Login Data in Drawer: ${widget.loginData["PhysicianName"]}");
-    
+
     return Drawer(
       child: SafeArea(
         child: Column(
@@ -177,7 +178,9 @@ class _MyDrawerWidgetState extends State<MyDrawerWidget> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        widget.loginData["PhysicianVisitType"].toString().split(';')[0],
+                        widget.loginData["PhysicianVisitType"].toString().split(
+                          ';',
+                        )[0],
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,
@@ -208,23 +211,42 @@ class _MyDrawerWidgetState extends State<MyDrawerWidget> {
                       'PIN Lock',
                       style: TextStyle(fontSize: 16, color: Colors.black),
                     ),
-                    trailing: _isProcessing 
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : Transform.scale(
-                          scale: 0.8,
-                          child: Switch(
-                            value: isPinEnabled,
-                            onChanged: _handlePinToggle,
-                            activeThumbColor: Colors.deepPurple,
+                    trailing: _isProcessing
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Transform.scale(
+                            scale: 0.8,
+                            child: Switch(
+                              value: isPinEnabled,
+                              onChanged: _handlePinToggle,
+                              activeThumbColor: Colors.deepPurple,
+                            ),
                           ),
-                        ),
                   ),
                 ],
               ),
+            ),
+            // Add this to your app bar or settings
+            TextButton(
+              child: const Text(
+                "Go to Dashboard",
+                style: TextStyle(
+                  color: Colors.deepPurple,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const DashboardPage(),
+                  ),
+                );
+              },
             ),
 
             Padding(
