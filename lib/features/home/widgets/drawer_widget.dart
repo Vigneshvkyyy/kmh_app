@@ -1,6 +1,5 @@
 // ignore_for_file: public_member_api_docs, sort_constructors_first
 import 'package:flutter/material.dart';
-import 'package:kmh_my_app/core/constants/dashboard_page.dart';
 import 'package:kmh_my_app/features/auth/widgets/pin_service.dart';
 import 'package:kmh_my_app/features/auth/widgets/setup_pin_page.dart';
 import 'package:kmh_my_app/features/home/widgets/app_version_widget.dart';
@@ -230,24 +229,7 @@ class _MyDrawerWidgetState extends State<MyDrawerWidget> {
               ),
             ),
             // Add this to your app bar or settings
-            TextButton(
-              child: const Text(
-                "Go to Dashboard",
-                style: TextStyle(
-                  color: Colors.deepPurple,
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const DashboardPage(),
-                  ),
-                );
-              },
-            ),
+           
 
             Padding(
               padding: const EdgeInsets.all(16.0),

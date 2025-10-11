@@ -5,12 +5,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:kmh_my_app/core/constants/logger_service.dart';
 import 'package:kmh_my_app/features/auth/widgets/api_service.dart';
 import 'package:kmh_my_app/features/auth/widgets/setup_pin_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-
-// Add this import for the LoggerService
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -216,25 +213,11 @@ class _LoginPageState extends State<LoginPage> {
     );
 
     try {
-      // Log login attempt
-      LoggerService().logInfo(
-        'Login attempt started',
-        userId: loginId,
-        details: 'Attempting to verify user',
-      );
-
       final response = await ApiService.instance.getJson(apiUrl);
 
       if (response is Map && response['AuthenticationCode'] == 1) {
         print("[[[[[[[[[[ APP TOKEN ]]]]]]]]]]  $response");
         print("[[[[[[[[[[ APP TOKEN ]]]]]]]]]]  ${response['UserAuthToken']}");
-
-        // Log successful user verification
-        LoggerService().logInfo(
-          'User verification successful',
-          userId: loginId,
-          details: 'Authentication code: 1, UserAuthToken received',
-        );
 
         setState(() {
           _showOtp = true;
@@ -245,37 +228,13 @@ class _LoginPageState extends State<LoginPage> {
         await _callResendOtpApi();
         _startCooldown();
       } else {
-        // Log failed user verification
-        LoggerService().logError(
-          'Invalid Login ID',
-          userId: loginId,
-          details: 'Authentication failed - AuthenticationCode: ${response['AuthenticationCode']}',
-        );
         _showErrorDialog("Invalid Login ID");
       }
-    } on SocketException catch (e) {
-      // Log network error
-      LoggerService().logError(
-        'No internet connection',
-        userId: loginId,
-        details: 'SocketException: $e',
-      );
+    } on SocketException {
       _showErrorDialog('No internet connection.');
-    } on TimeoutException catch (e) {
-      // Log timeout error
-      LoggerService().logError(
-        'Request timed out',
-        userId: loginId,
-        details: 'TimeoutException: $e',
-      );
+    } on TimeoutException {
       _showErrorDialog('Request timed out.');
     } catch (e, stackTrace) {
-      // Log unexpected error
-      LoggerService().logError(
-        'Unexpected error during login',
-        userId: loginId,
-        details: 'Error: $e, StackTrace: $stackTrace',
-      );
       debugPrint("Login Error: $e");
       debugPrint("StackTrace: $stackTrace");
       _showErrorDialog('Unexpected error occurred.');
@@ -292,12 +251,6 @@ class _LoginPageState extends State<LoginPage> {
     final loginId = _loginIdController.text.trim();
 
     if (!RegExp(r'^\d{6}$').hasMatch(enteredOtp)) {
-      // Log invalid OTP format
-      LoggerService().logWarning(
-        'Invalid OTP format',
-        userId: loginId,
-        details: 'OTP must be exactly 6 digits',
-      );
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text("OTP must be exactly 6 digits")),
       );
@@ -309,13 +262,6 @@ class _LoginPageState extends State<LoginPage> {
     if (_isOtpLocked) {
       final remaining = _lockoutUntil!.difference(DateTime.now());
       final lockoutMessage = "Too many incorrect attempts. Try again in ${_formatDurationShort(remaining)}.";
-      
-      // Log lockout attempt
-      LoggerService().logWarning(
-        'OTP verification attempted during lockout',
-        userId: loginId,
-        details: 'Lockout period remaining: ${_formatDurationShort(remaining)}',
-      );
       
       _showErrorDialog(lockoutMessage);
       return;
@@ -339,13 +285,6 @@ class _LoginPageState extends State<LoginPage> {
     );
 
     try {
-      // Log OTP verification attempt
-      LoggerService().logInfo(
-        'OTP verification started',
-        userId: loginId,
-        details: 'Attempting to verify OTP',
-      );
-
       final client = HttpClient();
       final request = await client.getUrl(apiUrl);
       final response = await request.close();
@@ -357,46 +296,30 @@ class _LoginPageState extends State<LoginPage> {
         final int value = jsonData["Value"] ?? 0;
         final String message = jsonData["Text"] ?? "Unknown error";
 
-       if (value == 1) {
-  // Log successful OTP verification
-  LoggerService().logUserLogin(
-    loginId,
-    details: 'OTP verification successful - Value: $value, Message: $message',
-  );
+        if (value == 1) {
+          final prefs = await SharedPreferences.getInstance();
+          await prefs.remove(_attemptsKey(loginId));
+          await prefs.remove(_lockoutKey(loginId));
+          setState(() {
+            _otpAttemptsLeft = _maxOtpAttempts;
+            _lockoutUntil = null;
+            _showAttemptsMessage = false; // Hide attempts message on success
+          });
 
-  final prefs = await SharedPreferences.getInstance();
-  await prefs.remove(_attemptsKey(loginId));
-  await prefs.remove(_lockoutKey(loginId));
-  setState(() {
-    _otpAttemptsLeft = _maxOtpAttempts;
-    _lockoutUntil = null;
-    _showAttemptsMessage = false; // Hide attempts message on success
-  });
-
-  showMasterMessage(context, jsonData["Text"], success: true);
-  
-  // === ADD THIS LINE TO TRACK USER INSTALLATION ===
-  await LoggerService().trackUserInstallation(loginId, 'User $loginId');
-  
-  Navigator.pushReplacement(
-    context,
-    MaterialPageRoute(
-      builder: (_) => SetupPinPage(
-        isFirstTime: true,
-        loginId: loginId,
-        loginData: _loginData ?? {},
-      ),
-    ),
-  );
-} else {
-          await _decrementOtpAttemptsFor(loginId);
-
-          // Log failed OTP attempt
-          LoggerService().logWarning(
-            'Incorrect OTP entered',
-            userId: loginId,
-            details: 'Value: $value, Message: $message, Attempts left: $_otpAttemptsLeft',
+          showMasterMessage(context, jsonData["Text"], success: true);
+          
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => SetupPinPage(
+                isFirstTime: true,
+                loginId: loginId,
+                loginData: _loginData ?? {},
+              ),
+            ),
           );
+        } else {
+          await _decrementOtpAttemptsFor(loginId);
 
           if (_otpAttemptsLeft <= 0) {
             _showErrorDialog(
@@ -407,21 +330,9 @@ class _LoginPageState extends State<LoginPage> {
           }
         }
       } else {
-        // Log OTP verification HTTP error
-        LoggerService().logError(
-          'OTP verification HTTP error',
-          userId: loginId,
-          details: 'Status code: ${response.statusCode}',
-        );
         _showErrorDialog("Failed to verify OTP: ${response.statusCode}");
       }
     } catch (e, stackTrace) {
-      // Log OTP verification unexpected error
-      LoggerService().logError(
-        'Unexpected error during OTP verification',
-        userId: loginId,
-        details: 'Error: $e, StackTrace: $stackTrace',
-      );
       debugPrint("OTP Verify Error: $e");
       debugPrint("StackTrace: $stackTrace");
       _showErrorDialog("Unexpected error occurred while verifying OTP.");
@@ -437,13 +348,6 @@ class _LoginPageState extends State<LoginPage> {
     setState(() {
       _otpController.text = '';
     });
-
-    // Log OTP resend request
-    LoggerService().logInfo(
-      'OTP resend requested',
-      userId: _loginIdController.text.trim(),
-      details: 'User requested to resend OTP',
-    );
 
     _callResendOtpApi();
     _startCooldown();
@@ -467,13 +371,6 @@ class _LoginPageState extends State<LoginPage> {
     final client = HttpClient();
 
     try {
-      // Log OTP generation attempt
-      LoggerService().logInfo(
-        'OTP generation started',
-        userId: loginId,
-        details: 'Attempting to generate new OTP',
-      );
-
       final request = await client.getUrl(apiUrl);
       final response = await request.close();
 
@@ -484,13 +381,6 @@ class _LoginPageState extends State<LoginPage> {
 
         final prefs = await SharedPreferences.getInstance();
         await prefs.setString('groupText', groupText);
-
-        // Log successful OTP generation
-        LoggerService().logInfo(
-          'OTP generated successfully',
-          userId: loginId,
-          details: 'GroupText: $groupText',
-        );
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -523,21 +413,9 @@ class _LoginPageState extends State<LoginPage> {
           ),
         );
       } else {
-        // Log OTP generation failure
-        LoggerService().logError(
-          'OTP generation API failed',
-          userId: loginId,
-          details: 'Status code: ${response.statusCode}',
-        );
         debugPrint('OTP API failed: ${response.statusCode}');
       }
     } catch (e, stackTrace) {
-      // Log OTP generation error
-      LoggerService().logError(
-        'OTP generation error',
-        userId: loginId,
-        details: 'Error: $e, StackTrace: $stackTrace',
-      );
       debugPrint('OTP API Error: $e');
       debugPrint('StackTrace: $stackTrace');
     }
