@@ -19,7 +19,8 @@ dependencies:
   intl: ^0.20.2
   connectivity_plus: ^7.0.0
   package_info_plus: ^9.0.0
-  flutter_animate: ^4.5.0
+  flutter_animate: ^4.5.2
+  fl_chart: ^1.1.1
  
 
 dev_dependencies:
