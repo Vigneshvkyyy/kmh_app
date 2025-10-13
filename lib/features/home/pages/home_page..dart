@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
+import 'package:kmh_my_app/features/home/widgets/billed_discharged_page.dart';
 import 'package:kmh_my_app/features/home/widgets/billed_page.dart';
 import 'package:kmh_my_app/features/home/widgets/drawer_widget.dart';
 
@@ -185,7 +186,63 @@ class _HomePageState extends State<HomePage> {
                     ), 
                     SizedBox(width: size.width * 0.05),
                     Text(
-                      "Billing",
+                      "Billed",
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: Colors.black,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            //============================================
+
+             Container(
+              margin: const EdgeInsets.all(12),
+              width: double.infinity,
+              height: size.height * 0.08,
+              child: ElevatedButton(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>BilledDischargedPage()
+                    ),
+                  );
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.deepPurple,
+                  elevation: 5,
+                  splashFactory: NoSplash.splashFactory,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: MediaQuery.of(context).size.width * 0.12,
+                      height: MediaQuery.of(context).size.width * 0.12,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: Colors.deepPurple,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: 
+                        Center(
+                          child: Icon(Icons.horizontal_split_outlined, color: Colors.white, size: MediaQuery.of(context).size.width * 0.07,),
+                       
+                        ),
+                      ),
+                    ), 
+                    SizedBox(width: size.width * 0.05),
+                    Text(
+                      "Billed (DISCHARGED)",
                       style: TextStyle(
                         fontSize: 16,
                         color: Colors.black,

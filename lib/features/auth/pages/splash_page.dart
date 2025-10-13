@@ -24,23 +24,24 @@ class _SplashScreenState extends State<SplashScreen> {
   bool _hasNavigated = false;
   late Timer _timeoutTimer;
 
-  @override
-  void initState() {
-    super.initState();
-    
-    // Set a hard timeout of 3 seconds maximum
-    _timeoutTimer = Timer(const Duration(seconds: 3), () {
-      if (!_hasNavigated && mounted) {
-        debugPrint('Splash screen timeout - forcing navigation');
-        _forceNavigationToFallback();
-      }
-    });
+@override
+void initState() {
+  super.initState();
 
-    // Start navigation immediately
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _initializeAndNavigate();
-    });
-  }
+  _timeoutTimer = Timer(const Duration(seconds: 3), () {
+    if (!_hasNavigated && mounted) {
+      debugPrint('Splash screen timeout - forcing navigation');
+      _forceNavigationToFallback();
+    }
+  });
+
+  // ✅ Allow at least one frame to render before navigating
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    await Future.delayed(const Duration(milliseconds: 1500)); // 👈 Wait 0.8 sec for animation
+    _initializeAndNavigate();
+  });
+}
+
 
   /// Quick internet connection check with reduced timeout
   Future<bool> _hasInternetConnection() async {

@@ -1,7 +1,12 @@
-// ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use, unnecessary_null_comparison
 
 import 'package:flutter/material.dart';
-import 'package:flutter_animate/flutter_animate.dart'; // For animation
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
+
+import 'package:kmh_my_app/features/home/widgets/billed_next_page.dart';
 
 class BilledPage extends StatefulWidget {
   const BilledPage({super.key});
@@ -14,226 +19,386 @@ class _BilledPageState extends State<BilledPage> {
   int selectedIndex = 11;
   late List<String> years;
   bool isHorizontalView = false;
+  String selectedLocation = "Pallikaranai";
+  String selectedYear = "2025 - 2026"; // Default year
+  List<FinancialData> financialData = [];
+  bool isLoading = true;
+  String errorMessage = '';
 
   @override
   void initState() {
     super.initState();
     years = List.generate(12, (i) => '${2014 + i} - ${2015 + i}');
+    selectedYear = years[selectedIndex]; // Set initial selected year
+    _fetchFinancialData();
   }
 
-void _showFilterDialog(BuildContext context) {
-  String selectedLocation = "Pallikaranai"; // default value
+  // API call method to fetch financial data
+  Future<void> _fetchFinancialData() async {
+    setState(() {
+      isLoading = true;
+      errorMessage = '';
+    });
 
-  showDialog(
-    context: context,
-    builder: (context) => StatefulBuilder(
-      builder: (context, setState) {
-        return AlertDialog(
-          title: const Text('Filter'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-               Row(
-                children: [
-                  const Text('Year: '),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.deepPurple.shade50,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                      ),
-                      onPressed: _showYearPickerDialog,
-                      child: Text(
-                        years[selectedIndex],
-                        style: const TextStyle(color: Colors.deepPurple),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-               const SizedBox(height: 16),
-              // === Location Dropdown
-              Row(
-                children: [
-                  const Text('Location: '),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: DropdownButton<String>(
-                      value: selectedLocation,
-                      isExpanded: true,
-                      items: const [
-                        DropdownMenuItem(value: "Pallikaranai", child: Text("Pallikaranai")),
-                        DropdownMenuItem(value: "Adyar", child: Text("Adyar")),
-                        DropdownMenuItem(value: "Medavakkam", child: Text("Medavakkam")),
-                        DropdownMenuItem(value: "Siruseri", child: Text("Siruseri")),
-                      ],
-                      onChanged: (value) {
-                        if (value != null) {
-                          setState(() => selectedLocation = value);
-                        }
-                      },
-                    ),
-                  ),
-                ],
-              ),
-             
-              // === Year Picker
-             
-            ],
-          ),
-          actions: [
-             Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.deepPurple,
-                        side: BorderSide(color: Colors.deepPurple.shade200),
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                      ),
-                      child: const Text('Close',
-                          style: TextStyle(fontWeight: FontWeight.w600)),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () {
-                      
-                        Navigator.of(context).pop();
-                      },
-                      style: ElevatedButton.styleFrom(
-                        padding: EdgeInsets.zero,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14)),
-                        elevation: 6,
-                        shadowColor: Colors.deepPurple.withOpacity(0.4),
-                      ),
-                      child: Ink(
-                        decoration: BoxDecoration(
-                          color: Colors.deepPurple,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Container(
-                          alignment: Alignment.center,
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                          child: const Text(
-                            'Apply',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                color: Colors.white),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            // TextButton(
-            //   onPressed: () => Navigator.pop(context),
-            //   child: const Text('Close'),
-            // ),
-          ],
-        );
-      },
+    try {
+      // Extract year from selectedYear (e.g., "2025 - 2026" -> 2025)
+      final year = selectedYear.split(' - ')[0];
+      
+      // Construct the API URL based on your image
+      final url = Uri.parse('http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/dailysis/monthwise/2025/300300');
+      
+      // Make the GET request
+      final response = await http.get(
+        url,
+        headers: {
+          'Authorization': 'Bearer your_token_here', // Add your auth token
+          'Content-Type': 'application/json',
+        },
+      );
+
+      if (response.statusCode == 200) {
+        // Parse the JSON response
+        final List<dynamic> responseData = json.decode(response.body);
+        
+        // Transform API data to FinancialData objects
+        final List<FinancialData> parsedData = _parseApiResponse(responseData);
+        
+        setState(() {
+          financialData = parsedData;
+          isLoading = false;
+        });
+      } else {
+        throw Exception('Failed to load data: ${response.statusCode}');
+      }
+    } catch (e) {
+      setState(() {
+        errorMessage = 'Error loading data: $e';
+        isLoading = false;
+        // Fallback to empty data if API fails
+        financialData = [];
+      });
+    }
+  }
+
+  // Parse API response and convert to FinancialData objects
+  List<FinancialData> _parseApiResponse(List<dynamic> apiData) {
+    final List<FinancialData> data = [];
+    double totalCredit = 0;
+    double totalCash = 0;
+    double totalAmount = 0;
+    int monthCount = 0;
+
+    for (var item in apiData) {
+      final reportPeriod = item['ReportPeriod'] ?? '';
+      final cashAmount = _parseAmount(item['CashAmount'] ?? 0);
+      final creditAmount = _parseAmount(item['CreditAmount'] ?? 0);
+      final total = _parseAmount(item['TotalAmount'] ?? 0);
+
+      // Add monthly data
+      data.add(FinancialData(
+        period: _getMonthName(reportPeriod),
+        credit: _formatCurrency(creditAmount),
+        cash: _formatCurrency(cashAmount),
+        total: _formatCurrency(total),
+        rawCredit: creditAmount,
+        rawCash: cashAmount,
+        rawTotal: total,
+      ));
+
+      totalCredit += creditAmount;
+      totalCash += cashAmount;
+      totalAmount += total;
+      monthCount++;
+    }
+
+    // Add summary rows only if we have data
+    if (monthCount > 0) {
+      final averageCredit = totalCredit / monthCount;
+      final averageCash = totalCash / monthCount;
+      final averageTotal = totalAmount / monthCount;
+
+      data.add(FinancialData(
+        period: 'TOTAL',
+        credit: _formatCurrency(totalCredit),
+        cash: _formatCurrency(totalCash),
+        total: _formatCurrency(totalAmount),
+        rawCredit: totalCredit,
+        rawCash: totalCash,
+        rawTotal: totalAmount,
+      ));
+
+      data.add(FinancialData(
+        period: 'AVERAGE',
+        credit: _formatCurrency(averageCredit),
+        cash: _formatCurrency(averageCash),
+        total: _formatCurrency(averageTotal),
+        rawCredit: averageCredit,
+        rawCash: averageCash,
+        rawTotal: averageTotal,
+      ));
+
+      // Projection (assuming 10% growth)
+      data.add(FinancialData(
+        period: 'PROJECTION',
+        credit: _formatCurrency(totalCredit * 1.1),
+        cash: _formatCurrency(totalCash * 1.1),
+        total: _formatCurrency(totalAmount * 1.1),
+        rawCredit: totalCredit * 1.1,
+        rawCash: totalCash * 1.1,
+        rawTotal: totalAmount * 1.1,
+      ));
+    }
+
+    return data;
+  }
+
+  // Helper method to parse amount (handles both string and number formats)
+  double _parseAmount(dynamic amount) {
+    if (amount is String) {
+      // Remove commas and convert to double
+      return double.tryParse(amount.replaceAll(',', '')) ?? 0.0;
+    } else if (amount is int) {
+      return amount.toDouble();
+    } else if (amount is double) {
+      return amount;
+    }
+    return 0.0;
+  }
+
+  // Format currency with Indian numbering system
+  String _formatCurrency(double amount) {
+    // Show full number with commas (Indian numbering system)
+    return '₹${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
+  }
+
+  // Extract month name from ReportPeriod
+  String _getMonthName(String reportPeriod) {
+    if (reportPeriod.isEmpty) return 'UNKNOWN';
+    
+    final parts = reportPeriod.split(' ');
+    if (parts.isNotEmpty) {
+      return parts[0].toUpperCase();
+    }
+    return reportPeriod.toUpperCase();
+  }
+
+  // Handle month cell click
+  
+  
+ void _onMonthCellClicked(String month, FinancialData data) {
+  Navigator.push(
+    context,
+    MaterialPageRoute(
+      builder: (context) => BilledNextPage(
+        selectedMonth: month,
+        selectedYear: selectedYear,
+        selectedLocation: selectedLocation,
+        // financialData: data,
+      ),
     ),
   );
 }
- void _showYearPickerDialog() async {
-    int tempIndex = selectedIndex;
+  
 
-    await showDialog(
+  void _showFilterDialog(BuildContext context) {
+    String tempSelectedLocation = selectedLocation;
+    String tempSelectedYear = selectedYear;
+    int tempSelectedIndex = selectedIndex;
+
+    final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
+    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey = GlobalKey();
+
+    showDialog(
       context: context,
-      builder: (context) {
-        return Dialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          elevation: 8,
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            child: StatefulBuilder(
-              builder: (context, setDialogState) {
-                return Column(
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          return Dialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.of(context).size.height * 0.3,
+                minHeight: 150,
+                minWidth: MediaQuery.of(context).size.width,
+                maxWidth: MediaQuery.of(context).size.width,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Title
                     const Text(
-                      'Select Year',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                      'Filter',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87,
+                      ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 20),
+                    
+                    // === DROPDOWNS ROW ===
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        IconButton(
-                          icon: const Icon(Icons.arrow_left, size: 32, color: Colors.deepPurple),
-                          onPressed: () {
-                            if (tempIndex > 0) setDialogState(() => tempIndex--);
-                          },
-                        ),
+                        // Location Dropdown - Left Side
                         Expanded(
-                          child: Center(
-                            child: Text(
-                              years[tempIndex],
-                              style: const TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.deepPurple,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Location',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.black87,
+                                ),
                               ),
-                              overflow: TextOverflow.ellipsis,
-                            ),
+                              const SizedBox(height: 8),
+                              AnimatedFancyDropdown(
+                                key: locationDropdownKey,
+                                selectedValue: tempSelectedLocation,
+                                items: const [
+                                  "Pallikaranai",
+                                  "Adyar",
+                                  "Medavakkam",
+                                  "Siruseri",
+                                ],
+                                onChanged: (value) {
+                                  if (value != null) {
+                                    setState(() => tempSelectedLocation = value);
+                                  }
+                                },
+                                isExpanded: false,
+                                onExpand: () {
+                                  yearDropdownKey.currentState?.collapse();
+                                },
+                                otherDropdownKeys: [yearDropdownKey],
+                                maxDropdownHeight: 150,
+                              ),
+                            ],
                           ),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.arrow_right, size: 32, color: Colors.deepPurple),
-                          onPressed: () {
-                            if (tempIndex < years.length - 1) setDialogState(() => tempIndex++);
-                          },
+                        
+                        const SizedBox(width: 16),
+                        
+                        // Year Dropdown - Right Side
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Year',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w500,
+                                  color: Colors.black87,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              AnimatedFancyDropdown(
+                                key: yearDropdownKey,
+                                selectedValue: tempSelectedYear,
+                                items: years,
+                                onChanged: (value) {
+                                  final newIndex = years.indexOf(value);
+                                  if (newIndex != -1) {
+                                    setState(() {
+                                      tempSelectedYear = value;
+                                      tempSelectedIndex = newIndex;
+                                    });
+                                  }
+                                },
+                                isExpanded: false,
+                                onExpand: () {
+                                  locationDropdownKey.currentState?.collapse();
+                                },
+                                otherDropdownKeys: [locationDropdownKey],
+                                maxDropdownHeight: 150,
+                              ),
+                            ],
+                          ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 16),
+                    
+                    const Spacer(),
+                    
+                    // Buttons
                     Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                       children: [
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.deepPurple,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.deepPurple,
+                              side: BorderSide(color: Colors.deepPurple.shade200),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                            child: const Text(
+                              'Close',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
                           ),
-                          onPressed: () {
-                            setState(() => selectedIndex = tempIndex);
-                            Navigator.pop(context);
-                          },
-                          child: const Text('Set', style: TextStyle(color: Colors.white)),
                         ),
-                        ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.grey.shade400,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: ElevatedButton(
+                            onPressed: () {
+                              // Update the main state with selected values
+                              setState(() {
+                                selectedLocation = tempSelectedLocation;
+                                selectedYear = tempSelectedYear;
+                                selectedIndex = tempSelectedIndex;
+                              });
+                              Navigator.of(context).pop();
+                              // Fetch new data when filters are applied
+                              _fetchFinancialData();
+                            },
+                            style: ElevatedButton.styleFrom(
+                              padding: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              elevation: 4,
+                              shadowColor: Colors.deepPurple.withOpacity(0.3),
+                            ),
+                            child: Ink(
+                              decoration: BoxDecoration(
+                                color: Colors.deepPurple,
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Container(
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                child: const Text(
+                                  'Apply',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
                           ),
-                          onPressed: () => Navigator.pop(context),
-                          child: const Text('Cancel', style: TextStyle(color: Colors.black)),
                         ),
                       ],
                     ),
                   ],
-                );
-              },
+                ),
+              ),
             ),
-          ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final selectedYear = years[selectedIndex];
     final screenSize = MediaQuery.of(context).size;
 
     return Scaffold(
@@ -316,24 +481,364 @@ void _showFilterDialog(BuildContext context) {
             child: child,
           ),
         ),
-        child: isHorizontalView
-            ? SizedBox(
-                key: const ValueKey("horizontal"),
-                width: screenSize.width,
-                height: screenSize.height,
-                child: RotatedBox(
-                  quarterTurns: 1,
-                  child: SizedBox(
-                    width: screenSize.height,
-                    height: screenSize.width,
-                    child: SynchronizedScrollTable(selectedYear: selectedYear),
-                  ),
-                ),
-              )
-            : SynchronizedScrollTable(
-                key: const ValueKey("vertical"),
-                selectedYear: selectedYear,
+        child: isLoading
+            ? const Center(child: CircularProgressIndicator(color: Colors.deepPurple))
+            : errorMessage.isNotEmpty
+                ? Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          errorMessage,
+                          style: const TextStyle(color: Colors.red),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 16),
+                        ElevatedButton(
+                          onPressed: _fetchFinancialData,
+                          child: const Text('Retry'),
+                        ),
+                      ],
+                    ),
+                  )
+                : financialData.isEmpty
+                    ? const Center(
+                        child: Text(
+                          'No data available',
+                          style: TextStyle(fontSize: 16, color: Colors.grey),
+                        ),
+                      )
+                    : isHorizontalView
+                        ? SizedBox(
+                            key: ValueKey("horizontal_${selectedLocation}_${selectedYear}_${DateTime.now().millisecondsSinceEpoch}"),
+                            width: screenSize.width,
+                            height: screenSize.height,
+                            child: RotatedBox(
+                              quarterTurns: 1,
+                              child: SizedBox(
+                                width: screenSize.height,
+                                height: screenSize.width,
+                                child: SynchronizedScrollTable(
+                                  financialData: financialData,
+                                  selectedYear: selectedYear,
+                                  selectedLocation: selectedLocation,
+                                  isHorizontalView: true,
+                                  screenSize: screenSize,
+                                  onMonthCellClicked: _onMonthCellClicked,
+                                ),
+                              ),
+                            ),
+                          )
+                        : SynchronizedScrollTable(
+                            key: ValueKey("vertical_${selectedLocation}_${selectedYear}_${DateTime.now().millisecondsSinceEpoch}"),
+                            financialData: financialData,
+                            selectedYear: selectedYear,
+                            selectedLocation: selectedLocation,
+                            isHorizontalView: false,
+                            screenSize: screenSize,
+                            onMonthCellClicked: _onMonthCellClicked,
+                          ),
+      ),
+    );
+  }
+}
+
+// ====================== ANIMATED DROPDOWN ======================
+class AnimatedFancyDropdown extends StatefulWidget {
+  final String? selectedValue;
+  final List<String> items;
+  final Function(String) onChanged;
+  final String? errorText;
+  final bool isExpanded;
+  final VoidCallback onExpand;
+  final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
+  final double maxDropdownHeight;
+
+  const AnimatedFancyDropdown({
+    super.key,
+    required this.selectedValue,
+    required this.items,
+    required this.onChanged,
+    required this.isExpanded,
+    required this.onExpand,
+    this.errorText,
+    this.otherDropdownKeys = const [],
+    this.maxDropdownHeight = 200,
+  });
+
+  @override
+  State<AnimatedFancyDropdown> createState() => _AnimatedFancyDropdownState();
+}
+
+class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _expandAnimation;
+  late Animation<double> _opacityAnimation;
+
+  String? _selected;
+  bool _isExpanded = false;
+  OverlayEntry? _overlayEntry;
+  final LayerLink _layerLink = LayerLink();
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = widget.selectedValue;
+
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 300),
+    );
+
+    _expandAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    );
+
+    _opacityAnimation = Tween<double>(
+      begin: 0.0,
+      end: 1.0,
+    ).animate(CurvedAnimation(
+      parent: _controller,
+      curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
+    ));
+  }
+
+  @override
+  void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (widget.selectedValue != oldWidget.selectedValue) {
+      _selected = widget.selectedValue;
+    }
+  }
+
+  void _handleTap() {
+    setState(() {
+      _isExpanded = !_isExpanded;
+      if (_isExpanded) {
+        _showOverlay();
+        _controller.forward();
+        widget.onExpand();
+        // Close other dropdowns
+        for (var key in widget.otherDropdownKeys) {
+          key.currentState?.collapse();
+        }
+      } else {
+        _removeOverlay();
+        _controller.reverse();
+      }
+    });
+  }
+
+  void _showOverlay() {
+    final overlay = Overlay.of(context);
+    final renderBox = context.findRenderObject() as RenderBox;
+    final size = renderBox.size;
+    final offset = renderBox.localToGlobal(Offset.zero);
+
+    _overlayEntry = OverlayEntry(
+      builder: (context) => Positioned(
+        left: offset.dx,
+        top: offset.dy + size.height + 4,
+        width: size.width,
+        child: CompositedTransformFollower(
+          link: _layerLink,
+          showWhenUnlinked: false,
+          offset: Offset(0, size.height + 4),
+          child: Material(
+            elevation: 8,
+            borderRadius: BorderRadius.circular(14),
+            child: _buildDropdownItems(),
+          ),
+        ),
+      ),
+    );
+
+    overlay.insert(_overlayEntry!);
+  }
+
+  void _removeOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+  }
+
+  void collapse() {
+    if (_isExpanded) {
+      setState(() {
+        _isExpanded = false;
+        _removeOverlay();
+        _controller.reverse();
+      });
+    }
+  }
+
+  void _select(String val) {
+    setState(() {
+      _selected = val;
+      _isExpanded = false;
+      _removeOverlay();
+      _controller.reverse();
+    });
+    widget.onChanged(val);
+  }
+
+  @override
+  void dispose() {
+    _removeOverlay();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _buildDropdownItems() {
+    final itemHeight = 35.0;
+    final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
+    final visibleItems = widget.items.length > maxVisibleItems 
+        ? maxVisibleItems 
+        : widget.items.length;
+    final dropdownHeight = visibleItems * itemHeight;
+
+    return SizeTransition(
+      sizeFactor: _expandAnimation,
+      axisAlignment: -1.0,
+      child: FadeTransition(
+        opacity: _opacityAnimation,
+        child: Container(
+          height: dropdownHeight,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: const [
+              BoxShadow(
+                color: Colors.black12,
+                blurRadius: 8,
+                offset: Offset(0, 4),
               ),
+            ],
+          ),
+          child: ScrollConfiguration(
+            behavior: ScrollConfiguration.of(context).copyWith(
+              scrollbars: true,
+            ),
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              child: Column(
+                children: widget.items.map((item) {
+                  final isSelected = item == _selected;
+                  return Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: () => _select(item),
+                      child: Container(
+                        height: itemHeight,
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 11,
+                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                                  color: isSelected ? Colors.deepPurple : Colors.black87,
+                                ),
+                              ),
+                            ),
+                            if (isSelected)
+                              Icon(
+                                Icons.check,
+                                size: 16,
+                                color: Colors.deepPurple,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasValue = _selected != null && _selected!.isNotEmpty;
+
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Dropdown box
+          GestureDetector(
+            onTap: _handleTap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 250),
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 14,
+              ),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(
+                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
+                  width: _isExpanded ? 1.5 : 1,
+                ),
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _selected ?? 'Select...',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w500,
+                        color: hasValue ? Colors.black : Colors.grey,
+                      ),
+                    ),
+                  ),
+                  AnimatedRotation(
+                    duration: const Duration(milliseconds: 300),
+                    turns: _isExpanded ? 0.5 : 0,
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 20,
+                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          
+          // Error text
+          if (widget.errorText != null) ...[
+            const SizedBox(height: 4),
+            Padding(
+              padding: const EdgeInsets.only(left: 14),
+              child: Text(
+                widget.errorText!,
+                style: GoogleFonts.poppins(
+                  fontSize: 11,
+                  color: Colors.red,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -341,51 +846,31 @@ void _showFilterDialog(BuildContext context) {
 
 // ====================== TABLE WIDGET ======================
 class SynchronizedScrollTable extends StatefulWidget {
+  final List<FinancialData> financialData;
   final String selectedYear;
-  const SynchronizedScrollTable({super.key, required this.selectedYear});
+  final String selectedLocation;
+  final bool isHorizontalView;
+  final Size screenSize;
+  final Function(String, FinancialData) onMonthCellClicked;
+  
+  const SynchronizedScrollTable({
+    super.key, 
+    required this.financialData,
+    required this.selectedYear,
+    required this.selectedLocation,
+    required this.isHorizontalView,
+    required this.screenSize,
+    required this.onMonthCellClicked,
+  });
 
   @override
-  State<SynchronizedScrollTable> createState() =>
-      _SynchronizedScrollTableState();
+  State<SynchronizedScrollTable> createState() => _SynchronizedScrollTableState();
 }
 
 class _SynchronizedScrollTableState extends State<SynchronizedScrollTable> {
   final ScrollController _horizontalHeaderController = ScrollController();
   final ScrollController _horizontalBodyController = ScrollController();
   final ScrollController _verticalBodyController = ScrollController();
-
-  final List<FinancialData> data = const [
-    FinancialData(
-        period: 'JANUARY', credit: '₹12,54,88,410', cash: '₹9,82,13,200', total: '₹22,37,01,610'),
-    FinancialData(
-        period: 'FEBRUARY', credit: '₹13,67,45,225', cash: '₹10,11,54,770', total: '₹23,78,99,995'),
-    FinancialData(
-        period: 'MARCH', credit: '₹14,12,56,300', cash: '₹11,03,22,410', total: '₹25,15,78,710'),
-    FinancialData(
-        period: 'APRIL', credit: '₹13,89,10,512', cash: '₹9,75,30,224', total: '₹23,64,40,736'),
-    FinancialData(
-        period: 'MAY', credit: '₹12,34,55,980', cash: '₹8,95,40,110', total: '₹21,29,96,090'),
-    FinancialData(
-        period: 'JUNE', credit: '₹15,02,67,875', cash: '₹10,48,12,340', total: '₹25,50,80,215'),
-    FinancialData(
-        period: 'JULY', credit: '₹13,40,21,699', cash: '₹9,74,68,599', total: '₹23,14,90,298'),
-    FinancialData(
-        period: 'AUGUST', credit: '₹14,67,55,320', cash: '₹10,67,90,422', total: '₹25,35,45,742'),
-    FinancialData(
-        period: 'SEPTEMBER', credit: '₹14,83,36,487', cash: '₹10,46,69,390', total: '₹25,30,05,877'),
-    FinancialData(
-        period: 'OCTOBER', credit: '₹10,67,76,193', cash: '₹8,83,73,445', total: '₹19,51,49,638'),
-    FinancialData(
-        period: 'NOVEMBER', credit: '₹9,47,76,193', cash: '₹7,63,73,445', total: '₹17,11,49,638'),
-    FinancialData(
-        period: 'DECEMBER', credit: '₹11,02,76,193', cash: '₹8,73,73,445', total: '₹19,76,49,638'),
-    FinancialData(
-        period: 'TOTAL', credit: '₹1,60,70,00,487', cash: '₹1,16,25,06,300', total: '₹2,76,95,06,787'),
-    FinancialData(
-        period: 'AVERAGE', credit: '₹13,39,16,707', cash: '₹9,68,75,525', total: '₹23,07,92,232'),
-    FinancialData(
-        period: 'PROJECTION', credit: '₹1,75,00,00,000', cash: '₹1,25,00,00,000', total: '₹3,00,00,00,000'),
-  ];
 
   @override
   void initState() {
@@ -419,7 +904,10 @@ class _SynchronizedScrollTableState extends State<SynchronizedScrollTable> {
     final lightGrey = Colors.grey.shade200;
     final darkGrey = Colors.grey.shade500;
 
-    final totalTableWidth = 120.0 + 140.0 + 140.0 + 140.0;
+    // Calculate dynamic table width with reduced cell widths
+    final totalTableWidth = widget.isHorizontalView 
+        ? widget.screenSize.height
+        : 100.0 + 120.0 + 120.0 + 120.0; // Reduced widths for better view
 
     return Padding(
       padding: const EdgeInsets.all(6.0),
@@ -434,7 +922,7 @@ class _SynchronizedScrollTableState extends State<SynchronizedScrollTable> {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: SizedBox(
-                height: 42,
+                height: 60,
                 child: SingleChildScrollView(
                   controller: _horizontalHeaderController,
                   scrollDirection: Axis.horizontal,
@@ -491,37 +979,56 @@ class _SynchronizedScrollTableState extends State<SynchronizedScrollTable> {
     return Table(
       border: TableBorder.all(color: Colors.grey.shade400, width: 1),
       columnWidths: const {
-        0: FixedColumnWidth(120),
-        1: FixedColumnWidth(140),
-        2: FixedColumnWidth(140),
-        3: FixedColumnWidth(140),
+        0: FixedColumnWidth(100),  // Reduced from 120
+        1: FixedColumnWidth(120),  // Reduced from 140
+        2: FixedColumnWidth(120),  // Reduced from 140
+        3: FixedColumnWidth(120),  // Reduced from 140
       },
       children: [
         TableRow(
           decoration: const BoxDecoration(color: Colors.deepPurple),
           children: [
-            _headerCell(widget.selectedYear),
-            _headerCell('Credit'),
-            _headerCell('Cash'),
-            _headerCell('Total'),
+            _headerCell(widget.selectedYear, widget.selectedLocation),
+            _headerCell('CREDIT', ''),
+            _headerCell('CASH', ''),
+            _headerCell('TOTAL', ''),
           ],
         ),
       ],
     );
   }
 
-  Widget _headerCell(String text) => Container(
-        height: 42,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+  Widget _headerCell(String topText, String bottomText) => Container(
+        height: 60,
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6), // Reduced padding
         alignment: Alignment.centerLeft,
-        child: Text(
-          text,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
-            fontSize: 12,
-          ),
-          overflow: TextOverflow.ellipsis,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // Top line - Year (e.g., "2025 - 2026")
+            Text(
+              topText,
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+                fontSize: 11, // Slightly smaller font
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 2),
+            // Bottom line - Location (e.g., "Pallikaranai" or "Adyar")
+            if (bottomText.isNotEmpty)
+              Text(
+                bottomText,
+                style: const TextStyle(
+                  fontWeight: FontWeight.normal,
+                  color: Colors.white,
+                  fontSize: 9, // Slightly smaller font
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+          ],
         ),
       );
 
@@ -529,24 +1036,30 @@ class _SynchronizedScrollTableState extends State<SynchronizedScrollTable> {
     return Table(
       border: TableBorder.all(color: Colors.grey.shade400, width: 1),
       columnWidths: const {
-        0: FixedColumnWidth(120),
-        1: FixedColumnWidth(140),
-        2: FixedColumnWidth(140),
-        3: FixedColumnWidth(140),
+        0: FixedColumnWidth(100),  // Reduced from 120
+        1: FixedColumnWidth(120),  // Reduced from 140
+        2: FixedColumnWidth(120),  // Reduced from 140
+        3: FixedColumnWidth(120),  // Reduced from 140
       },
-      children: data.map((item) {
+      children: widget.financialData.asMap().entries.map((entry) {
+        final index = entry.key;
+        final item = entry.value;
         bool isBottomRow = ['TOTAL', 'AVERAGE', 'PROJECTION'].contains(item.period);
+        bool isMonthCell = !isBottomRow && index < widget.financialData.length - 3; // Exclude summary rows
         Color rowColor = isBottomRow ? darkGrey : lightGrey;
         TextStyle textStyle = TextStyle(
           color: isBottomRow ? Colors.white : Colors.black,
           fontWeight: isBottomRow ? FontWeight.bold : FontWeight.w500,
-          fontSize: 11,
+          fontSize: 10, // Slightly smaller font
         );
 
         return TableRow(
           decoration: BoxDecoration(color: rowColor),
           children: [
-            _bodyCell(item.period, textStyle),
+            // Month cell - make it clickable if it's a month
+            isMonthCell 
+                ? _clickableMonthCell(item.period, textStyle, item)
+                : _bodyCell(item.period, textStyle),
             _bodyCell(item.credit, textStyle),
             _bodyCell(item.cash, textStyle),
             _bodyCell(item.total, textStyle),
@@ -558,9 +1071,37 @@ class _SynchronizedScrollTableState extends State<SynchronizedScrollTable> {
 
   Widget _bodyCell(String text, TextStyle style) => Container(
         height: 38,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 6), // Reduced padding
         alignment: Alignment.centerLeft,
-        child: Text(text, style: style, overflow: TextOverflow.ellipsis),
+        child: Text(
+          text, 
+          style: style, 
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+
+  Widget _clickableMonthCell(String month, TextStyle style, FinancialData data) => Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        alignment: Alignment.centerLeft,
+        child: TextButton(
+          onPressed: () => widget.onMonthCellClicked(month, data),
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            alignment: Alignment.centerLeft,
+          ),
+          child: Text(
+            month,
+            style: style.copyWith(
+              fontWeight: FontWeight.bold, // Make month text bold
+              decoration: TextDecoration.underline, // Optional: add underline to indicate clickable
+              color: Colors.blue.shade800, // Optional: change color to indicate clickable
+            ),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
       );
 }
 
@@ -569,11 +1110,17 @@ class FinancialData {
   final String credit;
   final String cash;
   final String total;
+  final double rawCredit;
+  final double rawCash;
+  final double rawTotal;
 
   const FinancialData({
     required this.period,
     required this.credit,
     required this.cash,
     required this.total,
+    this.rawCredit = 0,
+    this.rawCash = 0,
+    this.rawTotal = 0,
   });
 }
