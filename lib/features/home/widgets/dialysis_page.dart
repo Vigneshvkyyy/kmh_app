@@ -6,7 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 
-import 'package:kmh_my_app/features/home/widgets/billed_next_page.dart';
+import 'package:kmh_my_app/features/home/widgets/dialysis_next_page.dart';
 
 class BilledPage extends StatefulWidget {
   const BilledPage({super.key});
@@ -44,8 +44,8 @@ class _BilledPageState extends State<BilledPage> {
       // Extract year from selectedYear (e.g., "2025 - 2026" -> 2025)
       final year = selectedYear.split(' - ')[0];
       
-      // Construct the API URL based on your image
-      final url = Uri.parse('http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/dailysis/monthwise/2025/300300');
+      // Construct the API URL - using the original API endpoint
+      final url = Uri.parse('http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/dailysis/monthwise/$year/300300');
       
       // Make the GET request
       final response = await http.get(
@@ -60,7 +60,7 @@ class _BilledPageState extends State<BilledPage> {
         // Parse the JSON response
         final List<dynamic> responseData = json.decode(response.body);
         
-        // Transform API data to FinancialData objects
+        // Transform ALL API data to FinancialData objects (including summary rows)
         final List<FinancialData> parsedData = _parseApiResponse(responseData);
         
         setState(() {
@@ -83,69 +83,36 @@ class _BilledPageState extends State<BilledPage> {
   // Parse API response and convert to FinancialData objects
   List<FinancialData> _parseApiResponse(List<dynamic> apiData) {
     final List<FinancialData> data = [];
-    double totalCredit = 0;
-    double totalCash = 0;
-    double totalAmount = 0;
-    int monthCount = 0;
 
+    // Process ALL data from API - both monthly and summary rows
     for (var item in apiData) {
-      final reportPeriod = item['ReportPeriod'] ?? '';
+      final reportPeriod = item['ReportPeriod']?.toString() ?? '';
       final cashAmount = _parseAmount(item['CashAmount'] ?? 0);
       final creditAmount = _parseAmount(item['CreditAmount'] ?? 0);
-      final total = _parseAmount(item['TotalAmount'] ?? 0);
+      final totalAmount = _parseAmount(item['TotalAmount'] ?? 0);
+      final cashCount = _parseInt(item['CashCnt'] ?? 0);
+      final creditCount = _parseInt(item['CreditCnt'] ?? 0);
+      final totalCount = _parseInt(item['TotalCnt'] ?? 0);
 
-      // Add monthly data
+      // Determine if this is a summary row based on ReportPeriod content
+      final isSummary = reportPeriod.contains('Total') || 
+                        reportPeriod.contains('Average') || 
+                        reportPeriod.contains('Projection') ||
+                        reportPeriod.contains('Grand Total');
+
+      // Add ALL data from API - don't filter out summary rows
       data.add(FinancialData(
-        period: _getMonthName(reportPeriod),
-        credit: _formatCurrency(creditAmount),
-        cash: _formatCurrency(cashAmount),
-        total: _formatCurrency(total),
-        rawCredit: creditAmount,
-        rawCash: cashAmount,
-        rawTotal: total,
-      ));
-
-      totalCredit += creditAmount;
-      totalCash += cashAmount;
-      totalAmount += total;
-      monthCount++;
-    }
-
-    // Add summary rows only if we have data
-    if (monthCount > 0) {
-      final averageCredit = totalCredit / monthCount;
-      final averageCash = totalCash / monthCount;
-      final averageTotal = totalAmount / monthCount;
-
-      data.add(FinancialData(
-        period: 'TOTAL',
-        credit: _formatCurrency(totalCredit),
-        cash: _formatCurrency(totalCash),
-        total: _formatCurrency(totalAmount),
-        rawCredit: totalCredit,
-        rawCash: totalCash,
-        rawTotal: totalAmount,
-      ));
-
-      data.add(FinancialData(
-        period: 'AVERAGE',
-        credit: _formatCurrency(averageCredit),
-        cash: _formatCurrency(averageCash),
-        total: _formatCurrency(averageTotal),
-        rawCredit: averageCredit,
-        rawCash: averageCash,
-        rawTotal: averageTotal,
-      ));
-
-      // Projection (assuming 10% growth)
-      data.add(FinancialData(
-        period: 'PROJECTION',
-        credit: _formatCurrency(totalCredit * 1.1),
-        cash: _formatCurrency(totalCash * 1.1),
-        total: _formatCurrency(totalAmount * 1.1),
-        rawCredit: totalCredit * 1.1,
-        rawCash: totalCash * 1.1,
-        rawTotal: totalAmount * 1.1,
+        period: reportPeriod.isEmpty ? "Unknown" : reportPeriod,
+        creditAmount: _formatCurrency(creditAmount),
+        cashAmount: _formatCurrency(cashAmount),
+        totalAmount: _formatCurrency(totalAmount),
+        rawCreditAmount: creditAmount,
+        rawCashAmount: cashAmount,
+        rawTotalAmount: totalAmount,
+        cashCount: cashCount,
+        creditCount: creditCount,
+        totalCount: totalCount,
+        isSummary: isSummary,
       ));
     }
 
@@ -165,40 +132,39 @@ class _BilledPageState extends State<BilledPage> {
     return 0.0;
   }
 
+  // Helper method to parse integer values
+  int _parseInt(dynamic value) {
+    if (value is String) {
+      return int.tryParse(value.replaceAll(',', '')) ?? 0;
+    } else if (value is int) {
+      return value;
+    } else if (value is double) {
+      return value.round();
+    }
+    return 0;
+  }
+
   // Format currency with Indian numbering system
   String _formatCurrency(double amount) {
     // Show full number with commas (Indian numbering system)
     return '₹${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
   }
 
-  // Extract month name from ReportPeriod
-  String _getMonthName(String reportPeriod) {
-    if (reportPeriod.isEmpty) return 'UNKNOWN';
-    
-    final parts = reportPeriod.split(' ');
-    if (parts.isNotEmpty) {
-      return parts[0].toUpperCase();
-    }
-    return reportPeriod.toUpperCase();
-  }
-
   // Handle month cell click
-  
-  
- void _onMonthCellClicked(String month, FinancialData data) {
-  Navigator.push(
-    context,
-    MaterialPageRoute(
-      builder: (context) => BilledNextPage(
-        selectedMonth: month,
-        selectedYear: selectedYear,
-        selectedLocation: selectedLocation,
-        // financialData: data,
-      ),
-    ),
-  );
-}
-  
+  void _onMonthCellClicked(String month, FinancialData data) {
+    if (!data.isSummary) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => BilledNextPage(
+            selectedMonth: month,
+            selectedYear: selectedYear,
+            selectedLocation: selectedLocation,
+          ),
+        ),
+      );
+    }
+  }
 
   void _showFilterDialog(BuildContext context) {
     String tempSelectedLocation = selectedLocation;
@@ -214,17 +180,17 @@ class _BilledPageState extends State<BilledPage> {
         builder: (context, setState) {
           return Dialog(
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.3,
-                minHeight: 150,
-                minWidth: MediaQuery.of(context).size.width,
-                maxWidth: MediaQuery.of(context).size.width,
+                maxHeight: MediaQuery.of(context).size.height * 0.25,
+                minHeight: 140,
+                minWidth: MediaQuery.of(context).size.width * 0.9,
+                maxWidth: MediaQuery.of(context).size.width * 0.9,
               ),
               child: Padding(
-                padding: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(16),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -233,12 +199,12 @@ class _BilledPageState extends State<BilledPage> {
                     const Text(
                       'Filter',
                       style: TextStyle(
-                        fontSize: 20,
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
                       ),
                     ),
-                    const SizedBox(height: 20),
+                    const SizedBox(height: 16),
                     
                     // === DROPDOWNS ROW ===
                     Row(
@@ -253,9 +219,10 @@ class _BilledPageState extends State<BilledPage> {
                                 style: TextStyle(
                                   fontWeight: FontWeight.w500,
                                   color: Colors.black87,
+                                  fontSize: 12,
                                 ),
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 6),
                               AnimatedFancyDropdown(
                                 key: locationDropdownKey,
                                 selectedValue: tempSelectedLocation,
@@ -275,13 +242,13 @@ class _BilledPageState extends State<BilledPage> {
                                   yearDropdownKey.currentState?.collapse();
                                 },
                                 otherDropdownKeys: [yearDropdownKey],
-                                maxDropdownHeight: 150,
+                                maxDropdownHeight: 120,
                               ),
                             ],
                           ),
                         ),
                         
-                        const SizedBox(width: 16),
+                        const SizedBox(width: 12),
                         
                         // Year Dropdown - Right Side
                         Expanded(
@@ -293,9 +260,10 @@ class _BilledPageState extends State<BilledPage> {
                                 style: TextStyle(
                                   fontWeight: FontWeight.w500,
                                   color: Colors.black87,
+                                  fontSize: 12,
                                 ),
                               ),
-                              const SizedBox(height: 8),
+                              const SizedBox(height: 6),
                               AnimatedFancyDropdown(
                                 key: yearDropdownKey,
                                 selectedValue: tempSelectedYear,
@@ -314,7 +282,7 @@ class _BilledPageState extends State<BilledPage> {
                                   locationDropdownKey.currentState?.collapse();
                                 },
                                 otherDropdownKeys: [locationDropdownKey],
-                                maxDropdownHeight: 150,
+                                maxDropdownHeight: 120,
                               ),
                             ],
                           ),
@@ -334,17 +302,17 @@ class _BilledPageState extends State<BilledPage> {
                               foregroundColor: Colors.deepPurple,
                               side: BorderSide(color: Colors.deepPurple.shade200),
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              padding: const EdgeInsets.symmetric(vertical: 10),
                             ),
                             child: const Text(
                               'Close',
-                              style: TextStyle(fontWeight: FontWeight.w600),
+                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: ElevatedButton(
                             onPressed: () {
@@ -361,24 +329,25 @@ class _BilledPageState extends State<BilledPage> {
                             style: ElevatedButton.styleFrom(
                               padding: EdgeInsets.zero,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                              elevation: 4,
-                              shadowColor: Colors.deepPurple.withOpacity(0.3),
+                              elevation: 3,
+                              shadowColor: Colors.deepPurple.withOpacity(0.2),
                             ),
                             child: Ink(
                               decoration: BoxDecoration(
                                 color: Colors.deepPurple,
-                                borderRadius: BorderRadius.circular(12),
+                                borderRadius: BorderRadius.circular(10),
                               ),
                               child: Container(
                                 alignment: Alignment.center,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
+                                padding: const EdgeInsets.symmetric(vertical: 10),
                                 child: const Text(
                                   'Apply',
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     color: Colors.white,
+                                    fontSize: 12,
                                   ),
                                 ),
                               ),
@@ -407,12 +376,12 @@ class _BilledPageState extends State<BilledPage> {
         backgroundColor: Colors.white,
         foregroundColor: Colors.black,
         centerTitle: true,
-        elevation: 4,
+        elevation: 3,
         title: const Text(
-          'Billing Summary',
+          'Dialysis',
           style: TextStyle(
             fontWeight: FontWeight.bold,
-            fontSize: 16,
+            fontSize: 14,
             color: Colors.black,
           ),
         ),
@@ -424,6 +393,7 @@ class _BilledPageState extends State<BilledPage> {
                   ? Icons.screen_rotation_alt
                   : Icons.screen_rotation,
               color: Colors.deepPurple,
+              size: 20,
             ),
             onPressed: () {
               setState(() {
@@ -441,15 +411,15 @@ class _BilledPageState extends State<BilledPage> {
                 clipBehavior: Clip.none,
                 children: [
                   Container(
-                    padding: const EdgeInsets.all(3),
+                    padding: const EdgeInsets.all(4),
                     decoration: BoxDecoration(
                       color: Colors.white,
                       shape: BoxShape.circle,
                       boxShadow: [
                         BoxShadow(
                           color: Colors.deepPurple.withOpacity(0.08),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
+                          blurRadius: 4,
+                          offset: const Offset(0, 1),
                         ),
                       ],
                       border: Border.all(
@@ -458,7 +428,7 @@ class _BilledPageState extends State<BilledPage> {
                     ),
                     child: Icon(
                       Icons.filter_list_rounded,
-                      size: 25,
+                      size: 20,
                       color: Colors.deepPurple,
                     ),
                   ),
@@ -466,11 +436,11 @@ class _BilledPageState extends State<BilledPage> {
               ),
             ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: 8),
         ],
       ),
       body: AnimatedSwitcher(
-        duration: 600.ms,
+        duration: 500.ms,
         transitionBuilder: (child, animation) => FadeTransition(
           opacity: animation,
           child: SlideTransition(
@@ -482,7 +452,7 @@ class _BilledPageState extends State<BilledPage> {
           ),
         ),
         child: isLoading
-            ? const Center(child: CircularProgressIndicator(color: Colors.deepPurple))
+            ? const Center(child: CircularProgressIndicator(color: Colors.deepPurple, strokeWidth: 2))
             : errorMessage.isNotEmpty
                 ? Center(
                     child: Column(
@@ -490,13 +460,16 @@ class _BilledPageState extends State<BilledPage> {
                       children: [
                         Text(
                           errorMessage,
-                          style: const TextStyle(color: Colors.red),
+                          style: const TextStyle(color: Colors.red, fontSize: 12),
                           textAlign: TextAlign.center,
                         ),
-                        const SizedBox(height: 16),
+                        const SizedBox(height: 12),
                         ElevatedButton(
                           onPressed: _fetchFinancialData,
-                          child: const Text('Retry'),
+                          style: ElevatedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          ),
+                          child: const Text('Retry', style: TextStyle(fontSize: 12)),
                         ),
                       ],
                     ),
@@ -505,7 +478,7 @@ class _BilledPageState extends State<BilledPage> {
                     ? const Center(
                         child: Text(
                           'No data available',
-                          style: TextStyle(fontSize: 16, color: Colors.grey),
+                          style: TextStyle(fontSize: 14, color: Colors.grey),
                         ),
                       )
                     : isHorizontalView
@@ -518,7 +491,7 @@ class _BilledPageState extends State<BilledPage> {
                               child: SizedBox(
                                 width: screenSize.height,
                                 height: screenSize.width,
-                                child: SynchronizedScrollTable(
+                                child: DialysisStyleTable(
                                   financialData: financialData,
                                   selectedYear: selectedYear,
                                   selectedLocation: selectedLocation,
@@ -529,7 +502,7 @@ class _BilledPageState extends State<BilledPage> {
                               ),
                             ),
                           )
-                        : SynchronizedScrollTable(
+                        : DialysisStyleTable(
                             key: ValueKey("vertical_${selectedLocation}_${selectedYear}_${DateTime.now().millisecondsSinceEpoch}"),
                             financialData: financialData,
                             selectedYear: selectedYear,
@@ -563,7 +536,7 @@ class AnimatedFancyDropdown extends StatefulWidget {
     required this.onExpand,
     this.errorText,
     this.otherDropdownKeys = const [],
-    this.maxDropdownHeight = 200,
+    this.maxDropdownHeight = 150,
   });
 
   @override
@@ -588,7 +561,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 300),
+      duration: const Duration(milliseconds: 250),
     );
 
     _expandAnimation = CurvedAnimation(
@@ -641,15 +614,15 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     _overlayEntry = OverlayEntry(
       builder: (context) => Positioned(
         left: offset.dx,
-        top: offset.dy + size.height + 4,
+        top: offset.dy + size.height + 3,
         width: size.width,
         child: CompositedTransformFollower(
           link: _layerLink,
           showWhenUnlinked: false,
-          offset: Offset(0, size.height + 4),
+          offset: Offset(0, size.height + 3),
           child: Material(
-            elevation: 8,
-            borderRadius: BorderRadius.circular(14),
+            elevation: 6,
+            borderRadius: BorderRadius.circular(12),
             child: _buildDropdownItems(),
           ),
         ),
@@ -692,7 +665,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
   }
 
   Widget _buildDropdownItems() {
-    final itemHeight = 35.0;
+    final itemHeight = 32.0;
     final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
     final visibleItems = widget.items.length > maxVisibleItems 
         ? maxVisibleItems 
@@ -708,12 +681,12 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
           height: dropdownHeight,
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
+            borderRadius: BorderRadius.circular(12),
             boxShadow: const [
               BoxShadow(
                 color: Colors.black12,
-                blurRadius: 8,
-                offset: Offset(0, 4),
+                blurRadius: 6,
+                offset: Offset(0, 3),
               ),
             ],
           ),
@@ -732,14 +705,14 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                       onTap: () => _select(item),
                       child: Container(
                         height: itemHeight,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                         child: Row(
                           children: [
                             Expanded(
                               child: Text(
                                 item,
                                 style: GoogleFonts.poppins(
-                                  fontSize: 11,
+                                  fontSize: 10,
                                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
                                   color: isSelected ? Colors.deepPurple : Colors.black87,
                                 ),
@@ -748,7 +721,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                             if (isSelected)
                               Icon(
                                 Icons.check,
-                                size: 16,
+                                size: 14,
                                 color: Colors.deepPurple,
                               ),
                           ],
@@ -778,23 +751,23 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
           GestureDetector(
             onTap: _handleTap,
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
+              duration: const Duration(milliseconds: 200),
               padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 14,
+                horizontal: 12,
+                vertical: 12,
               ),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
-                  width: _isExpanded ? 1.5 : 1,
+                  width: _isExpanded ? 1.2 : 1,
                 ),
                 color: Colors.white,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 6,
+                    offset: const Offset(0, 1),
                   ),
                 ],
               ),
@@ -804,18 +777,18 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                     child: Text(
                       _selected ?? 'Select...',
                       style: GoogleFonts.poppins(
-                        fontSize: 10,
+                        fontSize: 9,
                         fontWeight: FontWeight.w500,
                         color: hasValue ? Colors.black : Colors.grey,
                       ),
                     ),
                   ),
                   AnimatedRotation(
-                    duration: const Duration(milliseconds: 300),
+                    duration: const Duration(milliseconds: 250),
                     turns: _isExpanded ? 0.5 : 0,
                     child: Icon(
                       Icons.keyboard_arrow_down_rounded,
-                      size: 20,
+                      size: 18,
                       color: _isExpanded ? Colors.deepPurple : Colors.grey,
                     ),
                   ),
@@ -826,13 +799,13 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
           
           // Error text
           if (widget.errorText != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             Padding(
-              padding: const EdgeInsets.only(left: 14),
+              padding: const EdgeInsets.only(left: 12),
               child: Text(
                 widget.errorText!,
                 style: GoogleFonts.poppins(
-                  fontSize: 11,
+                  fontSize: 10,
                   color: Colors.red,
                 ),
               ),
@@ -844,8 +817,8 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
   }
 }
 
-// ====================== TABLE WIDGET ======================
-class SynchronizedScrollTable extends StatefulWidget {
+// ====================== DIALYSIS STYLE TABLE ======================
+class DialysisStyleTable extends StatelessWidget {
   final List<FinancialData> financialData;
   final String selectedYear;
   final String selectedLocation;
@@ -853,7 +826,7 @@ class SynchronizedScrollTable extends StatefulWidget {
   final Size screenSize;
   final Function(String, FinancialData) onMonthCellClicked;
   
-  const SynchronizedScrollTable({
+  const DialysisStyleTable({
     super.key, 
     required this.financialData,
     required this.selectedYear,
@@ -864,263 +837,417 @@ class SynchronizedScrollTable extends StatefulWidget {
   });
 
   @override
-  State<SynchronizedScrollTable> createState() => _SynchronizedScrollTableState();
-}
-
-class _SynchronizedScrollTableState extends State<SynchronizedScrollTable> {
-  final ScrollController _horizontalHeaderController = ScrollController();
-  final ScrollController _horizontalBodyController = ScrollController();
-  final ScrollController _verticalBodyController = ScrollController();
-
-  @override
-  void initState() {
-    super.initState();
-    _horizontalHeaderController.addListener(_syncHeaderScroll);
-    _horizontalBodyController.addListener(_syncBodyScroll);
-  }
-
-  void _syncHeaderScroll() {
-    if (_horizontalHeaderController.offset != _horizontalBodyController.offset) {
-      _horizontalBodyController.jumpTo(_horizontalHeaderController.offset);
-    }
-  }
-
-  void _syncBodyScroll() {
-    if (_horizontalBodyController.offset != _horizontalHeaderController.offset) {
-      _horizontalHeaderController.jumpTo(_horizontalBodyController.offset);
-    }
-  }
-
-  @override
-  void dispose() {
-    _horizontalHeaderController.dispose();
-    _horizontalBodyController.dispose();
-    _verticalBodyController.dispose();
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
-    final lightGrey = Colors.grey.shade200;
-    final darkGrey = Colors.grey.shade500;
-
-    // Calculate dynamic table width with reduced cell widths
-    final totalTableWidth = widget.isHorizontalView 
-        ? widget.screenSize.height
-        : 100.0 + 120.0 + 120.0 + 120.0; // Reduced widths for better view
-
+    // Calculate minimum table width based on content
+    final minTableWidth = 700.0;
+    final tableWidth = minTableWidth > screenSize.width ? minTableWidth : screenSize.width;
+    
     return Padding(
-      padding: const EdgeInsets.all(6.0),
+      padding: const EdgeInsets.all(12.0),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header
-          Card(
-            elevation: 6,
-            shape: RoundedRectangleBorder(
+          // Header with Year and Location
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.deepPurple,
               borderRadius: BorderRadius.circular(10),
             ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: SizedBox(
-                height: 60,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  selectedYear,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  selectedLocation,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: Colors.white70,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          
+          const SizedBox(height: 12),
+          
+          // Horizontal Scrollable Table Container - FIXED SCROLLING
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(
+                  color: Colors.grey.shade400, // Darker border for better visibility
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.grey.withOpacity(0.1),
+                    blurRadius: 4,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
                 child: SingleChildScrollView(
-                  controller: _horizontalHeaderController,
-                  scrollDirection: Axis.horizontal,
-                  physics: const ClampingScrollPhysics(),
-                  child: SizedBox(
-                    width: totalTableWidth,
-                    child: _buildHeaderTable(),
+                  scrollDirection: Axis.vertical,
+                  physics: const BouncingScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(
+                      minWidth: tableWidth,
+                      minHeight: screenSize.height * 0.5,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Table Header
+                        Container(
+                          width: tableWidth,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade100,
+                            borderRadius: const BorderRadius.only(
+                              topLeft: Radius.circular(10),
+                              topRight: Radius.circular(10),
+                            ),
+                            border: Border(
+                              bottom: BorderSide(
+                                color: Colors.grey.shade400,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
+                            child: Row(
+                              children: [
+                                // MONTH Column
+                                _buildHeaderCell('MONTH', 2, isFirst: true),
+                                
+                                // CASH Section
+                                _buildSectionHeader('CASH', 2),
+                                
+                                // CREDIT Section
+                                _buildSectionHeader('CREDIT', 2),
+                                
+                                // TOTAL Section
+                                _buildSectionHeader('TOTAL', 2, isLast: true),
+                              ],
+                            ),
+                          ),
+                        ),
+                        
+                        // Table Body
+                        Column(
+                          children: financialData.map((data) {
+                            final isSummary = data.isSummary;
+                            
+                            return Container(
+                              width: tableWidth,
+                              decoration: BoxDecoration(
+                                color: isSummary ? Colors.blue.shade50 : Colors.white,
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: Colors.grey.shade300,
+                                    width: 1,
+                                  ),
+                                ),
+                              ),
+                              child: Material(
+                                color: Colors.transparent,
+                                child: InkWell(
+                                  onTap: isSummary ? null : () => onMonthCellClicked(data.period, data),
+                                  hoverColor: isSummary ? null : Colors.deepPurple.withOpacity(0.05),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
+                                    child: Row(
+                                      children: [
+                                        // MONTH Column
+                                        _buildMonthCell(data, 2),
+                                        
+                                        // CASH Section
+                                        _buildDataCell(
+                                          data.cashCount.toString(),
+                                          data.cashAmount,
+                                          2,
+                                          isSummary: isSummary,
+                                        ),
+                                        
+                                        // CREDIT Section
+                                        _buildDataCell(
+                                          data.creditCount.toString(),
+                                          data.creditAmount,
+                                          2,
+                                          isSummary: isSummary,
+                                        ),
+                                        
+                                        // TOTAL Section
+                                        _buildDataCell(
+                                          data.totalCount.toString(),
+                                          data.totalAmount,
+                                          2,
+                                          isSummary: isSummary,
+                                          isLast: true,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          }).toList(),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 4),
-          // Body
-          Expanded(
-            child: Card(
-              elevation: 6,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return ScrollConfiguration(
-                      behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-                      child: SingleChildScrollView(
-                        controller: _verticalBodyController,
-                        scrollDirection: Axis.vertical,
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(minHeight: constraints.maxHeight),
-                          child: SingleChildScrollView(
-                            controller: _horizontalBodyController,
-                            scrollDirection: Axis.horizontal,
-                            child: SizedBox(
-                              width: totalTableWidth,
-                              child: _buildBodyTable(lightGrey, darkGrey),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ),
-          ),
         ],
-      ).animate().fadeIn(duration: 600.ms).slideY(begin: 0.1, curve: Curves.easeOut),
+      ),
     );
   }
 
-  Widget _buildHeaderTable() {
-    return Table(
-      border: TableBorder.all(color: Colors.grey.shade400, width: 1),
-      columnWidths: const {
-        0: FixedColumnWidth(100),  // Reduced from 120
-        1: FixedColumnWidth(120),  // Reduced from 140
-        2: FixedColumnWidth(120),  // Reduced from 140
-        3: FixedColumnWidth(120),  // Reduced from 140
-      },
-      children: [
-        TableRow(
-          decoration: const BoxDecoration(color: Colors.deepPurple),
-          children: [
-            _headerCell(widget.selectedYear, widget.selectedLocation),
-            _headerCell('CREDIT', ''),
-            _headerCell('CASH', ''),
-            _headerCell('TOTAL', ''),
-          ],
+  // Build header cell
+  Widget _buildHeaderCell(String text, int flex, {bool isFirst = false, bool isLast = false}) {
+    return Expanded(
+      flex: flex,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          border: Border(
+            right: isLast 
+                ? BorderSide.none
+                : BorderSide(
+                    color: Colors.grey.shade400,
+                    width: 1,
+                  ),
+          ),
         ),
-      ],
-    );
-  }
-
-  Widget _headerCell(String topText, String bottomText) => Container(
-        height: 60,
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6), // Reduced padding
-        alignment: Alignment.centerLeft,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            // Top line - Year (e.g., "2025 - 2026")
-            Text(
-              topText,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-                fontSize: 11, // Slightly smaller font
-              ),
-              overflow: TextOverflow.ellipsis,
-            ),
-            const SizedBox(height: 2),
-            // Bottom line - Location (e.g., "Pallikaranai" or "Adyar")
-            if (bottomText.isNotEmpty)
-              Text(
-                bottomText,
-                style: const TextStyle(
-                  fontWeight: FontWeight.normal,
-                  color: Colors.white,
-                  fontSize: 9, // Slightly smaller font
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-          ],
-        ),
-      );
-
-  Widget _buildBodyTable(Color lightGrey, Color darkGrey) {
-    return Table(
-      border: TableBorder.all(color: Colors.grey.shade400, width: 1),
-      columnWidths: const {
-        0: FixedColumnWidth(100),  // Reduced from 120
-        1: FixedColumnWidth(120),  // Reduced from 140
-        2: FixedColumnWidth(120),  // Reduced from 140
-        3: FixedColumnWidth(120),  // Reduced from 140
-      },
-      children: widget.financialData.asMap().entries.map((entry) {
-        final index = entry.key;
-        final item = entry.value;
-        bool isBottomRow = ['TOTAL', 'AVERAGE', 'PROJECTION'].contains(item.period);
-        bool isMonthCell = !isBottomRow && index < widget.financialData.length - 3; // Exclude summary rows
-        Color rowColor = isBottomRow ? darkGrey : lightGrey;
-        TextStyle textStyle = TextStyle(
-          color: isBottomRow ? Colors.white : Colors.black,
-          fontWeight: isBottomRow ? FontWeight.bold : FontWeight.w500,
-          fontSize: 10, // Slightly smaller font
-        );
-
-        return TableRow(
-          decoration: BoxDecoration(color: rowColor),
-          children: [
-            // Month cell - make it clickable if it's a month
-            isMonthCell 
-                ? _clickableMonthCell(item.period, textStyle, item)
-                : _bodyCell(item.period, textStyle),
-            _bodyCell(item.credit, textStyle),
-            _bodyCell(item.cash, textStyle),
-            _bodyCell(item.total, textStyle),
-          ],
-        );
-      }).toList(),
-    );
-  }
-
-  Widget _bodyCell(String text, TextStyle style) => Container(
-        height: 38,
-        padding: const EdgeInsets.symmetric(horizontal: 6), // Reduced padding
-        alignment: Alignment.centerLeft,
         child: Text(
-          text, 
-          style: style, 
+          text,
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+            color: Colors.grey.shade800,
+            fontSize: 11,
+          ),
+          textAlign: TextAlign.center,
           overflow: TextOverflow.ellipsis,
         ),
-      );
+      ),
+    );
+  }
 
-  Widget _clickableMonthCell(String month, TextStyle style, FinancialData data) => Container(
-        height: 38,
+  // Build section header with CNT and AMT
+  Widget _buildSectionHeader(String title, int flex, {bool isLast = false}) {
+    return Expanded(
+      flex: flex,
+      child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6),
-        alignment: Alignment.centerLeft,
-        child: TextButton(
-          onPressed: () => widget.onMonthCellClicked(month, data),
-          style: TextButton.styleFrom(
-            padding: EdgeInsets.zero,
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-            alignment: Alignment.centerLeft,
-          ),
-          child: Text(
-            month,
-            style: style.copyWith(
-              fontWeight: FontWeight.bold, // Make month text bold
-              decoration: TextDecoration.underline, // Optional: add underline to indicate clickable
-              color: Colors.blue.shade800, // Optional: change color to indicate clickable
-            ),
-            overflow: TextOverflow.ellipsis,
+        decoration: BoxDecoration(
+          border: Border(
+            right: isLast 
+                ? BorderSide.none
+                : BorderSide(
+                    color: Colors.grey.shade400,
+                    width: 1,
+                  ),
           ),
         ),
-      );
+        child: Column(
+          children: [
+            Text(
+              title,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.grey.shade800,
+                fontSize: 11,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                Text(
+                  'CNT',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade700,
+                    fontSize: 10,
+                  ),
+                ),
+                Text(
+                  'AMT',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey.shade700,
+                    fontSize: 10,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // Build month cell
+  Widget _buildMonthCell(FinancialData data, int flex) {
+    final isSummary = data.isSummary;
+    
+    return Expanded(
+      flex: flex,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: BoxDecoration(
+          border: Border(
+            right: BorderSide(
+              color: Colors.grey.shade400,
+              width: 1,
+            ),
+          ),
+        ),
+        child: isSummary 
+            ? Text(
+                data.period,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.blue.shade800,
+                  fontSize: 11,
+                ),
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
+              )
+            : Container(
+                padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+                decoration: BoxDecoration(
+                  color: Colors.deepPurple.withOpacity(0.08),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(
+                    color: Colors.deepPurple.withOpacity(0.3),
+                    width: 1,
+                  ),
+                ),
+                child: Text(
+                  data.period,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: Colors.deepPurple,
+                    fontSize: 10,
+                  ),
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+      ),
+    );
+  }
+
+  // Build data cell with CNT and AMT
+  Widget _buildDataCell(String count, String amount, int flex, 
+      {bool isSummary = false, bool isLast = false}) {
+    return Expanded(
+      flex: flex,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(
+          border: Border(
+            right: isLast 
+                ? BorderSide.none
+                : BorderSide(
+                    color: Colors.grey.shade400,
+                    width: 1,
+                  ),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            // CNT Value
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                  border: Border(
+                    right: BorderSide(
+                      color: Colors.grey.shade300,
+                      width: 0.5,
+                    ),
+                  ),
+                ),
+                child: Text(
+                  count,
+                  style: TextStyle(
+                    fontWeight: isSummary ? FontWeight.bold : FontWeight.w600,
+                    color: isSummary ? Colors.blue.shade800 : Colors.black87,
+                    fontSize: isSummary ? 11 : 10,
+                  ),
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+            
+            // AMT Value
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                child: Text(
+                  amount,
+                  style: TextStyle(
+                    fontWeight: isSummary ? FontWeight.bold : FontWeight.w600,
+                    color: isSummary ? Colors.blue.shade800 : Colors.black87,
+                    fontSize: isSummary ? 10 : 9,
+                  ),
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class FinancialData {
   final String period;
-  final String credit;
-  final String cash;
-  final String total;
-  final double rawCredit;
-  final double rawCash;
-  final double rawTotal;
+  final String creditAmount;
+  final String cashAmount;
+  final String totalAmount;
+  final double rawCreditAmount;
+  final double rawCashAmount;
+  final double rawTotalAmount;
+  final int cashCount;
+  final int creditCount;
+  final int totalCount;
+  final bool isSummary;
 
   const FinancialData({
     required this.period,
-    required this.credit,
-    required this.cash,
-    required this.total,
-    this.rawCredit = 0,
-    this.rawCash = 0,
-    this.rawTotal = 0,
+    required this.creditAmount,
+    required this.cashAmount,
+    required this.totalAmount,
+    this.rawCreditAmount = 0,
+    this.rawCashAmount = 0,
+    this.rawTotalAmount = 0,
+    this.cashCount = 0,
+    this.creditCount = 0,
+    this.totalCount = 0,
+    this.isSummary = false,
   });
 }

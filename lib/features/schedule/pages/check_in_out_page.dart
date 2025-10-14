@@ -280,7 +280,7 @@ class _CheckInOutState extends State<CheckInOut> {
               : MediaQuery.of(context).padding.bottom, // Add padding for navigation bar
         ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 16,vertical: 10),
         child: Row(
           children: [
            

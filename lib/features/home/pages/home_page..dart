@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:kmh_my_app/features/home/widgets/billed_discharged_page.dart';
-import 'package:kmh_my_app/features/home/widgets/billed_page.dart';
+import 'package:kmh_my_app/features/home/widgets/dialysis_page.dart';
 import 'package:kmh_my_app/features/home/widgets/drawer_widget.dart';
 
 import '../../schedule/pages/schedule_page.dart';
@@ -186,7 +186,7 @@ class _HomePageState extends State<HomePage> {
                     ), 
                     SizedBox(width: size.width * 0.05),
                     Text(
-                      "Billed",
+                      "Dialysis",
                       style: TextStyle(
                         fontSize: 16,
                         color: Colors.black,
@@ -208,7 +208,7 @@ class _HomePageState extends State<HomePage> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) =>BilledDischargedPage()
+                      builder: (context) =>PharmacyPage()
                     ),
                   );
                 },
@@ -235,14 +235,14 @@ class _HomePageState extends State<HomePage> {
                         ),
                         child: 
                         Center(
-                          child: Icon(Icons.horizontal_split_outlined, color: Colors.white, size: MediaQuery.of(context).size.width * 0.07,),
+                          child: Icon(Icons.local_hospital_rounded, color: Colors.white, size: MediaQuery.of(context).size.width * 0.07,),
                        
                         ),
                       ),
                     ), 
                     SizedBox(width: size.width * 0.05),
                     Text(
-                      "Billed (DISCHARGED)",
+                      "Pharmacy",
                       style: TextStyle(
                         fontSize: 16,
                         color: Colors.black,
