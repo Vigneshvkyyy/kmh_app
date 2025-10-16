@@ -14,7 +14,7 @@ class PharmacyPage extends StatefulWidget {
 }
 
 class _PharmacyPageState extends State<PharmacyPage> {
-  int selectedIndex = 11;
+  int selectedIndex = 0;
   late List<String> years;
   bool isHorizontalView = false;
   String selectedLocation = "Pallikaranai";
@@ -23,10 +23,19 @@ class _PharmacyPageState extends State<PharmacyPage> {
   bool isLoading = true;
   String errorMessage = '';
 
+  // Location mapping
+  final Map<String, String> locationCodes = {
+    "Pallikaranai": "300300",
+    "Adyar": "200300",
+    "Medavakkam": "500500",
+    "Siruseri": "900900",
+  };
+
   @override
   void initState() {
     super.initState();
-    years = List.generate(12, (i) => '${2014 + i} - ${2015 + i}');
+    // Generate years in reverse order (2025-2026 to 2014-2015)
+    years = List.generate(12, (i) => '${2025 - i} - ${2026 - i}');
     selectedYear = years[selectedIndex]; // Set initial selected year
     _fetchPharmacyData();
   }
@@ -43,8 +52,11 @@ class _PharmacyPageState extends State<PharmacyPage> {
       final year = selectedYear.split(' - ')[0];
       final month = "10"; // You can make this dynamic based on your needs
       
+      // Get location code from mapping
+      final locationCode = locationCodes[selectedLocation] ?? "300300";
+      
       // Construct the API URL - using the pharmacy API endpoint
-      final url = Uri.parse('http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/pharmacy/monthsummary/$month/$year/300300');
+      final url = Uri.parse('http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/pharmacy/monthsummary/$month/$year/$locationCode');
       
       // Make the GET request
       final response = await http.get(
@@ -162,6 +174,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
 
     showDialog(
       context: context,
+      barrierDismissible: true, // Allow closing by tapping outside
       builder: (context) => StatefulBuilder(
         builder: (context, setState) {
           return Dialog(
@@ -599,18 +612,34 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     final offset = renderBox.localToGlobal(Offset.zero);
 
     _overlayEntry = OverlayEntry(
-      builder: (context) => Positioned(
-        left: offset.dx,
-        top: offset.dy + size.height + 3,
-        width: size.width,
-        child: CompositedTransformFollower(
-          link: _layerLink,
-          showWhenUnlinked: false,
-          offset: Offset(0, size.height + 3),
-          child: Material(
-            elevation: 6,
-            borderRadius: BorderRadius.circular(12),
-            child: _buildDropdownItems(),
+      builder: (context) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () {
+          // Close dropdown when tapping outside
+          collapse();
+        },
+        child: Container(
+          color: Colors.transparent,
+          width: MediaQuery.of(context).size.width,
+          height: MediaQuery.of(context).size.height,
+          child: Stack(
+            children: [
+              // Dropdown content positioned using CompositedTransformFollower
+              Positioned(
+                left: 0,
+                top: 0,
+                child: CompositedTransformFollower(
+                  link: _layerLink,
+                  showWhenUnlinked: false,
+                  offset: Offset(0, size.height + 3),
+                  child: Material(
+                    elevation: 6,
+                    borderRadius: BorderRadius.circular(12),
+                    child: _buildDropdownItems(),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -659,64 +688,68 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
         : widget.items.length;
     final dropdownHeight = visibleItems * itemHeight;
 
-    return SizeTransition(
-      sizeFactor: _expandAnimation,
-      axisAlignment: -1.0,
-      child: FadeTransition(
-        opacity: _opacityAnimation,
-        child: Container(
-          height: dropdownHeight,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black12,
-                blurRadius: 6,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(
-              scrollbars: true,
+    return GestureDetector(
+      onTap: () {}, // Prevent closing when tapping on dropdown content
+      child: SizeTransition(
+        sizeFactor: _expandAnimation,
+        axisAlignment: -1.0,
+        child: FadeTransition(
+          opacity: _opacityAnimation,
+          child: Container(
+            width: MediaQuery.of(context).size.width * 0.4, // Fixed width for dropdown
+            height: dropdownHeight,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black12,
+                  blurRadius: 6,
+                  offset: Offset(0, 3),
+                ),
+              ],
             ),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                children: widget.items.map((item) {
-                  final isSelected = item == _selected;
-                  return Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => _select(item),
-                      child: Container(
-                        height: itemHeight,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                item,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                                  color: isSelected ? Colors.deepPurple : Colors.black87,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(
+                scrollbars: true,
+              ),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Column(
+                  children: widget.items.map((item) {
+                    final isSelected = item == _selected;
+                    return Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => _select(item),
+                        child: Container(
+                          height: itemHeight,
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  item,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 10,
+                                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                                    color: isSelected ? Colors.deepPurple : Colors.black87,
+                                  ),
                                 ),
                               ),
-                            ),
-                            if (isSelected)
-                              Icon(
-                                Icons.check,
-                                size: 14,
-                                color: Colors.deepPurple,
-                              ),
-                          ],
+                              if (isSelected)
+                                Icon(
+                                  Icons.check,
+                                  size: 14,
+                                  color: Colors.deepPurple,
+                                ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
+                    );
+                  }).toList(),
+                ),
               ),
             ),
           ),

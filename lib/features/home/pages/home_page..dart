@@ -3,7 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
 import 'package:kmh_my_app/features/home/widgets/billed_discharged_page.dart';
-import 'package:kmh_my_app/features/home/widgets/dialysis_page.dart';
+import 'package:kmh_my_app/features/home/widgets/dialysis_page.dart' hide PharmacyPage;
 import 'package:kmh_my_app/features/home/widgets/drawer_widget.dart';
 
 import '../../schedule/pages/schedule_page.dart';
@@ -152,7 +152,7 @@ class _HomePageState extends State<HomePage> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) =>BilledPage()
+                      builder: (context) =>DialysisPage()
                     ),
                   );
                 },
