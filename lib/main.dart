@@ -21,7 +21,7 @@ void main() {
         systemNavigationBarIconBrightness: Brightness.light,
       ),
     );
-
+    // app starts here
     runApp(const MyApp());
   });
 }
