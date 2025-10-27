@@ -1,10 +1,12 @@
-// ignore_for_file: deprecated_member_use, unnecessary_null_comparison
-
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:intl/intl.dart';
+import 'dart:ui' as ui; // Add this import for TextDirection
+
+import 'package:kmh_my_app/features/home/widgets/pharmacy_next_page.dart';
 
 class PharmacyPage extends StatefulWidget {
   const PharmacyPage({super.key});
@@ -18,7 +20,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
   late List<String> years;
   bool isHorizontalView = false;
   String selectedLocation = "Pallikaranai";
-  String selectedYear = "2025 - 2026"; // Default year
+  String selectedYear = "2025"; // Default year - single year only
   List<PharmacyData> pharmacyData = [];
   bool isLoading = true;
   String errorMessage = '';
@@ -30,11 +32,21 @@ class _PharmacyPageState extends State<PharmacyPage> {
     "Siruseri": "900900",
   };
 
+  // Get current month as two-digit string (e.g., "10" for October)
+  String get currentMonth {
+    return DateFormat('MM').format(DateTime.now());
+  }
+
+  // Get current month name (e.g., "October")
+  String get currentMonthName {
+    return DateFormat('MMMM').format(DateTime.now());
+  }
+
   @override
   void initState() {
     super.initState();
-    // Generate years in reverse order (2025-2026 to 2014-2015)
-    years = List.generate(12, (i) => '${2025 - i} - ${2026 - i}');
+    // Generate years in reverse order (2025 to 2014)
+    years = List.generate(12, (i) => '${2025 - i}');
     selectedYear = years[selectedIndex]; // Set initial selected year
     _fetchPharmacyData();
   }
@@ -47,9 +59,9 @@ class _PharmacyPageState extends State<PharmacyPage> {
     });
 
     try {
-      // Extract year and month from selectedYear (e.g., "2025 - 2026" -> 2025)
-      final year = selectedYear.split(' - ')[0];
-      final month = "10"; // You can make this dynamic based on your needs
+      // Use selectedYear directly (e.g., "2025")
+      final year = selectedYear;
+      final month = currentMonth; // Use current month dynamically
 
       // Get location code from mapping
       final locationCode = locationCodes[selectedLocation] ?? "300300";
@@ -58,6 +70,9 @@ class _PharmacyPageState extends State<PharmacyPage> {
       final url = Uri.parse(
         'http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/pharmacy/monthsummary/$month/$year/$locationCode',
       );
+
+      print('API URL: $url'); // Debug print
+      print('Current Month: $month ($currentMonthName)'); // Debug print
 
       // Make the GET request
       final response = await http.get(
@@ -155,16 +170,19 @@ class _PharmacyPageState extends State<PharmacyPage> {
   // Handle location cell click
   void _onLocationCellClicked(String location, PharmacyData data) {
     if (!data.isSummary) {
-      // Navigate to detailed page if needed
-      // Navigator.push(
-      //   context,
-      //   MaterialPageRoute(
-      //     builder: (context) => PharmacyDetailPage(
-      //       selectedLocation: location,
-      //       selectedYear: selectedYear,
-      //     ),
-      //   ),
-      // );
+      // Navigate to detailed page with current month
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => PharmacyNextPage(
+            selectedLocation: location,
+            selectedYear: selectedYear,
+            selectedMonth: currentMonth, // Pass current month to next page
+            monthName: currentMonthName, // Pass month name for display
+            locationCode: locationCodes[location] ?? "300300",
+          ),
+        ),
+      );
     }
   }
 
@@ -188,8 +206,10 @@ class _PharmacyPageState extends State<PharmacyPage> {
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.25,
-                minHeight: 140,
+                maxHeight:
+                    MediaQuery.of(context).size.height *
+                    0.3, // Increased max height
+                minHeight: 160, // Increased min height
                 minWidth: MediaQuery.of(context).size.width * 0.9,
                 maxWidth: MediaQuery.of(context).size.width * 0.9,
               ),
@@ -236,11 +256,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
                                   "Siruseri",
                                 ], // Removed Medavakkam
                                 onChanged: (value) {
-                                  if (value != null) {
-                                    setState(
-                                      () => tempSelectedLocation = value,
-                                    );
-                                  }
+                                  setState(() => tempSelectedLocation = value);
                                 },
                                 isExpanded: false,
                                 onExpand: () {
@@ -295,7 +311,8 @@ class _PharmacyPageState extends State<PharmacyPage> {
                       ],
                     ),
 
-                    const Spacer(),
+                    const SizedBox(height: 12), // Added spacing
+                    // Current Month Display
 
                     // Buttons
                     Row(
@@ -397,6 +414,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
             color: Colors.black,
           ),
         ),
+        // Removed the month text from appbar title
         actions: [
           // Rotate View Button
           IconButton(
@@ -521,6 +539,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
                       pharmacyData: pharmacyData,
                       selectedYear: selectedYear,
                       selectedLocation: selectedLocation,
+                      currentMonthName: currentMonthName,
                       isHorizontalView: true,
                       screenSize: screenSize,
                       onLocationCellClicked: _onLocationCellClicked,
@@ -535,6 +554,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
                 pharmacyData: pharmacyData,
                 selectedYear: selectedYear,
                 selectedLocation: selectedLocation,
+                currentMonthName: currentMonthName,
                 isHorizontalView: false,
                 screenSize: screenSize,
                 onLocationCellClicked: _onLocationCellClicked,
@@ -872,6 +892,7 @@ class PharmacyStyleTable extends StatelessWidget {
   final List<PharmacyData> pharmacyData;
   final String selectedYear;
   final String selectedLocation;
+  final String currentMonthName;
   final bool isHorizontalView;
   final Size screenSize;
   final Function(String, PharmacyData) onLocationCellClicked;
@@ -881,6 +902,7 @@ class PharmacyStyleTable extends StatelessWidget {
     required this.pharmacyData,
     required this.selectedYear,
     required this.selectedLocation,
+    required this.currentMonthName,
     required this.isHorizontalView,
     required this.screenSize,
     required this.onLocationCellClicked,
@@ -893,10 +915,13 @@ class PharmacyStyleTable extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header with Year and Location - FIXED with white text and same size
+          // Header with Year, Location, and Month - REDUCED HEIGHT
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.all(12),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: 10,
+            ), // Reduced vertical padding
             decoration: BoxDecoration(
               color: Colors.deepPurple,
               borderRadius: BorderRadius.circular(10),
@@ -904,20 +929,32 @@ class PharmacyStyleTable extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  selectedYear,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white, // Changed to white
-                  ),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      selectedYear, // Now shows only the selected year (e.g., "2025")
+                      style: const TextStyle(
+                        fontSize: 14, // Slightly smaller font
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      currentMonthName,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
                 ),
                 Text(
                   selectedLocation,
                   style: const TextStyle(
-                    fontSize: 16, // Same size as year text
-                    fontWeight: FontWeight.bold, // Same bold weight
-                    color: Colors.white, // Changed to white
+                    fontSize: 14, // Slightly smaller font
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
                   ),
                 ),
               ],
@@ -950,258 +987,559 @@ class PharmacyStyleTable extends StatelessWidget {
   }
 
   Widget _buildTable() {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: SingleChildScrollView(
-        scrollDirection: Axis.vertical,
-        physics: const BouncingScrollPhysics(),
-        child: _buildTableContent(),
-      ),
-    );
+    if (isHorizontalView) {
+      return _buildHorizontalTable();
+    } else {
+      return _buildVerticalTable();
+    }
   }
 
-  Widget _buildTableContent() {
-    // Calculate column widths based on content and orientation
-    final double locationColumnWidth = isHorizontalView
-        ? _calculateMaxLocationWidth() +
-              40 // Increased for horizontal
-        : _calculateMaxLocationWidth() + 15; // Decreased for vertical
+  Widget _buildHorizontalTable() {
+    final double locationColumnWidth = _calculateMaxLocationWidth() + 20;
+    final double amountColumnWidth = _calculateMaxAmountWidth() + 16;
 
-    final double amountColumnWidth = isHorizontalView
-        ? _calculateMaxAmountWidth() +
-              30 // Increased for horizontal
-        : _calculateMaxAmountWidth() + 12; // Decreased for vertical
+    // Calculate total width needed
+    final double totalWidth = locationColumnWidth + (amountColumnWidth * 5);
 
-    return DataTable(
-      columnSpacing: 0,
-      horizontalMargin: 0,
-      dividerThickness: 1.5,
-      dataRowMaxHeight: isHorizontalView ? 70 : 50, // Adjusted row height
-      headingRowHeight: isHorizontalView ? 60 : 45, // Adjusted heading height
-      headingTextStyle: TextStyle(
-        fontWeight: FontWeight.bold,
-        color: Colors.grey.shade800,
-        fontSize: isHorizontalView ? 14 : 11, // Adjusted font size
-      ),
-      dataTextStyle: TextStyle(
-        fontSize: isHorizontalView ? 13 : 10, // Adjusted font size
-        color: Colors.black87,
-        fontWeight: FontWeight.bold, // Added bold for all text
-      ),
-      columns: [
-        DataColumn(
-          label: Container(
-            width: locationColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: const Text(
-              'LOCATION',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
+    return Column(
+      children: [
+        // Fixed Header Row
+        SizedBox(
+          width: totalWidth,
+          child: _buildHorizontalHeader(locationColumnWidth, amountColumnWidth),
         ),
-        DataColumn(
-          label: Container(
-            width: amountColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: const Text(
-              'WALK-IN',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ),
-        DataColumn(
-          label: Container(
-            width: amountColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: const Text(
-              'OP',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ),
-        DataColumn(
-          label: Container(
-            width: amountColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: const Text(
-              'IP',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ),
-        DataColumn(
-          label: Container(
-            width: amountColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: const Text(
-              'DAYCARE',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-          ),
-        ),
-        DataColumn(
-          label: Container(
-            width: amountColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: const Text(
-              'TOTAL',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.bold),
+        // Scrollable Data Rows
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: SingleChildScrollView(
+              scrollDirection: Axis.vertical,
+              physics: const BouncingScrollPhysics(),
+              child: SizedBox(
+                width: totalWidth,
+                child: DataTable(
+                  columns: [
+                    DataColumn(label: Container()),
+                    DataColumn(label: Container()),
+                    DataColumn(label: Container()),
+                    DataColumn(label: Container()),
+                    DataColumn(label: Container()),
+                    DataColumn(label: Container()),
+                  ],
+                  columnSpacing: 0,
+                  horizontalMargin: 0,
+                  dividerThickness: 1.5,
+                  dataRowMaxHeight: 70,
+                  headingRowHeight:
+                      0, // No header row since we have fixed header
+                  dataTextStyle: const TextStyle(
+                    fontSize: 11,
+                    color: Colors.black87,
+                    fontWeight: FontWeight.normal,
+                  ),
+                  rows: pharmacyData.asMap().entries.map((entry) {
+                    final index = entry.key;
+                    final data = entry.value;
+                    final isSummary = data.isSummary;
+                    final bool isEvenRow = index % 2 == 0;
+                    final Color rowColor = isEvenRow
+                        ? Colors.grey.shade100
+                        : Colors.grey.shade300;
+
+                    return DataRow(
+                      color: WidgetStateProperty.resolveWith<Color?>((states) {
+                        if (isSummary) {
+                          return Colors.blue.shade50;
+                        }
+                        return rowColor;
+                      }),
+                      cells: [
+                        DataCell(
+                          // Make location cell clickable
+                          InkWell(
+                            onTap: () =>
+                                onLocationCellClicked(data.location, data),
+                            child: Container(
+                              width: locationColumnWidth,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 12,
+                              ),
+                              child: Text(
+                                data.location,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontWeight: isSummary
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  color: isSummary
+                                      ? Colors.blue.shade800
+                                      : Colors.black87,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Container(
+                            width: amountColumnWidth,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 12,
+                            ),
+                            child: Text(
+                              data.walkInAmt,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontWeight: isSummary
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                color: isSummary
+                                    ? Colors.blue.shade800
+                                    : Colors.black87,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Container(
+                            width: amountColumnWidth,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 12,
+                            ),
+                            child: Text(
+                              data.opAmt,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontWeight: isSummary
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                color: isSummary
+                                    ? Colors.blue.shade800
+                                    : Colors.black87,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Container(
+                            width: amountColumnWidth,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 12,
+                            ),
+                            child: Text(
+                              data.ipAmt,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontWeight: isSummary
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                color: isSummary
+                                    ? Colors.blue.shade800
+                                    : Colors.black87,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Container(
+                            width: amountColumnWidth,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 12,
+                            ),
+                            child: Text(
+                              data.daycareAmt,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontWeight: isSummary
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                color: isSummary
+                                    ? Colors.blue.shade800
+                                    : Colors.black87,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ),
+                        DataCell(
+                          Container(
+                            width: amountColumnWidth,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 12,
+                            ),
+                            child: Text(
+                              data.totalAmt,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontWeight: isSummary
+                                    ? FontWeight.bold
+                                    : FontWeight.normal,
+                                color: isSummary
+                                    ? Colors.blue.shade800
+                                    : Colors.black87,
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  }).toList(),
+                ),
+              ),
             ),
           ),
         ),
       ],
-      rows: pharmacyData.map((data) {
-        final isSummary = data.isSummary;
+    );
+  }
 
-        return DataRow(
-          color: MaterialStateProperty.resolveWith<Color?>((
-            Set<MaterialState> states,
-          ) {
-            if (isSummary) {
-              return Colors.blue.shade50; // Summary row background
-            }
-            return Colors.white; // Default background
-          }),
-          cells: [
-            DataCell(
-              Container(
-                width: locationColumnWidth,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                child: isSummary
-                    ? Text(
-                        data.location,
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Colors.blue.shade800,
-                          fontSize: isHorizontalView ? 13 : 10, // Adjusted size
-                        ),
-                      )
-                    : Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.deepPurple.withOpacity(0.08),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: Colors.deepPurple.withOpacity(0.3),
-                            width: 1,
-                          ),
-                        ),
-                        child: Text(
-                          data.location,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold, // Added bold
-                            color: Colors.deepPurple,
-                            fontSize: isHorizontalView
-                                ? 12
-                                : 9, // Adjusted size
-                          ),
-                        ),
-                      ),
+  Widget _buildHorizontalHeader(
+    double locationColumnWidth,
+    double amountColumnWidth,
+  ) {
+    return Container(
+      child: Row(
+        children: [
+          // Location Header
+          Container(
+            width: locationColumnWidth,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade800,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(8),
               ),
             ),
-            DataCell(
-              Container(
-                width: amountColumnWidth,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  data.walkInAmt,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold, // Added bold
-                    color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                    fontSize: isHorizontalView ? 13 : 10, // Adjusted size
+            child: const Text(
+              'LOCATION',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+                fontSize: 11,
+              ),
+            ),
+          ),
+          // Amount Headers
+          _buildHorizontalAmountHeader('WALK-IN', amountColumnWidth),
+          _buildHorizontalAmountHeader('OP', amountColumnWidth),
+          _buildHorizontalAmountHeader('IP', amountColumnWidth),
+          _buildHorizontalAmountHeader('DAYCARE', amountColumnWidth),
+          Container(
+            width: amountColumnWidth,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade800,
+              borderRadius: const BorderRadius.only(
+                topRight: Radius.circular(8),
+              ),
+            ),
+            child: const Text(
+              'TOTAL',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+                fontSize: 11,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHorizontalAmountHeader(String title, double width) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      decoration: BoxDecoration(color: Colors.grey.shade800),
+      child: Text(
+        title,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+          fontSize: 11,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVerticalTable() {
+    final double locationColumnWidth = _calculateMaxLocationWidth() + 20;
+    final double amountColumnWidth = _calculateMaxAmountWidth() + 16;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Fixed Location Column
+        Container(
+          decoration: BoxDecoration(
+            border: Border(
+              right: BorderSide(
+                color: Colors.transparent,
+                width: 0,
+              ), // Transparent border
+            ),
+          ),
+          child: _buildLocationColumn(locationColumnWidth),
+        ),
+        // Scrollable Amount Columns
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Fixed Header Row for Amount Columns
+                Container(
+                  height: 45, // Same as headingRowHeight
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade800,
+                    borderRadius: const BorderRadius.only(
+                      topRight: Radius.circular(8),
+                    ),
                   ),
+                  child: _buildAmountHeaders(amountColumnWidth),
                 ),
-              ),
+                // Scrollable Data Rows - WITHOUT bottom border for the last row
+                _buildAmountDataRows(amountColumnWidth),
+              ],
             ),
-            DataCell(
-              Container(
-                width: amountColumnWidth,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  data.opAmt,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold, // Added bold
-                    color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                    fontSize: isHorizontalView ? 13 : 10, // Adjusted size
-                  ),
-                ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAmountHeaders(double amountColumnWidth) {
+    return Row(
+      children: [
+        _buildAmountHeaderCell('WALK-IN', amountColumnWidth),
+        _buildAmountHeaderCell('OP', amountColumnWidth),
+        _buildAmountHeaderCell('IP', amountColumnWidth),
+        _buildAmountHeaderCell('DAYCARE', amountColumnWidth),
+        _buildAmountHeaderCell('TOTAL', amountColumnWidth),
+      ],
+    );
+  }
+
+  Widget _buildAmountHeaderCell(String title, double width) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      child: Text(
+        title,
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          fontWeight: FontWeight.bold,
+          color: Colors.white,
+          fontSize: 11,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAmountDataRows(double amountColumnWidth) {
+    return Column(
+      children: pharmacyData.asMap().entries.map((entry) {
+        final index = entry.key;
+        final data = entry.value;
+        final isSummary = data.isSummary;
+        final bool isEvenRow = index % 2 == 0;
+        final Color rowColor = isEvenRow
+            ? Colors.grey.shade100
+            : Colors.grey.shade300;
+        final bool isLastRow = index == pharmacyData.length - 1;
+
+        return Container(
+          height: 50, // Fixed row height to match location column
+          color: isSummary ? Colors.blue.shade50 : rowColor,
+          child: Row(
+            children: [
+              _buildAmountDataCell(
+                data.walkInAmt,
+                amountColumnWidth,
+                isSummary,
+                isLastRow,
               ),
-            ),
-            DataCell(
-              Container(
-                width: amountColumnWidth,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  data.ipAmt,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold, // Added bold
-                    color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                    fontSize: isHorizontalView ? 13 : 10, // Adjusted size
-                  ),
-                ),
+              _buildAmountDataCell(
+                data.opAmt,
+                amountColumnWidth,
+                isSummary,
+                isLastRow,
               ),
-            ),
-            DataCell(
-              Container(
-                width: amountColumnWidth,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  data.daycareAmt,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold, // Added bold
-                    color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                    fontSize: isHorizontalView ? 13 : 10, // Adjusted size
-                  ),
-                ),
+              _buildAmountDataCell(
+                data.ipAmt,
+                amountColumnWidth,
+                isSummary,
+                isLastRow,
               ),
-            ),
-            DataCell(
-              Container(
-                width: amountColumnWidth,
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  data.totalAmt,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold, // Added bold
-                    color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                    fontSize: isHorizontalView ? 13 : 10, // Adjusted size
-                  ),
-                ),
+              _buildAmountDataCell(
+                data.daycareAmt,
+                amountColumnWidth,
+                isSummary,
+                isLastRow,
               ),
-            ),
-          ],
+              _buildAmountDataCell(
+                data.totalAmt,
+                amountColumnWidth,
+                isSummary,
+                isLastRow,
+              ),
+            ],
+          ),
         );
       }).toList(),
     );
   }
 
+  Widget _buildAmountDataCell(
+    String value,
+    double width,
+    bool isSummary,
+    bool isLastRow,
+  ) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(
+          right: BorderSide(
+            color: Colors.transparent,
+            width: 0,
+          ), // Transparent border
+          bottom: isLastRow
+              ? BorderSide
+                    .none // Remove bottom border for last row
+              : BorderSide(
+                  color: Colors.transparent,
+                  width: 0,
+                ), // Transparent border
+        ),
+      ),
+      child: Text(
+        value,
+        textAlign: TextAlign.center,
+        style: TextStyle(
+          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
+          color: isSummary ? Colors.blue.shade800 : Colors.black87,
+          fontSize: 10,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLocationColumn(double locationColumnWidth) {
+    return SizedBox(
+      width: locationColumnWidth,
+      child: Column(
+        children: [
+          // Header
+          Container(
+            width: locationColumnWidth,
+            height: 45, // Same height as amount headers
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade800,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(8),
+              ),
+            ),
+            child: const Text(
+              'LOCATION',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+                fontSize: 11,
+              ),
+            ),
+          ),
+          // Rows - WITHOUT bottom border for the last row
+          ...pharmacyData.asMap().entries.map((entry) {
+            final index = entry.key;
+            final data = entry.value;
+            final isSummary = data.isSummary;
+            final bool isEvenRow = index % 2 == 0;
+            final Color rowColor = isEvenRow
+                ? Colors.grey.shade100
+                : Colors.grey.shade300;
+            final bool isLastRow = index == pharmacyData.length - 1;
+
+            return Container(
+              height: 50, // Fixed row height
+              width: locationColumnWidth,
+              decoration: BoxDecoration(
+                color: isSummary ? Colors.blue.shade50 : rowColor,
+                border: Border(
+                  bottom: isLastRow
+                      ? BorderSide
+                            .none // Remove bottom border for last row
+                      : BorderSide(
+                          color: Colors.transparent,
+                          width: 0,
+                        ), // Transparent border
+                ),
+              ),
+              child: InkWell(
+                onTap: () => onLocationCellClicked(data.location, data),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    child: Text(
+                      data.location,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontWeight: isSummary
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                        color: isSummary
+                            ? Colors.blue.shade800
+                            : Colors.black87,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
   // Calculate maximum width needed for location column
   double _calculateMaxLocationWidth() {
-    double maxWidth = isHorizontalView ? 100.0 : 80.0; // Adjusted min width
-    final textStyle = TextStyle(fontSize: isHorizontalView ? 13 : 10);
-    final textPainter = TextPainter(textDirection: TextDirection.ltr);
+    double maxWidth = isHorizontalView
+        ? 120.0
+        : 100.0; // Increased for horizontal
+    final textStyle = TextStyle(fontSize: isHorizontalView ? 12 : 10);
+    final textPainter = TextPainter(
+      textDirection: ui.TextDirection.ltr,
+    ); // Fixed: use ui.TextDirection.ltr
 
     for (var data in pharmacyData) {
       textPainter.text = TextSpan(text: data.location, style: textStyle);
       textPainter.layout();
-      maxWidth = Math.max(maxWidth, textPainter.width + 20); // Add padding
+      maxWidth = Math.max(
+        maxWidth,
+        textPainter.width + 24,
+      ); // Increased padding
     }
 
     return maxWidth;
@@ -1209,9 +1547,13 @@ class PharmacyStyleTable extends StatelessWidget {
 
   // Calculate maximum width needed for amount columns
   double _calculateMaxAmountWidth() {
-    double maxWidth = isHorizontalView ? 85.0 : 65.0; // Adjusted min width
-    final textStyle = TextStyle(fontSize: isHorizontalView ? 13 : 10);
-    final textPainter = TextPainter(textDirection: TextDirection.ltr);
+    double maxWidth = isHorizontalView
+        ? 100.0
+        : 80.0; // Increased for horizontal
+    final textStyle = TextStyle(fontSize: isHorizontalView ? 12 : 10);
+    final textPainter = TextPainter(
+      textDirection: ui.TextDirection.ltr,
+    ); // Fixed: use ui.TextDirection.ltr
 
     // Check all amount fields
     for (var data in pharmacyData) {
@@ -1226,7 +1568,10 @@ class PharmacyStyleTable extends StatelessWidget {
       for (var amount in amounts) {
         textPainter.text = TextSpan(text: amount, style: textStyle);
         textPainter.layout();
-        maxWidth = Math.max(maxWidth, textPainter.width + 16); // Add padding
+        maxWidth = Math.max(
+          maxWidth,
+          textPainter.width + 20,
+        ); // Increased padding
       }
     }
 
@@ -1245,6 +1590,7 @@ class PharmacyData {
   final double rawOpAmt;
   final double rawIpAmt;
   final double rawDaycareAmt;
+
   final double rawTotalAmt;
   final bool isSummary;
 

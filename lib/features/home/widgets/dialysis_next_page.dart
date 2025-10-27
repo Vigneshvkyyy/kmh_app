@@ -1,7 +1,6 @@
 // ignore_for_file: deprecated_member_use, unnecessary_null_comparison
 
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
@@ -28,8 +27,8 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   String errorMessage = '';
   bool isHorizontalView = false;
   String selectedLocation = "Pallikaranai";
-  String selectedYear = "2025 - 2026";
-  late List<String> years;
+  String selectedMonth = "January";
+  late List<String> months;
   int selectedIndex = 0;
 
   // Scroll controllers for synchronized scrolling
@@ -40,14 +39,29 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   final Map<String, String> locationEndpoints = {
     "Pallikaranai": "300300",
     "Siruseri": "900900",
+    "Adyar": "400400", // Added Adyar
+    "Medavakkam": "500500", // Added Medavakkam
   };
 
   @override
   void initState() {
     super.initState();
-    // Generate years in descending order: 2025-2026 to 2014-2015
-    years = List.generate(12, (i) => '${2025 - i} - ${2026 - i}');
-    selectedYear = widget.selectedYear;
+    // Generate months
+    months = [
+      "January",
+      "February",
+      "March",
+      "April",
+      "May",
+      "June",
+      "July",
+      "August",
+      "September",
+      "October",
+      "November",
+      "December",
+    ];
+    selectedMonth = widget.selectedMonth;
     selectedLocation = widget.selectedLocation;
 
     // Setup scroll synchronization
@@ -56,17 +70,29 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
     _fetchDailyData();
   }
 
-  // Setup synchronized scrolling between date column and data columns
+  // FIXED: Improved scroll synchronization without delay
   void _setupScrollSync() {
     _dateScrollController.addListener(() {
-      if (_dateScrollController.offset != _dataScrollController.offset) {
-        _dataScrollController.jumpTo(_dateScrollController.offset);
+      if (_dateScrollController.hasClients &&
+          _dataScrollController.hasClients) {
+        final dateOffset = _dateScrollController.offset;
+        final dataOffset = _dataScrollController.offset;
+
+        if ((dateOffset - dataOffset).abs() > 1.0) {
+          _dataScrollController.jumpTo(dateOffset);
+        }
       }
     });
 
     _dataScrollController.addListener(() {
-      if (_dataScrollController.offset != _dateScrollController.offset) {
-        _dateScrollController.jumpTo(_dataScrollController.offset);
+      if (_dataScrollController.hasClients &&
+          _dateScrollController.hasClients) {
+        final dataOffset = _dataScrollController.offset;
+        final dateOffset = _dateScrollController.offset;
+
+        if ((dataOffset - dateOffset).abs() > 1.0) {
+          _dateScrollController.jumpTo(dataOffset);
+        }
       }
     });
   }
@@ -87,10 +113,10 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 
     try {
       // Extract year from selectedYear (e.g., "2025 - 2026" -> 2025)
-      final year = selectedYear.split(' - ')[0];
+      final year = widget.selectedYear.split(' - ')[0];
 
       // FIXED: Convert month name to number with better handling
-      final monthNumber = _getMonthNumber(widget.selectedMonth);
+      final monthNumber = _getMonthNumber(selectedMonth);
 
       // Get endpoint based on selected location
       final endpoint = locationEndpoints[selectedLocation] ?? "300300";
@@ -155,6 +181,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
       'Feb': '02',
       'Mar': '03',
       'Apr': '04',
+      // ignore: equal_keys_in_map
       'May': '05',
       'Jun': '06',
       'Jul': '07',
@@ -197,7 +224,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
       final totalAmount = _parseAmount(item['TotalAmount'] ?? 0);
       final cashCount = _parseInt(item['CashCnt'] ?? 0);
       final creditCount = _parseInt(item['CreditCnt'] ?? 0);
-      final totalCount = _parseInt(item['TotalCnt'] ?? 0);
+      final totalCount = _parseInt(item['Total'] ?? 0);
 
       // Determine if this is a summary row
       final isSummary =
@@ -267,10 +294,10 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 
   void _showFilterDialog(BuildContext context) {
     String tempSelectedLocation = selectedLocation;
-    String tempSelectedYear = selectedYear;
-    int tempSelectedIndex = years.indexOf(selectedYear);
+    String tempSelectedMonth = selectedMonth;
+    int tempSelectedIndex = months.indexOf(selectedMonth);
 
-    final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
+    final GlobalKey<_AnimatedFancyDropdownState> monthDropdownKey = GlobalKey();
     final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
         GlobalKey();
 
@@ -333,9 +360,9 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                 },
                                 isExpanded: false,
                                 onExpand: () {
-                                  yearDropdownKey.currentState?.collapse();
+                                  monthDropdownKey.currentState?.collapse();
                                 },
-                                otherDropdownKeys: [yearDropdownKey],
+                                otherDropdownKeys: [monthDropdownKey],
                                 maxDropdownHeight: 120,
                               ),
                             ],
@@ -349,7 +376,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
-                                'Year',
+                                'Month',
                                 style: TextStyle(
                                   fontWeight: FontWeight.w500,
                                   color: Colors.black87,
@@ -358,14 +385,14 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                               ),
                               const SizedBox(height: 6),
                               AnimatedFancyDropdown(
-                                key: yearDropdownKey,
-                                selectedValue: tempSelectedYear,
-                                items: years,
+                                key: monthDropdownKey,
+                                selectedValue: tempSelectedMonth,
+                                items: months,
                                 onChanged: (value) {
-                                  final newIndex = years.indexOf(value);
+                                  final newIndex = months.indexOf(value);
                                   if (newIndex != -1) {
                                     setState(() {
-                                      tempSelectedYear = value;
+                                      tempSelectedMonth = value;
                                       tempSelectedIndex = newIndex;
                                     });
                                   }
@@ -415,7 +442,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                             onPressed: () {
                               setState(() {
                                 selectedLocation = tempSelectedLocation;
-                                selectedYear = tempSelectedYear;
+                                selectedMonth = tempSelectedMonth;
                                 selectedIndex = tempSelectedIndex;
                               });
                               Navigator.of(context).pop();
@@ -475,7 +502,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
         centerTitle: true,
         elevation: 3,
         title: Text(
-          'Dialysis - ${widget.selectedMonth}',
+          'Dialysis - (DV)',
           style: const TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 13,
@@ -590,9 +617,9 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   }
 
   Widget _buildHorizontalRotatedView(Size screenSize) {
-    return Container(
+    return SizedBox(
       key: ValueKey(
-        "horizontal_rotated_${widget.selectedMonth}_${widget.selectedYear}_${DateTime.now().millisecondsSinceEpoch}",
+        "horizontal_rotated_${selectedMonth}_${widget.selectedYear}_${DateTime.now().millisecondsSinceEpoch}",
       ),
       width: screenSize.width,
       height: screenSize.height,
@@ -603,8 +630,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
           height: screenSize.width,
           child: HorizontalDailyTable(
             dailyData: dailyData,
-            selectedMonth: widget.selectedMonth,
-            selectedYear: selectedYear,
+            selectedMonth: selectedMonth,
             selectedLocation: selectedLocation,
           ),
         ),
@@ -615,6 +641,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   Widget _buildVerticalDailyView(Size screenSize) {
     return Column(
       children: [
+        // UPDATED: Header with Month only and Location in single row
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(16),
@@ -637,20 +664,23 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              // Month only (no year)
               Text(
-                '${widget.selectedMonth} ${selectedYear.split(' - ')[0]}',
+                selectedMonth,
                 style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
                   color: Colors.white,
                 ),
               ),
+
+              // Location
               Text(
                 selectedLocation,
                 style: const TextStyle(
-                  fontSize: 14,
-                  color: Colors.white,
+                  fontSize: 16,
                   fontWeight: FontWeight.w500,
+                  color: Colors.white,
                 ),
               ),
             ],
@@ -682,273 +712,250 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   }
 
   Widget _buildVerticalTableWithSyncScroll() {
-    return Row(
-      children: [
-        Container(
-          width: 60,
-          decoration: BoxDecoration(
-            border: Border(
-              right: BorderSide(color: Colors.grey.shade300, width: 1),
-            ),
-          ),
-          child: Column(
-            children: [
-              Container(
-                height: 40,
-                color: Colors.grey.shade50,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 4,
-                  vertical: 12,
-                ),
-                child: const Text(
-                  'DATE',
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 10,
-                    color: Colors.black87,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: _dateScrollController,
-                  physics: const BouncingScrollPhysics(),
-                  child: Column(
-                    children: dailyData.map((data) {
-                      final isSummary = data.isSummary;
-                      return Container(
-                        height: 32,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 4,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSummary ? Colors.blue.shade50 : Colors.white,
-                          border: Border(
-                            bottom: BorderSide(
-                              color: Colors.grey.shade200,
-                              width: 0.5,
-                            ),
-                          ),
-                        ),
-                        child: Text(
-                          data.date,
-                          style: TextStyle(
-                            fontWeight: isSummary
-                                ? FontWeight.bold
-                                : FontWeight.w600,
-                            color: isSummary
-                                ? Colors.blue.shade800
-                                : Colors.black87,
-                            fontSize: isSummary ? 10 : 9,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final availableWidth = constraints.maxWidth;
 
-        Expanded(
-          child: Column(
-            children: [
-              Container(
-                height: 40,
-                color: Colors.grey.shade50,
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: const [
-                    SizedBox(
-                      width: 35,
-                      child: Text(
-                        'CASH\nCNT',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 9,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 55,
-                      child: Text(
-                        'CASH\nAMT',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 9,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 35,
-                      child: Text(
-                        'CREDIT\nCNT',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 9,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 55,
-                      child: Text(
-                        'CREDIT\nAMT',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 9,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 35,
-                      child: Text(
-                        'TOTAL\nCNT',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 9,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ),
-                    SizedBox(
-                      width: 55,
-                      child: Text(
-                        'TOTAL\nAMT',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 9,
-                          color: Colors.black87,
-                        ),
-                      ),
-                    ),
-                  ],
+        // FIXED: More generous column widths to prevent overflow
+        final double dateColumnWidth = availableWidth * 0.25; // 25% for dates
+        final double remainingWidth = availableWidth - dateColumnWidth;
+
+        // Distribute remaining width equally among the 6 data columns
+        final double dataColumnWidth = remainingWidth / 6;
+
+        return Row(
+          children: [
+            // Date Column - Fixed width with alternating colors
+            Container(
+              width: dateColumnWidth,
+              decoration: BoxDecoration(
+                border: Border(
+                  right: BorderSide(color: Colors.grey.shade300, width: 1),
                 ),
               ),
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: _dataScrollController,
-                  physics: const BouncingScrollPhysics(),
-                  child: Column(
-                    children: dailyData.map((data) {
-                      final isSummary = data.isSummary;
-                      return Container(
-                        height: 32,
-                        padding: const EdgeInsets.symmetric(horizontal: 4),
-                        decoration: BoxDecoration(
-                          color: isSummary ? Colors.blue.shade50 : Colors.white,
-                          border: Border(
-                            bottom: BorderSide(
-                              color: Colors.grey.shade200,
-                              width: 0.5,
-                            ),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            SizedBox(
-                              width: 35,
-                              child: Center(
-                                child: Text(
-                                  _formatCount(data.cashCount),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 55,
-                              child: Center(
-                                child: Text(
-                                  data.cashAmount,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 35,
-                              child: Center(
-                                child: Text(
-                                  _formatCount(data.creditCount),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 55,
-                              child: Center(
-                                child: Text(
-                                  data.creditAmount,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 35,
-                              child: Center(
-                                child: Text(
-                                  _formatCount(data.totalCount),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 55,
-                              child: Center(
-                                child: Text(
-                                  data.totalAmount,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }).toList(),
+              child: Column(
+                children: [
+                  // Header - Changed to deep purple
+                  Container(
+                    height: 40,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.deepPurple.shade600,
+                          Colors.deepPurple.shade800,
+                        ],
+                      ),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'DATE',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900, // Bold w900
+                        fontSize: 10,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
-                ),
+                  // Date List with alternating colors
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: _dateScrollController,
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
+                        children: dailyData.asMap().entries.map((entry) {
+                          final index = entry.key;
+                          final data = entry.value;
+                          final isSummary = data.isSummary;
+
+                          // Alternating colors: even index = light grey, odd index = dark grey
+                          final backgroundColor = index % 2 == 0
+                              ? Colors
+                                    .grey
+                                    .shade100 // Light grey
+                              : Colors.grey.shade300; // Dark grey
+
+                          return Container(
+                            height: 32,
+                            padding: const EdgeInsets.symmetric(horizontal: 4),
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: isSummary
+                                  ? Colors.blue.shade50
+                                  : backgroundColor,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: Colors.grey.shade200,
+                                  width: 0.5,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              data.date,
+                              style: TextStyle(
+                                fontWeight: isSummary
+                                    ? FontWeight.bold
+                                    : FontWeight.w600,
+                                color: isSummary
+                                    ? Colors.blue.shade800
+                                    : Colors.black87,
+                                fontSize: isSummary ? 10 : 9,
+                              ),
+                              textAlign: TextAlign.center,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
+
+            // Data Columns - Flexible width
+            Expanded(
+              child: Column(
+                children: [
+                  // Header Row with deep purple background
+                  Container(
+                    height: 40,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.deepPurple.shade600,
+                          Colors.deepPurple.shade800,
+                        ],
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        _buildHeaderCell('CASH\nCNT', dataColumnWidth),
+                        _buildHeaderCell('CASH\nAMT', dataColumnWidth),
+                        _buildHeaderCell('CREDIT\nCNT', dataColumnWidth),
+                        _buildHeaderCell('CREDIT\nAMT', dataColumnWidth),
+                        _buildHeaderCell('TOTAL\nCNT', dataColumnWidth),
+                        _buildHeaderCell('TOTAL\nAMT', dataColumnWidth),
+                      ],
+                    ),
+                  ),
+                  // Data Rows with alternating colors
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: _dataScrollController,
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
+                        children: dailyData.asMap().entries.map((entry) {
+                          final index = entry.key;
+                          final data = entry.value;
+                          final isSummary = data.isSummary;
+
+                          // Alternating colors: even index = light grey, odd index = dark grey
+                          final backgroundColor = index % 2 == 0
+                              ? Colors
+                                    .grey
+                                    .shade100 // Light grey
+                              : Colors.grey.shade300; // Dark grey
+
+                          return Container(
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: isSummary
+                                  ? Colors.blue.shade50
+                                  : backgroundColor,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: Colors.grey.shade200,
+                                  width: 0.5,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                _buildDataCell(
+                                  _formatCount(data.cashCount),
+                                  dataColumnWidth,
+                                  isSummary,
+                                ),
+                                _buildDataCell(
+                                  data.cashAmount,
+                                  dataColumnWidth,
+                                  isSummary,
+                                ),
+                                _buildDataCell(
+                                  _formatCount(data.creditCount),
+                                  dataColumnWidth,
+                                  isSummary,
+                                ),
+                                _buildDataCell(
+                                  data.creditAmount,
+                                  dataColumnWidth,
+                                  isSummary,
+                                ),
+                                _buildDataCell(
+                                  _formatCount(data.totalCount),
+                                  dataColumnWidth,
+                                  isSummary,
+                                ),
+                                _buildDataCell(
+                                  data.totalAmount,
+                                  dataColumnWidth,
+                                  isSummary,
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  // Helper method to build header cells
+  Widget _buildHeaderCell(String text, double width) {
+    return SizedBox(
+      width: width,
+      child: Center(
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontWeight: FontWeight.w900, // Bold w900
+            fontSize: 9,
+            color: Colors.white, // White text on dark background
           ),
         ),
-      ],
+      ),
+    );
+  }
+
+  // Helper method to build data cells
+  Widget _buildDataCell(String text, double width, bool isSummary) {
+    return SizedBox(
+      width: width,
+      child: Center(
+        child: Text(
+          text,
+          style: TextStyle(
+            fontWeight: FontWeight.w900, // Bold w900 for amounts
+            color: Colors.black87, // Dark black color
+            fontSize: 9,
+          ),
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
     );
   }
 }
@@ -956,14 +963,12 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 class HorizontalDailyTable extends StatelessWidget {
   final List<DailyFinancialData> dailyData;
   final String selectedMonth;
-  final String selectedYear;
   final String selectedLocation;
 
   const HorizontalDailyTable({
     super.key,
     required this.dailyData,
     required this.selectedMonth,
-    required this.selectedYear,
     required this.selectedLocation,
   });
 
@@ -975,6 +980,7 @@ class HorizontalDailyTable extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
+        // UPDATED: Header with Month only and Location in single row
         Container(
           width: double.infinity,
           padding: const EdgeInsets.all(16),
@@ -997,20 +1003,23 @@ class HorizontalDailyTable extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
+              // Month only (no year)
               Text(
-                '${selectedMonth} ${selectedYear.split(' - ')[0]}',
+                selectedMonth,
                 style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
                   color: Colors.white,
                 ),
               ),
+
+              // Location
               Text(
                 selectedLocation,
                 style: const TextStyle(
-                  fontSize: 14,
-                  color: Colors.white70,
+                  fontSize: 16,
                   fontWeight: FontWeight.w500,
+                  color: Colors.white,
                 ),
               ),
             ],
@@ -1024,7 +1033,11 @@ class HorizontalDailyTable extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
           margin: const EdgeInsets.symmetric(horizontal: 12),
           decoration: BoxDecoration(
-            color: Colors.grey.shade50,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Colors.deepPurple.shade600, Colors.deepPurple.shade800],
+            ),
             border: Border.all(color: Colors.grey.shade300, width: 1),
             borderRadius: const BorderRadius.only(
               topLeft: Radius.circular(8),
@@ -1038,9 +1051,9 @@ class HorizontalDailyTable extends StatelessWidget {
                 child: Text(
                   'DATE',
                   style: TextStyle(
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w900, // Bold w900
                     fontSize: 11,
-                    color: Colors.grey.shade700,
+                    color: Colors.white, // White text on dark background
                   ),
                 ),
               ),
@@ -1053,54 +1066,54 @@ class HorizontalDailyTable extends StatelessWidget {
                       'CASH\nCNT',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w900, // Bold w900
                         fontSize: 10,
-                        color: Colors.grey.shade700,
+                        color: Colors.white, // White text on dark background
                       ),
                     ),
                     Text(
                       'CASH\nAMT',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w900, // Bold w900
                         fontSize: 10,
-                        color: Colors.grey.shade700,
+                        color: Colors.white, // White text on dark background
                       ),
                     ),
                     Text(
                       'CREDIT\nCNT',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w900, // Bold w900
                         fontSize: 10,
-                        color: Colors.grey.shade700,
+                        color: Colors.white, // White text on dark background
                       ),
                     ),
                     Text(
                       'CREDIT\nAMT',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w900, // Bold w900
                         fontSize: 10,
-                        color: Colors.grey.shade700,
+                        color: Colors.white, // White text on dark background
                       ),
                     ),
                     Text(
                       'TOTAL\nCNT',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w900, // Bold w900
                         fontSize: 10,
-                        color: Colors.grey.shade700,
+                        color: Colors.white, // White text on dark background
                       ),
                     ),
                     Text(
                       'TOTAL\nAMT',
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w900, // Bold w900
                         fontSize: 10,
-                        color: Colors.grey.shade700,
+                        color: Colors.white, // White text on dark background
                       ),
                     ),
                   ],
@@ -1128,6 +1141,13 @@ class HorizontalDailyTable extends StatelessWidget {
                 final data = dailyData[index];
                 final isSummary = data.isSummary;
 
+                // Alternating colors for horizontal view too
+                final backgroundColor = index % 2 == 0
+                    ? Colors
+                          .grey
+                          .shade100 // Light grey
+                    : Colors.grey.shade300; // Dark grey
+
                 return Container(
                   height: 34,
                   padding: const EdgeInsets.symmetric(
@@ -1135,7 +1155,7 @@ class HorizontalDailyTable extends StatelessWidget {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: isSummary ? Colors.blue.shade50 : Colors.white,
+                    color: isSummary ? Colors.blue.shade50 : backgroundColor,
                     border: Border(
                       bottom: BorderSide(
                         color: Colors.grey.shade200,
@@ -1170,9 +1190,9 @@ class HorizontalDailyTable extends StatelessWidget {
                               child: Center(
                                 child: Text(
                                   _formatCount(data.cashCount),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900, // Bold w900
+                                    color: Colors.black87, // Dark black
                                     fontSize: 9,
                                   ),
                                 ),
@@ -1183,9 +1203,9 @@ class HorizontalDailyTable extends StatelessWidget {
                               child: Center(
                                 child: Text(
                                   data.cashAmount,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900, // Bold w900
+                                    color: Colors.black87, // Dark black
                                     fontSize: 9,
                                   ),
                                 ),
@@ -1196,9 +1216,9 @@ class HorizontalDailyTable extends StatelessWidget {
                               child: Center(
                                 child: Text(
                                   _formatCount(data.creditCount),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900, // Bold w900
+                                    color: Colors.black87, // Dark black
                                     fontSize: 9,
                                   ),
                                 ),
@@ -1209,9 +1229,9 @@ class HorizontalDailyTable extends StatelessWidget {
                               child: Center(
                                 child: Text(
                                   data.creditAmount,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900, // Bold w900
+                                    color: Colors.black87, // Dark black
                                     fontSize: 9,
                                   ),
                                 ),
@@ -1222,9 +1242,9 @@ class HorizontalDailyTable extends StatelessWidget {
                               child: Center(
                                 child: Text(
                                   _formatCount(data.totalCount),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900, // Bold w900
+                                    color: Colors.black87, // Dark black
                                     fontSize: 9,
                                   ),
                                 ),
@@ -1235,9 +1255,9 @@ class HorizontalDailyTable extends StatelessWidget {
                               child: Center(
                                 child: Text(
                                   data.totalAmount,
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.black87,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900, // Bold w900
+                                    color: Colors.black87, // Dark black
                                     fontSize: 9,
                                   ),
                                 ),
@@ -1295,6 +1315,7 @@ class AnimatedFancyDropdown extends StatefulWidget {
   final VoidCallback onExpand;
   final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
   final double maxDropdownHeight;
+  final bool enabled; // Added enabled property
 
   const AnimatedFancyDropdown({
     super.key,
@@ -1306,6 +1327,7 @@ class AnimatedFancyDropdown extends StatefulWidget {
     this.errorText,
     this.otherDropdownKeys = const [],
     this.maxDropdownHeight = 150,
+    this.enabled = true, // Default to enabled
   });
 
   @override
@@ -1356,6 +1378,8 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
   }
 
   void _handleTap() {
+    if (!widget.enabled) return; // Don't handle tap if disabled
+
     setState(() {
       _isExpanded = !_isExpanded;
       if (_isExpanded) {
@@ -1466,15 +1490,20 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
               child: Column(
                 children: widget.items.map((item) {
                   final isSelected = item == _selected;
+                  final isDisabled = !widget.enabled && isSelected;
+
                   return Material(
                     color: Colors.transparent,
                     child: InkWell(
-                      onTap: () => _select(item),
+                      onTap: widget.enabled ? () => _select(item) : null,
                       child: Container(
                         height: itemHeight,
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isDisabled ? Colors.grey.shade100 : null,
                         ),
                         child: Row(
                           children: [
@@ -1486,9 +1515,11 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                                   fontWeight: isSelected
                                       ? FontWeight.w600
                                       : FontWeight.w400,
-                                  color: isSelected
-                                      ? Colors.deepPurple
-                                      : Colors.black87,
+                                  color: isDisabled
+                                      ? Colors.grey
+                                      : (isSelected
+                                            ? Colors.deepPurple
+                                            : Colors.black87),
                                 ),
                               ),
                             ),
@@ -1496,7 +1527,9 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                               Icon(
                                 Icons.check,
                                 size: 12,
-                                color: Colors.deepPurple,
+                                color: isDisabled
+                                    ? Colors.grey
+                                    : Colors.deepPurple,
                               ),
                           ],
                         ),
@@ -1529,10 +1562,14 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
+                  color: !widget.enabled
+                      ? Colors.grey.shade300
+                      : (_isExpanded
+                            ? Colors.deepPurple
+                            : Colors.grey.shade300),
                   width: _isExpanded ? 1.2 : 1,
                 ),
-                color: Colors.white,
+                color: !widget.enabled ? Colors.grey.shade100 : Colors.white,
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.04),
@@ -1549,19 +1586,22 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                       style: GoogleFonts.poppins(
                         fontSize: 8,
                         fontWeight: FontWeight.w500,
-                        color: hasValue ? Colors.black : Colors.grey,
+                        color: !widget.enabled
+                            ? Colors.grey
+                            : (hasValue ? Colors.black : Colors.grey),
                       ),
                     ),
                   ),
-                  AnimatedRotation(
-                    duration: const Duration(milliseconds: 250),
-                    turns: _isExpanded ? 0.5 : 0,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 16,
-                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
+                  if (widget.enabled) // Only show arrow if enabled
+                    AnimatedRotation(
+                      duration: const Duration(milliseconds: 250),
+                      turns: _isExpanded ? 0.5 : 0,
+                      child: Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        size: 16,
+                        color: _isExpanded ? Colors.deepPurple : Colors.grey,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),

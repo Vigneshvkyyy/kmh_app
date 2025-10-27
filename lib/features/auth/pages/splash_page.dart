@@ -20,23 +20,52 @@ class SplashScreen extends StatefulWidget {
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
   bool _hasNavigated = false;
   late Timer _timeoutTimer;
+  late AnimationController _animationController;
+  late Animation<double> _fadeAnimation;
+  late Animation<double> _scaleAnimation;
 
   @override
   void initState() {
     super.initState();
 
-    // Set a hard timeout of 3 seconds maximum
-    _timeoutTimer = Timer(const Duration(seconds: 3), () {
+    // Initialize animation controller
+    _animationController = AnimationController(
+      duration: const Duration(milliseconds: 2000),
+      vsync: this,
+    );
+
+    // Setup fade animation
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _animationController,
+        curve: const Interval(0.0, 0.6, curve: Curves.easeInOut),
+      ),
+    );
+
+    // Setup scale animation
+    _scaleAnimation = Tween<double>(begin: 0.5, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _animationController,
+        curve: const Interval(0.2, 1.0, curve: Curves.elasticOut),
+      ),
+    );
+
+    // Start animation
+    _animationController.forward();
+
+    // Set a hard timeout of 4 seconds maximum
+    _timeoutTimer = Timer(const Duration(seconds: 4), () {
       if (!_hasNavigated && mounted) {
         debugPrint('Splash screen timeout - forcing navigation');
         _forceNavigationToFallback();
       }
     });
 
-    // Start navigation immediately
+    // Start navigation after ensuring animation completes
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initializeAndNavigate();
     });
@@ -216,11 +245,16 @@ class _SplashScreenState extends State<SplashScreen> {
     }
   }
 
-  /// ✅ FIXED: Optimized and corrected navigation logic
+  /// ✅ FIXED: Optimized and corrected navigation logic with animation completion check
   Future<void> _initializeAndNavigate() async {
     if (_hasNavigated) return;
 
     try {
+      // Wait for animation to complete (2 seconds) before proceeding
+      await Future.delayed(const Duration(milliseconds: 2000));
+
+      if (_hasNavigated) return;
+
       // 1️⃣ FIRST: Check login status (FAST - local storage)
       final loginStatus = await _checkUserLoginStatus();
       final bool isUserLoggedIn = loginStatus['isLoggedIn'] == true;
@@ -234,17 +268,13 @@ class _SplashScreenState extends State<SplashScreen> {
 
         _hasNavigated = true;
         _timeoutTimer.cancel();
-        Navigator.of(
-          context,
-        ).pushReplacement(MaterialPageRoute(builder: (_) => const LoginPage()));
+        _navigateWithAnimation(const LoginPage());
         return;
       }
 
       // 3️⃣ THIRD: User IS logged in, now proceed with navigation
       debugPrint('User is logged in - proceeding to home/PIN page');
 
-      // We don't need to validate token for logged-in users to access the app
-      // Token validation can happen in the background or on specific API calls
       if (!mounted || _hasNavigated) return;
 
       await _navigateBasedOnLoginStatus(loginStatus);
@@ -261,6 +291,32 @@ class _SplashScreenState extends State<SplashScreen> {
     }
   }
 
+  /// Navigate with fade transition
+  void _navigateWithAnimation(Widget page) {
+    Navigator.of(context).pushReplacement(
+      PageRouteBuilder(
+        pageBuilder: (context, animation, secondaryAnimation) => page,
+        transitionsBuilder: (context, animation, secondaryAnimation, child) {
+          const begin = Offset(1.0, 0.0);
+          const end = Offset.zero;
+          const curve = Curves.easeInOut;
+
+          var tween = Tween(
+            begin: begin,
+            end: end,
+          ).chain(CurveTween(curve: curve));
+          var offsetAnimation = animation.drive(tween);
+
+          return SlideTransition(
+            position: offsetAnimation,
+            child: FadeTransition(opacity: animation, child: child),
+          );
+        },
+        transitionDuration: const Duration(milliseconds: 500),
+      ),
+    );
+  }
+
   /// Navigate based on login status with PIN check
   Future<void> _navigateBasedOnLoginStatus(
     Map<String, dynamic> loginStatus,
@@ -274,21 +330,17 @@ class _SplashScreenState extends State<SplashScreen> {
     final pinStatus = await _checkPinStatus();
 
     if (pinStatus['isPinSet'] == true && pinStatus['isPinEnabled'] == true) {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => EnterPinPage(
-            loginId: loginStatus['loginId'] as String,
-            loginData: loginStatus['loginData'] as Map<String, dynamic>,
-          ),
+      _navigateWithAnimation(
+        EnterPinPage(
+          loginId: loginStatus['loginId'] as String,
+          loginData: loginStatus['loginData'] as Map<String, dynamic>,
         ),
       );
     } else {
-      Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
-          builder: (_) => HomePage(
-            loginId: loginStatus['loginId'] as String,
-            loginData: loginStatus['loginData'] as Map<String, dynamic>,
-          ),
+      _navigateWithAnimation(
+        HomePage(
+          loginId: loginStatus['loginId'] as String,
+          loginData: loginStatus['loginData'] as Map<String, dynamic>,
         ),
       );
     }
@@ -315,11 +367,8 @@ class _SplashScreenState extends State<SplashScreen> {
                 final loginData =
                     jsonDecode(loginDataStr) as Map<String, dynamic>;
 
-                Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(
-                    builder: (_) =>
-                        HomePage(loginId: loginId, loginData: loginData),
-                  ),
+                _navigateWithAnimation(
+                  HomePage(loginId: loginId, loginData: loginData),
                 );
                 return;
               } catch (_) {
@@ -330,17 +379,13 @@ class _SplashScreenState extends State<SplashScreen> {
 
           // Ultimate fallback - go to login page
           if (mounted) {
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute(builder: (_) => const LoginPage()),
-            );
+            _navigateWithAnimation(const LoginPage());
           }
         })
         .catchError((_) {
           // Ultimate fallback - just go to login
           if (mounted) {
-            Navigator.of(context).pushReplacement(
-              MaterialPageRoute(builder: (_) => const LoginPage()),
-            );
+            _navigateWithAnimation(const LoginPage());
           }
         });
   }
@@ -354,15 +399,12 @@ class _SplashScreenState extends State<SplashScreen> {
     _hasNavigated = true;
     _timeoutTimer.cancel();
 
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(
-        builder: (_) => TokenExpiredScreen(title: title, message: message),
-      ),
-    );
+    _navigateWithAnimation(TokenExpiredScreen(title: title, message: message));
   }
 
   @override
   void dispose() {
+    _animationController.dispose();
     _timeoutTimer.cancel();
     super.dispose();
   }
@@ -372,20 +414,22 @@ class _SplashScreenState extends State<SplashScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       body: Center(
-        child: TweenAnimationBuilder<double>(
-          duration: const Duration(milliseconds: 1500),
-          tween: Tween<double>(begin: 0.0, end: 1.0),
-          curve: Curves.easeInOut,
-          builder: (context, value, child) {
+        child: AnimatedBuilder(
+          animation: _animationController,
+          builder: (context, child) {
             return Opacity(
-              opacity: value,
-              child: Transform.scale(scale: 0.8 + (value * 0.2), child: child),
+              opacity: _fadeAnimation.value,
+              child: Transform.scale(
+                scale: _scaleAnimation.value,
+                child: child,
+              ),
             );
           },
           child: Image.asset(
             "assets/images/kmh_logo_kb.png",
-            width: MediaQuery.of(context).size.width,
-            height: MediaQuery.of(context).size.height,
+            width: MediaQuery.of(context).size.width * 0.6,
+            height: MediaQuery.of(context).size.height * 0.6,
+            fit: BoxFit.contain,
           ),
         ),
       ),

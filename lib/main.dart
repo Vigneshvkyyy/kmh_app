@@ -8,19 +8,24 @@ import 'features/auth/pages/splash_page.dart';
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
 
-  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((_) {
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((
+    _,
+  ) {
     // Global status/navigation bar style
-    SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
-      statusBarColor: Colors.deepPurple,
-      statusBarIconBrightness: Brightness.light,
-      systemNavigationBarColor: Colors.deepPurple,
-      systemNavigationBarIconBrightness: Brightness.light,
-    ));
+    SystemChrome.setSystemUIOverlayStyle(
+      const SystemUiOverlayStyle(
+        statusBarColor: Colors.deepPurple,
+
+        statusBarIconBrightness: Brightness.light,
+        systemNavigationBarColor: Colors.deepPurple,
+        systemNavigationBarIconBrightness: Brightness.light,
+      ),
+    );
 
     runApp(const MyApp());
   });
 }
-  
+
 class MyApp extends StatelessWidget {
   const MyApp({super.key});
 
@@ -33,11 +38,11 @@ class MyApp extends StatelessWidget {
         scaffoldBackgroundColor: Colors.white,
         textTheme: GoogleFonts.poppinsTextTheme(),
       ),
-      home: const   SplashScreen(),
+      home: const SplashScreen(),
+
       //  BilledPage()
-      
     );
   }
 }
 
-// flutter build apk --target-platform=android-arm64
+// flutter build apk --target-platform=android

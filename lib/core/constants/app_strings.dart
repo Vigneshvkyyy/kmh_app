@@ -1,7 +1,8 @@
 class AppStrings {
   static const String consultantsList = "Consultants List (OP)";
   static const String drKamakshiHospital = "Dr.Kamakshi Memorial Hospital";
-  static const String utmostCare = "UTMOST the ULTIMATE health care services for you & LOVED ONES";
+  static const String utmostCare =
+      "UTMOST the ULTIMATE health care services for you & LOVED ONES";
   static const String enterEmployeeId = "Enter Employee ID";
   static const String getOtp = "Get OTP";
   static const String enterOtp = "Enter the 6-digit OTP";

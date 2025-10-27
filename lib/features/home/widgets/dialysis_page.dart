@@ -20,20 +20,22 @@ class _DialysisPageState extends State<DialysisPage> {
   late List<String> years;
   bool isHorizontalView = false;
   String selectedLocation = "Pallikaranai";
-  String selectedYear = "2025 - 2026";
+  String selectedYear = "2025";
   List<FinancialData> financialData = [];
   bool isLoading = true;
   String errorMessage = '';
 
   final Map<String, String> locationCodes = {
     "Pallikaranai": "300300",
+    "Adyar": "300301",
+    "Medavakkam": "300302",
     "Siruseri": "900900",
   };
 
   @override
   void initState() {
     super.initState();
-    years = List.generate(12, (i) => '${2025 - i} - ${2026 - i}');
+    years = List.generate(12, (i) => '${2025 - i}');
     selectedYear = years[selectedIndex];
     _fetchFinancialData();
   }
@@ -45,7 +47,7 @@ class _DialysisPageState extends State<DialysisPage> {
     });
 
     try {
-      final year = selectedYear.split(' - ')[0];
+      final year = selectedYear;
       final locationCode = locationCodes[selectedLocation] ?? "300300";
 
       final url = Uri.parse(
@@ -89,8 +91,9 @@ class _DialysisPageState extends State<DialysisPage> {
       final creditAmount = _parseAmount(item['CreditAmount'] ?? 0);
       final totalAmount = _parseAmount(item['TotalAmount'] ?? 0);
       final cashCount = _parseInt(item['CashCnt'] ?? 0);
+
       final creditCount = _parseInt(item['CreditCnt'] ?? 0);
-      final totalCount = _parseInt(item['TotalCnt'] ?? 0);
+      final totalCount = _parseInt(item['Total'] ?? 0);
 
       final isSummary =
           reportPeriod.contains('Total') ||
@@ -147,7 +150,7 @@ class _DialysisPageState extends State<DialysisPage> {
 
     for (int i = amountStr.length - 1; i >= 0; i--) {
       if (count == 3) {
-        result = ',' + result;
+        result = ',$result';
         count = 0;
       }
       result = amountStr[i] + result;
@@ -230,7 +233,12 @@ class _DialysisPageState extends State<DialysisPage> {
                               AnimatedFancyDropdown(
                                 key: locationDropdownKey,
                                 selectedValue: tempSelectedLocation,
-                                items: const ["Pallikaranai", "Siruseri"],
+                                items: const [
+                                  "Pallikaranai",
+                                  "Adyar",
+                                  "Medavakkam",
+                                  "Siruseri",
+                                ],
                                 onChanged: (value) {
                                   if (value != null) {
                                     setState(
@@ -893,6 +901,10 @@ class CompactDialysisTable extends StatelessWidget {
     required this.onMonthCellClicked,
   });
 
+  String _getCurrentYear() {
+    return selectedYear;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -918,7 +930,7 @@ class CompactDialysisTable extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  selectedYear,
+                  _getCurrentYear(),
                   style: const TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
@@ -975,92 +987,110 @@ class CompactDialysisTable extends StatelessWidget {
     double availableHeight,
     BuildContext context,
   ) {
-    // Fixed column widths to prevent overflow
-    final monthColumnWidth = 100.0;
-    final countColumnWidth = 85.0;
-    final amountColumnWidth = 120.0;
+    // FIXED: Use percentage-based widths that account for borders
+    final borderWidth = 1.0;
+    final totalVerticalBorders =
+        6; // Number of vertical borders between columns
 
-    // Calculate total width precisely without extra spacing
+    // Calculate available width without borders
+    final availableWidthWithoutBorders =
+        availableWidth - (totalVerticalBorders * borderWidth);
+
+    // Use percentage-based widths that total less than 100% to account for borders
+    final monthColumnWidth = availableWidthWithoutBorders * 0.18; // 18%
+    final countColumnWidth = availableWidthWithoutBorders * 0.12; // 12% each
+    final amountColumnWidth = availableWidthWithoutBorders * 0.16; // 16% each
+
+    // Calculate total width including borders
     final totalTableWidth =
-        monthColumnWidth + (countColumnWidth * 3) + (amountColumnWidth * 3);
+        monthColumnWidth +
+        (countColumnWidth * 3) +
+        (amountColumnWidth * 3) +
+        (totalVerticalBorders * borderWidth);
 
-    return Container(
-      width: double.infinity,
+    return SizedBox(
+      width: availableWidth,
       height: double.infinity,
-      child: Column(
-        children: [
-          // Header row - fixed to exact width
-          Container(
-            width: totalTableWidth,
-            height: 42,
-            decoration: BoxDecoration(
-              color: Colors.grey.shade100,
-              border: Border.all(color: Colors.grey.shade400),
-            ),
-            child: Row(
-              children: [
-                _buildHeaderCell('MONTH', monthColumnWidth),
-                _buildHeaderCellWithSubtitle(
-                  'CASH',
-                  'CNT',
-                  countColumnWidth,
-                  true,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: SizedBox(
+          width: totalTableWidth,
+          child: Column(
+            children: [
+              // Header row
+              Container(
+                width: totalTableWidth,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  border: Border.all(color: Colors.grey.shade400),
                 ),
-                _buildHeaderCellWithSubtitle(
-                  'CASH',
-                  'AMT',
-                  amountColumnWidth,
-                  false,
-                ),
-                _buildHeaderCellWithSubtitle(
-                  'CREDIT',
-                  'CNT',
-                  countColumnWidth,
-                  true,
-                ),
-                _buildHeaderCellWithSubtitle(
-                  'CREDIT',
-                  'AMT',
-                  amountColumnWidth,
-                  false,
-                ),
-                _buildHeaderCellWithSubtitle(
-                  'TOTAL',
-                  'CNT',
-                  countColumnWidth,
-                  true,
-                ),
-                _buildHeaderCellWithSubtitle(
-                  'TOTAL',
-                  'AMT',
-                  amountColumnWidth,
-                  false,
-                ),
-              ],
-            ),
-          ),
-          // Data rows
-          Expanded(
-            child: Container(
-              width: totalTableWidth,
-              child: SingleChildScrollView(
-                child: Column(
-                  children: financialData.map((data) {
-                    final isSummary = data.isSummary;
-                    return _buildHorizontalDataRow(
-                      data,
-                      isSummary,
-                      monthColumnWidth,
+                child: Row(
+                  children: [
+                    _buildHeaderCell('MONTH', monthColumnWidth),
+                    _buildHeaderCellWithSubtitle(
+                      'CASH',
+                      'CNT',
                       countColumnWidth,
+                      true,
+                    ),
+                    _buildHeaderCellWithSubtitle(
+                      'CASH',
+                      'AMT',
                       amountColumnWidth,
-                      context,
-                    );
-                  }).toList(),
+                      false,
+                    ),
+                    _buildHeaderCellWithSubtitle(
+                      'CREDIT',
+                      'CNT',
+                      countColumnWidth,
+                      true,
+                    ),
+                    _buildHeaderCellWithSubtitle(
+                      'CREDIT',
+                      'AMT',
+                      amountColumnWidth,
+                      false,
+                    ),
+                    _buildHeaderCellWithSubtitle(
+                      'TOTAL',
+                      'CNT',
+                      countColumnWidth,
+                      true,
+                    ),
+                    _buildHeaderCellWithSubtitle(
+                      'TOTAL',
+                      'AMT',
+                      amountColumnWidth,
+                      false,
+                    ),
+                  ],
                 ),
               ),
-            ),
+              // Data rows
+              Expanded(
+                child: SizedBox(
+                  width: totalTableWidth,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      children: financialData.map((data) {
+                        final isSummary = data.isSummary;
+                        return _buildHorizontalDataRow(
+                          data,
+                          isSummary,
+                          monthColumnWidth,
+                          countColumnWidth,
+                          amountColumnWidth,
+                          context,
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1091,7 +1121,7 @@ class CompactDialysisTable extends StatelessWidget {
       width: width,
       decoration: BoxDecoration(
         border: hasLeftBorder
-            ? Border(left: BorderSide(color: Colors.grey.shade400, width: 1.5))
+            ? Border(left: BorderSide(color: Colors.grey.shade400, width: 1.0))
             : null,
       ),
       child: Column(
@@ -1206,7 +1236,7 @@ class CompactDialysisTable extends StatelessWidget {
       height: 36,
       decoration: BoxDecoration(
         border: hasLeftBorder
-            ? Border(left: BorderSide(color: Colors.grey.shade300, width: 1))
+            ? Border(left: BorderSide(color: Colors.grey.shade300, width: 1.0))
             : null,
       ),
       child: Center(
@@ -1240,11 +1270,21 @@ class CompactDialysisTable extends StatelessWidget {
     double availableHeight,
     BuildContext context,
   ) {
-    final monthColumnWidth = availableWidth * 0.25;
-    final countColumnWidth = (availableWidth - monthColumnWidth) * 0.14;
-    final amountColumnWidth = (availableWidth - monthColumnWidth) * 0.22;
+    // FIXED: Use percentage-based widths that account for borders
+    final borderWidth = 1.0;
+    final totalVerticalBorders = 6;
 
-    final totalDataWidth = (countColumnWidth * 3) + (amountColumnWidth * 3);
+    final availableWidthWithoutBorders =
+        availableWidth - (totalVerticalBorders * borderWidth);
+
+    final monthColumnWidth = availableWidthWithoutBorders * 0.25;
+    final countColumnWidth = availableWidthWithoutBorders * 0.125;
+    final amountColumnWidth = availableWidthWithoutBorders * 0.208;
+
+    final totalDataWidth =
+        (countColumnWidth * 3) +
+        (amountColumnWidth * 3) +
+        (totalVerticalBorders * borderWidth);
 
     return Row(
       children: [
@@ -1298,11 +1338,11 @@ class CompactDialysisTable extends StatelessWidget {
         ),
         // Data columns
         Expanded(
-          child: Container(
+          child: SizedBox(
             width: double.infinity,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: Container(
+              child: SizedBox(
                 width: totalDataWidth,
                 child: Column(
                   children: [
@@ -1356,7 +1396,7 @@ class CompactDialysisTable extends StatelessWidget {
                       ),
                     ),
                     // Data rows
-                    Container(
+                    SizedBox(
                       height: financialData.length * 36.0,
                       width: totalDataWidth,
                       child: ListView.builder(
@@ -1444,7 +1484,7 @@ class CompactDialysisTable extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       decoration: BoxDecoration(
         border: hasLeftBorder
-            ? Border(left: BorderSide(color: Colors.grey.shade400, width: 1.5))
+            ? Border(left: BorderSide(color: Colors.grey.shade400, width: 1.0))
             : null,
       ),
       child: Column(
@@ -1486,7 +1526,7 @@ class CompactDialysisTable extends StatelessWidget {
       height: 36,
       decoration: BoxDecoration(
         border: hasLeftBorder
-            ? Border(left: BorderSide(color: Colors.grey.shade300, width: 1))
+            ? Border(left: BorderSide(color: Colors.grey.shade300, width: 1.0))
             : null,
       ),
       child: Center(
