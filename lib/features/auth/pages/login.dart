@@ -189,6 +189,22 @@ class _LoginPageState extends State<LoginPage> {
   bool _loginHasError() => _loginValidator(_loginIdController.text) != null;
   bool _otpHasError() => _otpValidator(_otpController.text) != null;
 
+  // --- Save login status after successful login ---
+  Future<void> _saveLoginStatus(
+    String loginId,
+    Map<String, dynamic> loginData,
+  ) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('isLoggedIn', true);
+      await prefs.setString('loginId', loginId);
+      await prefs.setString('loginData', jsonEncode(loginData));
+      debugPrint('Login status saved for user: $loginId');
+    } catch (e) {
+      debugPrint('Error saving login status: $e');
+    }
+  }
+
   // --- Submit login ---
   Future<void> _submitLogin() async {
     if (!_loginFormKey.currentState!.validate()) return;
@@ -261,8 +277,9 @@ class _LoginPageState extends State<LoginPage> {
 
     if (_isOtpLocked) {
       final remaining = _lockoutUntil!.difference(DateTime.now());
-      final lockoutMessage = "Too many incorrect attempts. Try again in ${_formatDurationShort(remaining)}.";
-      
+      final lockoutMessage =
+          "Too many incorrect attempts. Try again in ${_formatDurationShort(remaining)}.";
+
       _showErrorDialog(lockoutMessage);
       return;
     }
@@ -297,6 +314,9 @@ class _LoginPageState extends State<LoginPage> {
         final String message = jsonData["Text"] ?? "Unknown error";
 
         if (value == 1) {
+          // ✅ FIX: Save login status before navigation
+          await _saveLoginStatus(loginId, _loginData ?? {});
+
           final prefs = await SharedPreferences.getInstance();
           await prefs.remove(_attemptsKey(loginId));
           await prefs.remove(_lockoutKey(loginId));
@@ -307,7 +327,7 @@ class _LoginPageState extends State<LoginPage> {
           });
 
           showMasterMessage(context, jsonData["Text"], success: true);
-          
+
           Navigator.pushReplacement(
             context,
             MaterialPageRoute(
@@ -355,10 +375,7 @@ class _LoginPageState extends State<LoginPage> {
 
   Future<void> _callResendOtpApi() async {
     final loginId = _loginIdController.text.trim();
-    final queryParams = {
-      "RequestType": "13",
-      "RequestId": loginId,
-    };
+    final queryParams = {"RequestType": "13", "RequestId": loginId};
 
     final apiUrl = Uri(
       scheme: "http",
@@ -711,9 +728,7 @@ class _LoginPageState extends State<LoginPage> {
                         const TextSpan(text: "Resend OTP in "),
                         TextSpan(
                           text: "$_resendCooldown s",
-                          style: const TextStyle(
-                            color: Colors.red,
-                          ),
+                          style: const TextStyle(color: Colors.red),
                         ),
                       ],
                     ),

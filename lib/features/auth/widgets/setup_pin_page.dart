@@ -1,5 +1,8 @@
 // ignore_for_file: public_member_api_docs, sort_constructors_first
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:kmh_my_app/features/auth/widgets/pin_service.dart';
 import 'package:kmh_my_app/features/home/pages/home_page..dart';
 
@@ -60,9 +63,9 @@ class _SetupPinPageState extends State<SetupPinPage> {
   void _verifyPins() async {
     if (_pinController.text == _confirmPin) {
       await PinService.setPin(_pinController.text);
-      
+
       if (!mounted) return;
-      
+
       _navigateToHome();
     } else {
       setState(() {
@@ -74,34 +77,140 @@ class _SetupPinPageState extends State<SetupPinPage> {
     }
   }
 
-  // New method to handle skip functionality
+
+
   void _skipPinSetup() {
     showDialog(
       context: context,
+      barrierDismissible: false,
       builder: (BuildContext context) {
-        return AlertDialog(
-          title: const Text('Skip PIN Setup?'),
-          content: const Text('You can set up a PIN later for added security. Are you sure you want to continue without a PIN?',style: TextStyle(color: Colors.grey),),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child:  Text('Cancel',style: TextStyle(color: Colors.black),),
-            ),
-            TextButton(
-              onPressed: () {
-                Navigator.of(context).pop(); // Close dialog
-                _navigateToHome(); // Navigate to home
-              },
-              child: const Text(
-                'Skip',
-                style: TextStyle(color: Colors.red),
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(24),
+                color: Colors.white.withOpacity(0.95),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black12,
+                    blurRadius: 20,
+                    offset: Offset(0, 8),
+                  ),
+                ],
+              ),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Animated Icon with bounce effect
+              Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.red.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.lock_open_rounded,
+                color: Colors.red,
+                size: 40,
+              ),
+            )
+                .animate()
+                .scaleXY(begin: 0.8, end: 1.0)
+                .then()
+                .scaleXY(begin: 1.0, end: 0.95),
+
+
+
+              const SizedBox(height: 20),
+
+                  // Title
+                  const Text(
+                    'Skip PIN Setup?',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.black87,
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Description
+                  const Text(
+                    'Setting up a PIN helps secure your account. '
+                        'You can always set it later in settings. Are you sure you want to continue without a PIN?',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 15,
+                      color: Colors.black54,
+                      height: 1.5,
+                    ),
+                  ),
+
+                  const SizedBox(height: 28),
+
+                  // Buttons
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: Colors.black87,
+                            side: BorderSide(color: Colors.black26),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          onPressed: () => Navigator.of(context).pop(),
+                          child: const Text(
+                            'Cancel',
+                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            elevation: 4,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          onPressed: () {
+                            Navigator.of(context).pop();
+                            _navigateToHome();
+                          },
+                          child: const Text(
+                            'Skip',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.3, end: 0),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
-          ],
+          ),
         );
       },
     );
   }
+
+
 
   // Common method to navigate to home
   void _navigateToHome() {
@@ -169,18 +278,18 @@ class _SetupPinPageState extends State<SetupPinPage> {
         children: [
           const SizedBox(height: 40),
           Text(
-            _isConfirming 
+            _isConfirming
                 ? 'Confirm your 4-digit PIN'
                 : 'Create a 4-digit PIN for security',
             style: const TextStyle(fontSize: 16, color: Colors.grey),
           ),
           const SizedBox(height: 30),
-          
+
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(4, (index) => _buildPinCircle(index)),
           ),
-          
+
           if (_errorMessage.isNotEmpty)
             Padding(
               padding: const EdgeInsets.all(16),
@@ -189,9 +298,9 @@ class _SetupPinPageState extends State<SetupPinPage> {
                 style: const TextStyle(color: Colors.red, fontSize: 14),
               ),
             ),
-          
+
           const Spacer(),
-          
+
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20),
             child: Column(
@@ -203,12 +312,12 @@ class _SetupPinPageState extends State<SetupPinPage> {
                         _buildNumberButton('${row * 3 + col}'),
                     ],
                   ),
-                
+
                 // Row with 0 button and backspace
                 Row(
                   children: [
                     Expanded(child: Container()),
-                    
+
                     Expanded(
                       child: Container(
                         margin: const EdgeInsets.all(4),
@@ -228,7 +337,7 @@ class _SetupPinPageState extends State<SetupPinPage> {
                         ),
                       ),
                     ),
-                    
+
                     Expanded(
                       child: Container(
                         margin: const EdgeInsets.all(4),

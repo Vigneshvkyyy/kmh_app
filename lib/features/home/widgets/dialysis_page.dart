@@ -47,9 +47,11 @@ class _DialysisPageState extends State<DialysisPage> {
     try {
       final year = selectedYear.split(' - ')[0];
       final locationCode = locationCodes[selectedLocation] ?? "300300";
-      
-      final url = Uri.parse('http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/dailysis/monthwise/$year/$locationCode');
-      
+
+      final url = Uri.parse(
+        'http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/dailysis/monthwise/$year/$locationCode',
+      );
+
       final response = await http.get(
         url,
         headers: {
@@ -61,7 +63,7 @@ class _DialysisPageState extends State<DialysisPage> {
       if (response.statusCode == 200) {
         final List<dynamic> responseData = json.decode(response.body);
         final List<FinancialData> parsedData = _parseApiResponse(responseData);
-        
+
         setState(() {
           financialData = parsedData;
           isLoading = false;
@@ -90,24 +92,27 @@ class _DialysisPageState extends State<DialysisPage> {
       final creditCount = _parseInt(item['CreditCnt'] ?? 0);
       final totalCount = _parseInt(item['TotalCnt'] ?? 0);
 
-      final isSummary = reportPeriod.contains('Total') || 
-                        reportPeriod.contains('Average') || 
-                        reportPeriod.contains('Projection') ||
-                        reportPeriod.contains('Grand Total');
+      final isSummary =
+          reportPeriod.contains('Total') ||
+          reportPeriod.contains('Average') ||
+          reportPeriod.contains('Projection') ||
+          reportPeriod.contains('Grand Total');
 
-      data.add(FinancialData(
-        period: reportPeriod.isEmpty ? "Unknown" : reportPeriod,
-        creditAmount: _formatCurrency(creditAmount),
-        cashAmount: _formatCurrency(cashAmount),
-        totalAmount: _formatCurrency(totalAmount),
-        rawCreditAmount: creditAmount,
-        rawCashAmount: cashAmount,
-        rawTotalAmount: totalAmount,
-        cashCount: cashCount,
-        creditCount: creditCount,
-        totalCount: totalCount,
-        isSummary: isSummary,
-      ));
+      data.add(
+        FinancialData(
+          period: reportPeriod.isEmpty ? "Unknown" : reportPeriod,
+          creditAmount: _formatCurrencyWithCommas(creditAmount),
+          cashAmount: _formatCurrencyWithCommas(cashAmount),
+          totalAmount: _formatCurrencyWithCommas(totalAmount),
+          rawCreditAmount: creditAmount,
+          rawCashAmount: cashAmount,
+          rawTotalAmount: totalAmount,
+          cashCount: cashCount,
+          creditCount: creditCount,
+          totalCount: totalCount,
+          isSummary: isSummary,
+        ),
+      );
     }
 
     return data;
@@ -135,8 +140,21 @@ class _DialysisPageState extends State<DialysisPage> {
     return 0;
   }
 
-  String _formatCurrency(double amount) {
-    return '₹${amount.toStringAsFixed(0)}';
+  String _formatCurrencyWithCommas(double amount) {
+    String amountStr = amount.toStringAsFixed(0);
+    String result = '';
+    int count = 0;
+
+    for (int i = amountStr.length - 1; i >= 0; i--) {
+      if (count == 3) {
+        result = ',' + result;
+        count = 0;
+      }
+      result = amountStr[i] + result;
+      count++;
+    }
+
+    return '₹$result';
   }
 
   void _onMonthCellClicked(String month, FinancialData data) {
@@ -144,7 +162,7 @@ class _DialysisPageState extends State<DialysisPage> {
       Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (context) => BilledNextPage(
+          builder: (context) => DialysisNextPage(
             selectedMonth: month,
             selectedYear: selectedYear,
             selectedLocation: selectedLocation,
@@ -160,7 +178,8 @@ class _DialysisPageState extends State<DialysisPage> {
     int tempSelectedIndex = selectedIndex;
 
     final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
-    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey = GlobalKey();
+    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
+        GlobalKey();
 
     showDialog(
       context: context,
@@ -192,7 +211,7 @@ class _DialysisPageState extends State<DialysisPage> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    
+
                     Row(
                       children: [
                         Expanded(
@@ -211,13 +230,12 @@ class _DialysisPageState extends State<DialysisPage> {
                               AnimatedFancyDropdown(
                                 key: locationDropdownKey,
                                 selectedValue: tempSelectedLocation,
-                                items: const [
-                                  "Pallikaranai",
-                                  "Siruseri",
-                                ],
+                                items: const ["Pallikaranai", "Siruseri"],
                                 onChanged: (value) {
                                   if (value != null) {
-                                    setState(() => tempSelectedLocation = value);
+                                    setState(
+                                      () => tempSelectedLocation = value,
+                                    );
                                   }
                                 },
                                 isExpanded: false,
@@ -230,9 +248,9 @@ class _DialysisPageState extends State<DialysisPage> {
                             ],
                           ),
                         ),
-                        
+
                         const SizedBox(width: 12),
-                        
+
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -271,9 +289,9 @@ class _DialysisPageState extends State<DialysisPage> {
                         ),
                       ],
                     ),
-                    
+
                     const Spacer(),
-                    
+
                     Row(
                       children: [
                         Expanded(
@@ -281,7 +299,9 @@ class _DialysisPageState extends State<DialysisPage> {
                             onPressed: () => Navigator.of(context).pop(),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.deepPurple,
-                              side: BorderSide(color: Colors.deepPurple.shade200),
+                              side: BorderSide(
+                                color: Colors.deepPurple.shade200,
+                              ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
@@ -289,7 +309,10 @@ class _DialysisPageState extends State<DialysisPage> {
                             ),
                             child: const Text(
                               'Close',
-                              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 12),
+                              style: TextStyle(
+                                fontWeight: FontWeight.w600,
+                                fontSize: 12,
+                              ),
                             ),
                           ),
                         ),
@@ -320,7 +343,9 @@ class _DialysisPageState extends State<DialysisPage> {
                               ),
                               child: Container(
                                 alignment: Alignment.center,
-                                padding: const EdgeInsets.symmetric(vertical: 10),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
                                 child: const Text(
                                   'Apply',
                                   style: TextStyle(
@@ -430,69 +455,88 @@ class _DialysisPageState extends State<DialysisPage> {
           ),
         ),
         child: isLoading
-            ? const Center(child: CircularProgressIndicator(color: Colors.deepPurple, strokeWidth: 2))
+            ? const Center(
+                child: CircularProgressIndicator(
+                  color: Colors.deepPurple,
+                  strokeWidth: 2,
+                ),
+              )
             : errorMessage.isNotEmpty
-                ? Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(
-                          errorMessage,
-                          style: const TextStyle(color: Colors.red, fontSize: 12),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 12),
-                        ElevatedButton(
-                          onPressed: _fetchFinancialData,
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                          ),
-                          child: const Text('Retry', style: TextStyle(fontSize: 12)),
-                        ),
-                      ],
+            ? Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      errorMessage,
+                      style: const TextStyle(color: Colors.red, fontSize: 12),
+                      textAlign: TextAlign.center,
                     ),
-                  )
-                : financialData.isEmpty
-                    ? const Center(
-                        child: Text(
-                          'No data available',
-                          style: TextStyle(fontSize: 14, color: Colors.grey),
+                    const SizedBox(height: 12),
+                    ElevatedButton(
+                      onPressed: _fetchFinancialData,
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
                         ),
-                      )
-                    : isHorizontalView
-                        ? _buildHorizontalView(screenSize)
-                        : _buildVerticalView(screenSize),
+                      ),
+                      child: const Text(
+                        'Retry',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : financialData.isEmpty
+            ? const Center(
+                child: Text(
+                  'No data available',
+                  style: TextStyle(fontSize: 14, color: Colors.grey),
+                ),
+              )
+            : isHorizontalView
+            ? _buildHorizontalView(screenSize)
+            : _buildVerticalView(screenSize),
       ),
     );
   }
 
   Widget _buildHorizontalView(Size screenSize) {
     return Container(
-      key: ValueKey("horizontal_${selectedLocation}_${selectedYear}_${DateTime.now().millisecondsSinceEpoch}"),
+      key: ValueKey(
+        "horizontal_${selectedLocation}_${selectedYear}_${DateTime.now().millisecondsSinceEpoch}",
+      ),
       width: screenSize.width,
       height: screenSize.height,
-      padding: EdgeInsets.zero, // Remove padding for perfect fit
-      child: Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.grey.withOpacity(0.1),
-              blurRadius: 8,
-              offset: const Offset(0, 2),
+      padding: EdgeInsets.zero,
+      child: Center(
+        child: Container(
+          constraints: BoxConstraints(
+            maxWidth: screenSize.width * 0.98,
+            maxHeight: screenSize.height * 0.98,
+          ),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.grey.withOpacity(0.1),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: RotatedBox(
+            quarterTurns: 1,
+            child: CompactDialysisTable(
+              financialData: financialData,
+              selectedYear: selectedYear,
+              selectedLocation: selectedLocation,
+              isHorizontalView: true,
+              screenSize: screenSize,
+              onMonthCellClicked: _onMonthCellClicked,
             ),
-          ],
-        ),
-        child: RotatedBox(
-          quarterTurns: 1,
-          child: CompactDialysisTable(
-            financialData: financialData,
-            selectedYear: selectedYear,
-            selectedLocation: selectedLocation,
-            isHorizontalView: true,
-            screenSize: screenSize,
-            onMonthCellClicked: _onMonthCellClicked,
           ),
         ),
       ),
@@ -501,10 +545,12 @@ class _DialysisPageState extends State<DialysisPage> {
 
   Widget _buildVerticalView(Size screenSize) {
     return Container(
-      key: ValueKey("vertical_${selectedLocation}_${selectedYear}_${DateTime.now().millisecondsSinceEpoch}"),
+      key: ValueKey(
+        "vertical_${selectedLocation}_${selectedYear}_${DateTime.now().millisecondsSinceEpoch}",
+      ),
       width: screenSize.width,
       height: screenSize.height,
-      padding: const EdgeInsets.all(8), // Reduced padding for better fit
+      padding: const EdgeInsets.all(8),
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
@@ -530,7 +576,6 @@ class _DialysisPageState extends State<DialysisPage> {
   }
 }
 
-// ====================== ANIMATED DROPDOWN ======================
 class AnimatedFancyDropdown extends StatefulWidget {
   final String? selectedValue;
   final List<String> items;
@@ -583,13 +628,12 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
       curve: Curves.easeOutCubic,
     );
 
-    _opacityAnimation = Tween<double>(
-      begin: 0.0,
-      end: 1.0,
-    ).animate(CurvedAnimation(
-      parent: _controller,
-      curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
-    ));
+    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
+      ),
+    );
   }
 
   @override
@@ -605,7 +649,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     setState(() {
       _isExpanded = !_isExpanded;
       if (_isExpanded) {
-        _showOverlay();
+        _showOverlay(context);
         _controller.forward();
         widget.onExpand();
         for (var key in widget.otherDropdownKeys) {
@@ -618,7 +662,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     });
   }
 
-  void _showOverlay() {
+  void _showOverlay(BuildContext context) {
     final overlay = Overlay.of(context);
     final renderBox = context.findRenderObject() as RenderBox;
     final size = renderBox.size;
@@ -636,7 +680,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
           child: Material(
             elevation: 6,
             borderRadius: BorderRadius.circular(12),
-            child: _buildDropdownItems(),
+            child: _buildDropdownItems(context),
           ),
         ),
       ),
@@ -677,11 +721,11 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     super.dispose();
   }
 
-  Widget _buildDropdownItems() {
+  Widget _buildDropdownItems(BuildContext context) {
     final itemHeight = 32.0;
     final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
-    final visibleItems = widget.items.length > maxVisibleItems 
-        ? maxVisibleItems 
+    final visibleItems = widget.items.length > maxVisibleItems
+        ? maxVisibleItems
         : widget.items.length;
     final dropdownHeight = visibleItems * itemHeight;
 
@@ -704,9 +748,9 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
             ],
           ),
           child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(context).copyWith(
-              scrollbars: true,
-            ),
+            behavior: ScrollConfiguration.of(
+              context,
+            ).copyWith(scrollbars: true),
             child: SingleChildScrollView(
               physics: const BouncingScrollPhysics(),
               child: Column(
@@ -718,7 +762,10 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                       onTap: () => _select(item),
                       child: Container(
                         height: itemHeight,
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         child: Row(
                           children: [
                             Expanded(
@@ -726,8 +773,12 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                                 item,
                                 style: GoogleFonts.poppins(
                                   fontSize: 10,
-                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                                  color: isSelected ? Colors.deepPurple : Colors.black87,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                  color: isSelected
+                                      ? Colors.deepPurple
+                                      : Colors.black87,
                                 ),
                                 overflow: TextOverflow.ellipsis,
                               ),
@@ -765,10 +816,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
             onTap: _handleTap,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
@@ -810,17 +858,14 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
               ),
             ),
           ),
-          
+
           if (widget.errorText != null) ...[
             const SizedBox(height: 3),
             Padding(
               padding: const EdgeInsets.only(left: 12),
               child: Text(
                 widget.errorText!,
-                style: GoogleFonts.poppins(
-                  fontSize: 10,
-                  color: Colors.red,
-                ),
+                style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
               ),
             ),
           ],
@@ -830,7 +875,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
   }
 }
 
-// ====================== COMPACT DIALYSIS TABLE ======================
 class CompactDialysisTable extends StatelessWidget {
   final List<FinancialData> financialData;
   final String selectedYear;
@@ -838,9 +882,9 @@ class CompactDialysisTable extends StatelessWidget {
   final bool isHorizontalView;
   final Size screenSize;
   final Function(String, FinancialData) onMonthCellClicked;
-  
+
   const CompactDialysisTable({
-    super.key, 
+    super.key,
     required this.financialData,
     required this.selectedYear,
     required this.selectedLocation,
@@ -852,11 +896,10 @@ class CompactDialysisTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.all(8.0), // Reduced padding
+      padding: const EdgeInsets.all(8.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Compact Header
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(12),
@@ -884,18 +927,13 @@ class CompactDialysisTable extends StatelessWidget {
                 ),
                 Text(
                   selectedLocation,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Colors.white70,
-                  ),
+                  style: const TextStyle(fontSize: 12, color: Colors.white),
                 ),
               ],
             ),
           ),
-          
-          const SizedBox(height: 8), // Reduced spacing
-          
-          // Compact Table - Takes remaining space
+
+          const SizedBox(height: 8),
           Expanded(
             child: Container(
               width: double.infinity,
@@ -903,12 +941,9 @@ class CompactDialysisTable extends StatelessWidget {
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: Colors.grey.shade300,
-                  width: 1,
-                ),
+                border: Border.all(color: Colors.grey.shade300, width: 1),
               ),
-              child: _buildResponsiveTable(),
+              child: _buildResponsiveTable(context),
             ),
           ),
         ],
@@ -916,470 +951,591 @@ class CompactDialysisTable extends StatelessWidget {
     );
   }
 
-  Widget _buildResponsiveTable() {
+  Widget _buildResponsiveTable(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
         final availableWidth = constraints.maxWidth;
         final availableHeight = constraints.maxHeight;
-        
+
         if (isHorizontalView) {
-          return _buildHorizontalTable(availableWidth, availableHeight);
+          return _buildHorizontalTable(
+            availableWidth,
+            availableHeight,
+            context,
+          );
         } else {
-          return _buildVerticalTable(availableWidth, availableHeight);
+          return _buildVerticalTable(availableWidth, availableHeight, context);
         }
       },
     );
   }
 
-  Widget _buildHorizontalTable(double availableWidth, double availableHeight) {
-    // Optimized column widths for horizontal view to fit screen perfectly
-    final monthColumnWidth = 70.0;
-    final countColumnWidth = 55.0;
-    final amountColumnWidth = 75.0;
-    
-    final totalTableWidth = monthColumnWidth + (countColumnWidth * 3) + (amountColumnWidth * 3) + 20;
+  Widget _buildHorizontalTable(
+    double availableWidth,
+    double availableHeight,
+    BuildContext context,
+  ) {
+    // Fixed column widths to prevent overflow
+    final monthColumnWidth = 100.0;
+    final countColumnWidth = 85.0;
+    final amountColumnWidth = 120.0;
+
+    // Calculate total width precisely without extra spacing
+    final totalTableWidth =
+        monthColumnWidth + (countColumnWidth * 3) + (amountColumnWidth * 3);
 
     return Container(
-      width: totalTableWidth,
+      width: double.infinity,
       height: double.infinity,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.vertical,
-        child: DataTable(
-          columnSpacing: 2, // Reduced spacing
-          horizontalMargin: 4, // Reduced margin
-          headingRowHeight: 35, // Reduced height
-          dataRowMinHeight: 32,
-          dataRowMaxHeight: 35,
-          headingTextStyle: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Colors.grey.shade800,
-            fontSize: 9, // Smaller font
-          ),
-          dataTextStyle: const TextStyle(
-            fontSize: 8, // Smaller font
-            color: Colors.black87,
-          ),
-          columns: [
-            DataColumn(
-              label: SizedBox(
-                width: monthColumnWidth,
-                child: const Text(
-                  'MONTH',
-                  textAlign: TextAlign.center,
-                ),
-              ),
+      child: Column(
+        children: [
+          // Header row - fixed to exact width
+          Container(
+            width: totalTableWidth,
+            height: 42,
+            decoration: BoxDecoration(
+              color: Colors.grey.shade100,
+              border: Border.all(color: Colors.grey.shade400),
             ),
-            DataColumn(
-              label: SizedBox(
-                width: countColumnWidth,
-                child: const Text(
-                  'CASH\nCNT',
-                  textAlign: TextAlign.center,
+            child: Row(
+              children: [
+                _buildHeaderCell('MONTH', monthColumnWidth),
+                _buildHeaderCellWithSubtitle(
+                  'CASH',
+                  'CNT',
+                  countColumnWidth,
+                  true,
                 ),
-              ),
-              numeric: true,
-            ),
-            DataColumn(
-              label: SizedBox(
-                width: amountColumnWidth,
-                child: const Text(
-                  'CASH\nAMT',
-                  textAlign: TextAlign.center,
+                _buildHeaderCellWithSubtitle(
+                  'CASH',
+                  'AMT',
+                  amountColumnWidth,
+                  false,
                 ),
-              ),
-              numeric: true,
-            ),
-            DataColumn(
-              label: SizedBox(
-                width: countColumnWidth,
-                child: const Text(
-                  'CREDIT\nCNT',
-                  textAlign: TextAlign.center,
+                _buildHeaderCellWithSubtitle(
+                  'CREDIT',
+                  'CNT',
+                  countColumnWidth,
+                  true,
                 ),
-              ),
-              numeric: true,
-            ),
-            DataColumn(
-              label: SizedBox(
-                width: amountColumnWidth,
-                child: const Text(
-                  'CREDIT\nAMT',
-                  textAlign: TextAlign.center,
+                _buildHeaderCellWithSubtitle(
+                  'CREDIT',
+                  'AMT',
+                  amountColumnWidth,
+                  false,
                 ),
-              ),
-              numeric: true,
-            ),
-            DataColumn(
-              label: SizedBox(
-                width: countColumnWidth,
-                child: const Text(
-                  'TOTAL\nCNT',
-                  textAlign: TextAlign.center,
+                _buildHeaderCellWithSubtitle(
+                  'TOTAL',
+                  'CNT',
+                  countColumnWidth,
+                  true,
                 ),
-              ),
-              numeric: true,
-            ),
-            DataColumn(
-              label: SizedBox(
-                width: amountColumnWidth,
-                child: const Text(
-                  'TOTAL\nAMT',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              numeric: true,
-            ),
-          ],
-          rows: financialData.map((data) {
-            final isSummary = data.isSummary;
-            
-            return DataRow(
-              color: MaterialStateProperty.resolveWith<Color?>(
-                (Set<MaterialState> states) {
-                  if (isSummary) {
-                    return Colors.blue.shade50;
-                  }
-                  return states.contains(MaterialState.hovered)
-                      ? Colors.grey.shade100
-                      : null;
-                },
-              ),
-              cells: [
-                DataCell(
-                  SizedBox(
-                    width: monthColumnWidth,
-                    child: _buildMonthCell(data),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: countColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.cashCount.toString(),
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 8,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: amountColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.cashAmount,
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 8,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: countColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.creditCount.toString(),
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 8,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: amountColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.creditAmount,
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 8,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: countColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.totalCount.toString(),
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 8,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: amountColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.totalAmount,
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 8,
-                        ),
-                      ),
-                    ),
-                  ),
+                _buildHeaderCellWithSubtitle(
+                  'TOTAL',
+                  'AMT',
+                  amountColumnWidth,
+                  false,
                 ),
               ],
-            );
-          }).toList(),
-        ),
+            ),
+          ),
+          // Data rows
+          Expanded(
+            child: Container(
+              width: totalTableWidth,
+              child: SingleChildScrollView(
+                child: Column(
+                  children: financialData.map((data) {
+                    final isSummary = data.isSummary;
+                    return _buildHorizontalDataRow(
+                      data,
+                      isSummary,
+                      monthColumnWidth,
+                      countColumnWidth,
+                      amountColumnWidth,
+                      context,
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildVerticalTable(double availableWidth, double availableHeight) {
-    // Calculate optimal column widths for vertical view
-    final monthColumnWidth = availableWidth * 0.20; // Increased for full text
-    final countColumnWidth = availableWidth * 0.12;
-    final amountColumnWidth = availableWidth * 0.17;
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.vertical,
-        child: DataTable(
-          columnSpacing: 4,
-          horizontalMargin: 8,
-          headingRowHeight: 40,
-          dataRowMinHeight: 36,
-          dataRowMaxHeight: 40,
-          headingTextStyle: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Colors.grey.shade800,
-            fontSize: 10,
-          ),
-          dataTextStyle: const TextStyle(
-            fontSize: 9,
-            color: Colors.black87,
-          ),
-          columns: [
-            DataColumn(
-              label: SizedBox(
-                width: monthColumnWidth,
-                child: const Text(
-                  'MONTH',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-            DataColumn(
-              label: SizedBox(
-                width: countColumnWidth,
-                child: const Text(
-                  'CASH\nCNT',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              numeric: true,
-            ),
-            DataColumn(
-              label: SizedBox(
-                width: amountColumnWidth,
-                child: const Text(
-                  'CASH\nAMT',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              numeric: true,
-            ),
-            DataColumn(
-              label: SizedBox(
-                width: countColumnWidth,
-                child: const Text(
-                  'CREDIT\nCNT',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              numeric: true,
-            ),
-            DataColumn(
-              label: SizedBox(
-                width: amountColumnWidth,
-                child: const Text(
-                  'CREDIT\nAMT',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              numeric: true,
-            ),
-            DataColumn(
-              label: SizedBox(
-                width: countColumnWidth,
-                child: const Text(
-                  'TOTAL\nCNT',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              numeric: true,
-            ),
-            DataColumn(
-              label: SizedBox(
-                width: amountColumnWidth,
-                child: const Text(
-                  'TOTAL\nAMT',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              numeric: true,
-            ),
-          ],
-          rows: financialData.map((data) {
-            final isSummary = data.isSummary;
-            
-            return DataRow(
-              color: MaterialStateProperty.resolveWith<Color?>(
-                (Set<MaterialState> states) {
-                  if (isSummary) {
-                    return Colors.blue.shade50;
-                  }
-                  return states.contains(MaterialState.hovered)
-                      ? Colors.grey.shade100
-                      : null;
-                },
-              ),
-              cells: [
-                DataCell(
-                  SizedBox(
-                    width: monthColumnWidth,
-                    child: _buildMonthCell(data),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: countColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.cashCount.toString(),
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: amountColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.cashAmount,
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: countColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.creditCount.toString(),
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: amountColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.creditAmount,
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: countColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.totalCount.toString(),
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-                DataCell(
-                  SizedBox(
-                    width: amountColumnWidth,
-                    child: Center(
-                      child: Text(
-                        data.totalAmount,
-                        style: TextStyle(
-                          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                          color: isSummary ? Colors.blue.shade800 : Colors.black87,
-                          fontSize: 9,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            );
-          }).toList(),
+  Widget _buildHeaderCell(String title, double width) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontWeight: FontWeight.w900,
+          color: Colors.black,
+          fontSize: 10,
         ),
+        textAlign: TextAlign.center,
       ),
     );
   }
 
-  Widget _buildMonthCell(FinancialData data) {
+  Widget _buildHeaderCellWithSubtitle(
+    String mainTitle,
+    String subTitle,
+    double width,
+    bool hasLeftBorder,
+  ) {
+    return Container(
+      width: width,
+      decoration: BoxDecoration(
+        border: hasLeftBorder
+            ? Border(left: BorderSide(color: Colors.grey.shade400, width: 1.5))
+            : null,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            mainTitle,
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              color: Colors.black,
+              fontSize: 10,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subTitle,
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey.shade700,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHorizontalDataRow(
+    FinancialData data,
+    bool isSummary,
+    double monthColumnWidth,
+    double countColumnWidth,
+    double amountColumnWidth,
+    BuildContext context,
+  ) {
+    return Container(
+      height: 36,
+      decoration: BoxDecoration(
+        color: isSummary ? Colors.blue.shade50 : Colors.white,
+        border: Border(bottom: BorderSide(color: Colors.grey.shade300)),
+      ),
+      child: Row(
+        children: [
+          // Month column
+          Container(
+            width: monthColumnWidth,
+            height: 36,
+            alignment: Alignment.center,
+            child: _buildMonthCell(data, context),
+          ),
+          // Cash Count
+          _buildDataCell(
+            data.cashCount.toString(),
+            countColumnWidth,
+            isSummary,
+            true,
+          ),
+          // Cash Amount
+          _buildDataCell(
+            data.cashAmount,
+            amountColumnWidth,
+            isSummary,
+            false,
+            tooltip: data.cashAmount,
+          ),
+          // Credit Count
+          _buildDataCell(
+            data.creditCount.toString(),
+            countColumnWidth,
+            isSummary,
+            true,
+          ),
+          // Credit Amount
+          _buildDataCell(
+            data.creditAmount,
+            amountColumnWidth,
+            isSummary,
+            false,
+            tooltip: data.creditAmount,
+          ),
+          // Total Count
+          _buildDataCell(
+            data.totalCount.toString(),
+            countColumnWidth,
+            isSummary,
+            true,
+          ),
+          // Total Amount
+          _buildDataCell(
+            data.totalAmount,
+            amountColumnWidth,
+            isSummary,
+            false,
+            tooltip: data.totalAmount,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDataCell(
+    String text,
+    double width,
+    bool isSummary,
+    bool hasLeftBorder, {
+    String? tooltip,
+  }) {
+    return Container(
+      width: width,
+      height: 36,
+      decoration: BoxDecoration(
+        border: hasLeftBorder
+            ? Border(left: BorderSide(color: Colors.grey.shade300, width: 1))
+            : null,
+      ),
+      child: Center(
+        child: tooltip != null
+            ? Tooltip(
+                message: tooltip,
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isSummary ? Colors.blue.shade800 : Colors.black,
+                    fontSize: 10,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              )
+            : Text(
+                text,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: isSummary ? Colors.blue.shade800 : Colors.black,
+                  fontSize: 10,
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildVerticalTable(
+    double availableWidth,
+    double availableHeight,
+    BuildContext context,
+  ) {
+    final monthColumnWidth = availableWidth * 0.25;
+    final countColumnWidth = (availableWidth - monthColumnWidth) * 0.14;
+    final amountColumnWidth = (availableWidth - monthColumnWidth) * 0.22;
+
+    final totalDataWidth = (countColumnWidth * 3) + (amountColumnWidth * 3);
+
+    return Row(
+      children: [
+        // Month column
+        SizedBox(
+          width: monthColumnWidth,
+          child: Column(
+            children: [
+              Container(
+                height: 60,
+                width: monthColumnWidth,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  border: Border.all(color: Colors.grey.shade400),
+                ),
+                child: const Text(
+                  'MONTH',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w900,
+                    color: Colors.black,
+                    fontSize: 10,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: financialData.map((data) {
+                      return Container(
+                        height: 36,
+                        width: monthColumnWidth,
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: data.isSummary
+                              ? Colors.blue.shade50
+                              : Colors.white,
+                          border: Border(
+                            bottom: BorderSide(color: Colors.grey.shade300),
+                          ),
+                        ),
+                        child: _buildMonthCell(data, context),
+                      );
+                    }).toList(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        // Data columns
+        Expanded(
+          child: Container(
+            width: double.infinity,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Container(
+                width: totalDataWidth,
+                child: Column(
+                  children: [
+                    // Header
+                    Container(
+                      height: 60,
+                      width: totalDataWidth,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade100,
+                        border: Border.all(color: Colors.grey.shade400),
+                      ),
+                      child: Row(
+                        children: [
+                          _buildVerticalHeaderCell(
+                            'CASH',
+                            'CNT',
+                            countColumnWidth,
+                            true,
+                          ),
+                          _buildVerticalHeaderCell(
+                            'CASH',
+                            'AMT',
+                            amountColumnWidth,
+                            false,
+                          ),
+                          _buildVerticalHeaderCell(
+                            'CREDIT',
+                            'CNT',
+                            countColumnWidth,
+                            true,
+                          ),
+                          _buildVerticalHeaderCell(
+                            'CREDIT',
+                            'AMT',
+                            amountColumnWidth,
+                            false,
+                          ),
+                          _buildVerticalHeaderCell(
+                            'TOTAL',
+                            'CNT',
+                            countColumnWidth,
+                            true,
+                          ),
+                          _buildVerticalHeaderCell(
+                            'TOTAL',
+                            'AMT',
+                            amountColumnWidth,
+                            false,
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Data rows
+                    Container(
+                      height: financialData.length * 36.0,
+                      width: totalDataWidth,
+                      child: ListView.builder(
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: financialData.length,
+                        itemBuilder: (context, index) {
+                          final data = financialData[index];
+                          final isSummary = data.isSummary;
+                          return Container(
+                            height: 36,
+                            width: totalDataWidth,
+                            decoration: BoxDecoration(
+                              color: isSummary
+                                  ? Colors.blue.shade50
+                                  : Colors.white,
+                              border: Border(
+                                bottom: BorderSide(color: Colors.grey.shade300),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                _buildVerticalDataCell(
+                                  data.cashCount.toString(),
+                                  countColumnWidth,
+                                  isSummary,
+                                  true,
+                                ),
+                                _buildVerticalDataCell(
+                                  data.cashAmount,
+                                  amountColumnWidth,
+                                  isSummary,
+                                  false,
+                                  tooltip: data.cashAmount,
+                                ),
+                                _buildVerticalDataCell(
+                                  data.creditCount.toString(),
+                                  countColumnWidth,
+                                  isSummary,
+                                  true,
+                                ),
+                                _buildVerticalDataCell(
+                                  data.creditAmount,
+                                  amountColumnWidth,
+                                  isSummary,
+                                  false,
+                                  tooltip: data.creditAmount,
+                                ),
+                                _buildVerticalDataCell(
+                                  data.totalCount.toString(),
+                                  countColumnWidth,
+                                  isSummary,
+                                  true,
+                                ),
+                                _buildVerticalDataCell(
+                                  data.totalAmount,
+                                  amountColumnWidth,
+                                  isSummary,
+                                  false,
+                                  tooltip: data.totalAmount,
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVerticalHeaderCell(
+    String mainTitle,
+    String subTitle,
+    double width,
+    bool hasLeftBorder,
+  ) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      decoration: BoxDecoration(
+        border: hasLeftBorder
+            ? Border(left: BorderSide(color: Colors.grey.shade400, width: 1.5))
+            : null,
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(
+            mainTitle,
+            style: const TextStyle(
+              fontWeight: FontWeight.w900,
+              color: Colors.black,
+              fontSize: 10,
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            subTitle,
+            style: TextStyle(
+              fontSize: 9,
+              fontWeight: FontWeight.w600,
+              color: Colors.grey.shade700,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVerticalDataCell(
+    String text,
+    double width,
+    bool isSummary,
+    bool hasLeftBorder, {
+    String? tooltip,
+  }) {
+    return Container(
+      width: width,
+      height: 36,
+      decoration: BoxDecoration(
+        border: hasLeftBorder
+            ? Border(left: BorderSide(color: Colors.grey.shade300, width: 1))
+            : null,
+      ),
+      child: Center(
+        child: tooltip != null
+            ? Tooltip(
+                message: tooltip,
+                child: Text(
+                  text,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isSummary ? Colors.blue.shade800 : Colors.black,
+                    fontSize: 10,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                ),
+              )
+            : Text(
+                text,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: isSummary ? Colors.blue.shade800 : Colors.black,
+                  fontSize: 10,
+                ),
+                textAlign: TextAlign.center,
+              ),
+      ),
+    );
+  }
+
+  Widget _buildMonthCell(FinancialData data, BuildContext context) {
     final isSummary = data.isSummary;
-    
+
     if (isSummary) {
       return Container(
         width: double.infinity,
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
-        child: Text(
-          data.period, // Full text for summary rows
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Colors.blue.shade800,
-            fontSize: 9,
+        child: Tooltip(
+          message: data.period,
+          child: Text(
+            data.period,
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: Colors.blue.shade800,
+              fontSize: data.period.length > 10 ? 9 : 10,
+            ),
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
           ),
-          textAlign: TextAlign.center,
-          overflow: TextOverflow.ellipsis,
         ),
       );
     } else {
@@ -1387,6 +1543,14 @@ class CompactDialysisTable extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           onTap: () => onMonthCellClicked(data.period, data),
+          onLongPress: () {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('${data.period} - ${data.totalAmount}'),
+                duration: const Duration(seconds: 2),
+              ),
+            );
+          },
           borderRadius: BorderRadius.circular(4),
           child: Container(
             width: double.infinity,
@@ -1394,20 +1558,21 @@ class CompactDialysisTable extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.grey.shade700,
               borderRadius: BorderRadius.circular(4),
-              border: Border.all(
-                color: Colors.grey.shade800,
-                width: 1,
-              ),
+              border: Border.all(color: Colors.grey.shade800, width: 1),
             ),
-            child: Text(
-              data.period, // Full text for all month cells
-              style: const TextStyle(
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-                fontSize: 9,
+            child: Tooltip(
+              message:
+                  '${data.period}\nTap to view details\nLong press for amount',
+              child: Text(
+                data.period,
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                  fontSize: 10,
+                ),
+                textAlign: TextAlign.center,
+                overflow: TextOverflow.ellipsis,
               ),
-              textAlign: TextAlign.center,
-              overflow: TextOverflow.ellipsis,
             ),
           ),
         ),

@@ -2,8 +2,8 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/svg.dart';
-import 'package:kmh_my_app/features/home/widgets/billed_discharged_page.dart';
-import 'package:kmh_my_app/features/home/widgets/dialysis_page.dart' hide PharmacyPage;
+import 'package:kmh_my_app/features/home/widgets/pharmacy_page.dart';
+import 'package:kmh_my_app/features/home/widgets/dialysis_page.dart';
 import 'package:kmh_my_app/features/home/widgets/drawer_widget.dart';
 
 import '../../schedule/pages/schedule_page.dart';
@@ -24,18 +24,18 @@ class _HomePageState extends State<HomePage> {
 
   Future<bool> _onWillPop() async {
     DateTime now = DateTime.now();
-    
+
     // If drawer is open, close it first
     if (_scaffoldKey.currentState?.isDrawerOpen == true) {
       Navigator.of(context).pop();
       return false;
     }
-    
+
     // Double tap to exit logic
-    if (currentBackPressTime == null || 
+    if (currentBackPressTime == null ||
         now.difference(currentBackPressTime!) > Duration(seconds: 2)) {
       currentBackPressTime = now;
-      
+
       // Show snackbar message
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -45,10 +45,10 @@ class _HomePageState extends State<HomePage> {
           margin: EdgeInsets.all(10),
         ),
       );
-      
+
       return false;
     }
-    
+
     // Exit the app
     return true;
   }
@@ -128,7 +128,7 @@ class _HomePageState extends State<HomePage> {
                           ),
                         ),
                       ),
-                    ), 
+                    ),
                     SizedBox(width: size.width * 0.05),
                     Text(
                       "Consultants Schedule (OP)",
@@ -143,7 +143,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
             //============================================
-             Container(
+            Container(
               margin: const EdgeInsets.all(12),
               width: double.infinity,
               height: size.height * 0.08,
@@ -151,9 +151,7 @@ class _HomePageState extends State<HomePage> {
                 onPressed: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (context) =>DialysisPage()
-                    ),
+                    MaterialPageRoute(builder: (context) => DialysisPage()),
                   );
                 },
                 style: ElevatedButton.styleFrom(
@@ -177,13 +175,15 @@ class _HomePageState extends State<HomePage> {
                           color: Colors.deepPurple,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: 
-                        Center(
-                          child: Icon(Icons.receipt_long, color: Colors.white, size: MediaQuery.of(context).size.width * 0.07,),
-                       
+                        child: Center(
+                          child: Icon(
+                            Icons.receipt_long,
+                            color: Colors.white,
+                            size: MediaQuery.of(context).size.width * 0.07,
+                          ),
                         ),
                       ),
-                    ), 
+                    ),
                     SizedBox(width: size.width * 0.05),
                     Text(
                       "Dialysis",
@@ -197,9 +197,9 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
-            //============================================
 
-             Container(
+            //============================================
+            Container(
               margin: const EdgeInsets.all(12),
               width: double.infinity,
               height: size.height * 0.08,
@@ -207,9 +207,7 @@ class _HomePageState extends State<HomePage> {
                 onPressed: () {
                   Navigator.push(
                     context,
-                    MaterialPageRoute(
-                      builder: (context) =>PharmacyPage()
-                    ),
+                    MaterialPageRoute(builder: (context) => PharmacyPage()),
                   );
                 },
                 style: ElevatedButton.styleFrom(
@@ -233,13 +231,15 @@ class _HomePageState extends State<HomePage> {
                           color: Colors.deepPurple,
                           borderRadius: BorderRadius.circular(10),
                         ),
-                        child: 
-                        Center(
-                          child: Icon(Icons.local_hospital_rounded, color: Colors.white, size: MediaQuery.of(context).size.width * 0.07,),
-                       
+                        child: Center(
+                          child: Icon(
+                            Icons.local_hospital_rounded,
+                            color: Colors.white,
+                            size: MediaQuery.of(context).size.width * 0.07,
+                          ),
                         ),
                       ),
-                    ), 
+                    ),
                     SizedBox(width: size.width * 0.05),
                     Text(
                       "Pharmacy",
