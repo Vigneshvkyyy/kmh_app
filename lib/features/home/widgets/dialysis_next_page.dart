@@ -126,7 +126,9 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
         'http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/dailysis/daywise/$monthNumber/$year/$endpoint',
       );
 
-      print('API URL: $url'); // Debug print
+      print(
+        'API URL----------------------------------------==: $url',
+      ); // Debug print
 
       // Make the GET request using http package
       final response = await http.get(
@@ -529,40 +531,40 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
               });
             },
           ),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () => _showFilterDialog(context),
-              borderRadius: BorderRadius.circular(100),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.deepPurple.withOpacity(0.08),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-                      border: Border.all(
-                        color: Colors.deepPurple.withOpacity(0.3),
-                      ),
-                    ),
-                    child: Icon(
-                      Icons.filter_list_rounded,
-                      size: 18,
-                      color: Colors.deepPurple,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          // Material(
+          //   color: Colors.transparent,
+          //   child: InkWell(
+          //     onTap: () => _showFilterDialog(context),
+          //     borderRadius: BorderRadius.circular(100),
+          //     child: Stack(
+          //       clipBehavior: Clip.none,
+          //       children: [
+          //         Container(
+          //           padding: const EdgeInsets.all(4),
+          //           decoration: BoxDecoration(
+          //             color: Colors.white,
+          //             shape: BoxShape.circle,
+          //             boxShadow: [
+          //               BoxShadow(
+          //                 color: Colors.deepPurple.withOpacity(0.08),
+          //                 blurRadius: 4,
+          //                 offset: const Offset(0, 1),
+          //               ),
+          //             ],
+          //             border: Border.all(
+          //               color: Colors.deepPurple.withOpacity(0.3),
+          //             ),
+          //           ),
+          //           child: Icon(
+          //             Icons.filter_list_rounded,
+          //             size: 18,
+          //             color: Colors.deepPurple,
+          //           ),
+          //         ),
+          //       ],
+          //     ),
+          //   ),
+          // ),
           const SizedBox(width: 8),
         ],
       ),

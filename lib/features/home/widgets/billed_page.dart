@@ -75,7 +75,7 @@ class _BilledPageState extends State<BilledPage> {
     });
 
     try {
-      final year = selectedYear.split('-')[0];
+      final year = selectedYear.split('-')[1];
       final locationCode = locationCodes[selectedLocation] ?? "300300";
       String reportendpoint = _apiendpoint[widget.reporttype];
       final endpoint =
@@ -83,7 +83,7 @@ class _BilledPageState extends State<BilledPage> {
           '$reportendpoint/repMonth/repYear';
 
       final url = Uri.parse(
-        'http://111.93.118.27/KmhInternalsApi/skyranger/v1/statics/$endpoint/$locationCode?repMonth=12&repYear=$year',
+        'http://111.93.118.27/KmhInternalsApi/skyranger/v1/statics/$endpoint/$locationCode?repMonth=0&repYear=$year',
       );
 
       final response = await http.get(

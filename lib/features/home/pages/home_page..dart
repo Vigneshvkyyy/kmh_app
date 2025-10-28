@@ -403,7 +403,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                         child: Center(
                           child: Icon(
-                            Icons.receipt_long,
+                            Icons.assignment_turned_in,
                             color: Colors.white,
                             size: MediaQuery.of(context).size.width * 0.07,
                           ),
@@ -459,7 +459,7 @@ class _HomePageState extends State<HomePage> {
                         ),
                         child: Center(
                           child: Icon(
-                            Icons.receipt_long,
+                            Icons.payment,
                             color: Colors.white,
                             size: MediaQuery.of(context).size.width * 0.07,
                           ),

@@ -8,6 +8,7 @@ class PharmacyNextPage extends StatefulWidget {
   final String selectedMonth;
   final String monthName;
   final String locationCode;
+  final String locationRawData;
 
   const PharmacyNextPage({
     super.key,
@@ -16,6 +17,7 @@ class PharmacyNextPage extends StatefulWidget {
     required this.selectedMonth,
     required this.monthName,
     required this.locationCode,
+    required this.locationRawData,
   });
 
   @override
@@ -28,11 +30,26 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
   String errorMessage = '';
   bool isHorizontalView = false;
 
+  // Scroll controllers for synchronized scrolling
   final ScrollController _verticalScrollController = ScrollController();
-  final ScrollController _horizontalScrollController = ScrollController();
-  final ScrollController _horizontalHeaderScrollController = ScrollController();
-  final ScrollController _dateColumnScrollController = ScrollController();
-  final ScrollController _dataColumnScrollController = ScrollController();
+  final ScrollController _dateScrollController = ScrollController();
+  final ScrollController _dataScrollController = ScrollController();
+
+  // Define column widths - increased for horizontal view
+  static const double dateColumnWidth = 120; // Increased from 110
+  static const double walkInColumnWidth = 90; // Increased from 80
+  static const double opColumnWidth = 90; // Increased from 80
+  static const double ipColumnWidth = 110; // Increased from 100
+  static const double daycareColumnWidth = 100; // Increased from 90
+  static const double totalColumnWidth = 110; // Increased from 100
+
+  static const double totalTableWidth =
+      dateColumnWidth +
+      walkInColumnWidth +
+      opColumnWidth +
+      ipColumnWidth +
+      daycareColumnWidth +
+      totalColumnWidth;
 
   @override
   void initState() {
@@ -41,32 +58,46 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
     print(
       'Selected Parameters: ${widget.selectedLocation} - ${widget.selectedYear} - ${widget.selectedMonth} - ${widget.monthName} - ${widget.locationCode}',
     );
+  }
 
-    // Sync horizontal scrolling between header and data
-    _horizontalScrollController.addListener(() {
-      _horizontalHeaderScrollController.jumpTo(
-        _horizontalScrollController.offset,
-      );
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Setup scroll synchronization after build
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _setupScrollSync();
+    });
+  }
+
+  void _setupScrollSync() {
+    _dateScrollController.addListener(() {
+      if (_dateScrollController.hasClients &&
+          _dataScrollController.hasClients &&
+          _dateScrollController.offset != _dataScrollController.offset) {
+        _dataScrollController.jumpTo(_dateScrollController.offset);
+      }
     });
 
-    // Sync vertical scrolling between date column and data columns
-    _dateColumnScrollController.addListener(() {
-      _dataColumnScrollController.jumpTo(_dateColumnScrollController.offset);
-    });
-
-    _dataColumnScrollController.addListener(() {
-      _dateColumnScrollController.jumpTo(_dataColumnScrollController.offset);
+    _dataScrollController.addListener(() {
+      if (_dataScrollController.hasClients &&
+          _dateScrollController.hasClients &&
+          _dataScrollController.offset != _dateScrollController.offset) {
+        _dateScrollController.jumpTo(_dataScrollController.offset);
+      }
     });
   }
 
   @override
   void dispose() {
     _verticalScrollController.dispose();
-    _horizontalScrollController.dispose();
-    _horizontalHeaderScrollController.dispose();
-    _dateColumnScrollController.dispose();
-    _dataColumnScrollController.dispose();
+    _dateScrollController.dispose();
+    _dataScrollController.dispose();
     super.dispose();
+  }
+
+  // Function to convert location name to API format
+  String _formatLocationForApi(String location) {
+    return location.toLowerCase().replaceAll(' ', '%20');
   }
 
   Future<void> _fetchPharmacyData() async {
@@ -76,9 +107,13 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
     });
 
     try {
+      final formattedLocation = _formatLocationForApi(widget.selectedLocation);
+
       final url = Uri.parse(
-        'http://111.93.118.27/KmhInternalsApi/skyranger/v1/statics/pharmacy/daywise/${widget.selectedMonth}/${widget.selectedYear}/nb%20ot_/${widget.locationCode}',
+        'http://111.93.118.27/KmhInternalsApi/skyranger/v1/statics/pharmacy/daywise/${widget.selectedMonth}/${widget.selectedYear}/$formattedLocation/${widget.locationCode}',
       );
+
+      print('API URL: $url');
 
       final response = await http.get(
         url,
@@ -158,8 +193,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
 
   @override
   Widget build(BuildContext context) {
-    final screenSize = MediaQuery.of(context).size;
-
+    print("0000000000000000000000000000000000000000000${widget.locationCode}");
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -244,262 +278,520 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
   }
 
   Widget _buildVerticalView() {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
       children: [
-        // Fixed Date Column with vertical scrolling
+        // Header Section
         Container(
-          width: 110,
-          margin: const EdgeInsets.only(left: 12.0, top: 12.0, bottom: 12.0),
+          width: double.infinity,
+          padding: const EdgeInsets.all(16),
+          margin: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            border: Border.all(color: Colors.grey.shade400),
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(4),
-              bottomLeft: Radius.circular(4),
+            gradient: LinearGradient(
+              colors: [Colors.deepPurple.shade600, Colors.deepPurple.shade800],
             ),
+            borderRadius: BorderRadius.circular(12),
           ),
-          child: SingleChildScrollView(
-            controller: _dateColumnScrollController,
-            physics: const BouncingScrollPhysics(),
-            child: Table(
-              border: TableBorder.all(color: Colors.grey.shade400, width: 1.0),
-              columnWidths: const {0: FixedColumnWidth(110)},
-              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-              children: [
-                // Header for Date Column
-                TableRow(
-                  decoration: BoxDecoration(color: Colors.grey.shade200),
-                  children: [_buildHeaderCell('DATE')],
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                widget.selectedYear,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
                 ),
-                // Data Rows for Date Column with alternating colors
-                for (int i = 0; i < tableData.length; i++)
-                  TableRow(
-                    decoration: BoxDecoration(
-                      color: i.isEven
-                          ? Colors.grey.shade50
-                          : Colors.grey.shade100,
-                    ),
-                    children: [_buildDataCell(tableData[i]['date']!)],
-                  ),
-              ],
-            ),
+              ),
+              Text(
+                widget.locationRawData,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.white,
+                ),
+              ),
+            ],
           ),
         ),
-        // Scrollable Data Columns with both vertical and horizontal scrolling
+        // Table Section
         Expanded(
           child: Container(
-            margin: const EdgeInsets.only(right: 12.0, top: 12.0, bottom: 12.0),
+            margin: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
-              border: Border.all(color: Colors.grey.shade400),
-              borderRadius: const BorderRadius.only(
-                topRight: Radius.circular(4),
-                bottomRight: Radius.circular(4),
-              ),
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.grey.shade200),
             ),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: SingleChildScrollView(
-                controller: _dataColumnScrollController,
-                scrollDirection: Axis.vertical,
-                physics: const BouncingScrollPhysics(),
-                child: Table(
-                  border: TableBorder.all(
-                    color: Colors.grey.shade400,
-                    width: 1.0,
-                  ),
-                  columnWidths: const {
-                    0: FixedColumnWidth(80),
-                    1: FixedColumnWidth(80),
-                    2: FixedColumnWidth(100),
-                    3: FixedColumnWidth(90),
-                    4: FixedColumnWidth(100),
-                  },
-                  defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-                  children: [
-                    // Header Row for Data Columns
-                    TableRow(
-                      decoration: BoxDecoration(color: Colors.grey.shade200),
-                      children: [
-                        _buildHeaderCell('WALK-IN'),
-                        _buildHeaderCell('OP'),
-                        _buildHeaderCell('IP'),
-                        _buildHeaderCell('DAYCARE'),
-                        _buildHeaderCell('TOTAL'),
-                      ],
-                    ),
-                    // Data Rows for Data Columns with alternating colors
-                    for (int i = 0; i < tableData.length; i++)
-                      TableRow(
-                        decoration: BoxDecoration(
-                          color: i.isEven
-                              ? Colors.grey.shade50
-                              : Colors.grey.shade100,
-                        ),
-                        children: [
-                          _buildDataCell(tableData[i]['walkIn']!),
-                          _buildDataCell(tableData[i]['op']!),
-                          _buildDataCell(tableData[i]['ip']!),
-                          _buildDataCell(tableData[i]['daycare']!),
-                          _buildDataCell(tableData[i]['total']!),
-                        ],
-                      ),
-                  ],
-                ),
-              ),
-            ),
+            child: _buildVerticalTable(),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildHorizontalView() {
-    return Container(
-      width: MediaQuery.of(context).size.width,
-      height: MediaQuery.of(context).size.height,
-      padding: const EdgeInsets.all(12.0),
-      child: RotatedBox(
-        quarterTurns: 1,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _buildVerticalTable() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Calculate responsive column widths to fit screen
+        final dateColumnWidth = constraints.maxWidth * 0.28;
+        final dataColumnWidth = (constraints.maxWidth - dateColumnWidth) / 5;
+
+        return Row(
           children: [
-            // Fixed Header Row
+            // Fixed Date Column
             Container(
-              height: 50,
+              width: dateColumnWidth,
               decoration: BoxDecoration(
-                border: Border.all(color: Colors.grey.shade400),
-                borderRadius: const BorderRadius.only(
-                  topLeft: Radius.circular(4),
-                  topRight: Radius.circular(4),
+                border: Border(right: BorderSide(color: Colors.grey.shade300)),
+              ),
+              child: Column(
+                children: [
+                  // Date Header
+                  Container(
+                    height: 40,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.deepPurple.shade600,
+                          Colors.deepPurple.shade800,
+                        ],
+                      ),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text(
+                      'DATE',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 12,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  // Date Data
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: _dateScrollController,
+                      child: Column(
+                        children: tableData.asMap().entries.map((entry) {
+                          final index = entry.key;
+                          final data = entry.value;
+                          final backgroundColor = index % 2 == 0
+                              ? Colors.grey.shade100
+                              : Colors.grey.shade300;
+                          return Container(
+                            height: 40,
+                            alignment: Alignment.center,
+                            decoration: BoxDecoration(
+                              color: backgroundColor,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: Colors.grey.shade200,
+                                  width: 0.5,
+                                ),
+                              ),
+                            ),
+                            child: Text(
+                              data['date']!,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: Colors.black87,
+                                fontSize: 11,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            // Scrollable Data Columns
+            Expanded(
+              child: Column(
+                children: [
+                  // Data Headers
+                  Container(
+                    height: 40,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.deepPurple.shade600,
+                          Colors.deepPurple.shade800,
+                        ],
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        _buildHeaderCell('WALK-IN', dataColumnWidth),
+                        _buildHeaderCell('OP', dataColumnWidth),
+                        _buildHeaderCell('IP', dataColumnWidth),
+                        _buildHeaderCell('DAYCARE', dataColumnWidth),
+                        _buildHeaderCell('TOTAL', dataColumnWidth),
+                      ],
+                    ),
+                  ),
+                  // Data Rows
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: _dataScrollController,
+                      child: Column(
+                        children: tableData.asMap().entries.map((entry) {
+                          final index = entry.key;
+                          final data = entry.value;
+                          final backgroundColor = index % 2 == 0
+                              ? Colors.grey.shade100
+                              : Colors.grey.shade300;
+                          return Container(
+                            height: 40,
+                            decoration: BoxDecoration(
+                              color: backgroundColor,
+                              border: Border(
+                                bottom: BorderSide(
+                                  color: Colors.grey.shade200,
+                                  width: 0.5,
+                                ),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                _buildDataCell(
+                                  data['walkIn']!,
+                                  dataColumnWidth,
+                                ),
+                                _buildDataCell(data['op']!, dataColumnWidth),
+                                _buildDataCell(data['ip']!, dataColumnWidth),
+                                _buildDataCell(
+                                  data['daycare']!,
+                                  dataColumnWidth,
+                                ),
+                                _buildDataCell(data['total']!, dataColumnWidth),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildHorizontalView() {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final screenHeight = MediaQuery.of(context).size.height;
+
+    return RotatedBox(
+      quarterTurns: 1,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header Section for Horizontal View
+              Container(
+                padding: const EdgeInsets.all(16),
+                margin: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.deepPurple.shade600,
+                      Colors.deepPurple.shade800,
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      widget.selectedYear,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w900,
+                        color: Colors.white,
+                      ),
+                    ),
+                    Text(
+                      widget.locationRawData,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                controller: _horizontalHeaderScrollController,
-                physics: const NeverScrollableScrollPhysics(),
+              // Table for Horizontal View
+              Expanded(
                 child: Container(
-                  width: 110 + 80 + 80 + 100 + 90 + 100, // Total columns width
-                  child: Table(
-                    border: TableBorder.all(
-                      color: Colors.grey.shade400,
-                      width: 1.0,
-                    ),
-                    columnWidths: const {
-                      0: FixedColumnWidth(110),
-                      1: FixedColumnWidth(80),
-                      2: FixedColumnWidth(80),
-                      3: FixedColumnWidth(100),
-                      4: FixedColumnWidth(90),
-                      5: FixedColumnWidth(100),
-                    },
-                    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+                  margin: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    border: Border.all(color: Colors.grey.shade200),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Column(
                     children: [
-                      TableRow(
-                        decoration: BoxDecoration(color: Colors.grey.shade200),
-                        children: [
-                          _buildHeaderCell('DATE'),
-                          _buildHeaderCell('WALK-IN'),
-                          _buildHeaderCell('OP'),
-                          _buildHeaderCell('IP'),
-                          _buildHeaderCell('DAYCARE'),
-                          _buildHeaderCell('TOTAL'),
-                        ],
+                      // Table Header
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.deepPurple.shade600,
+                              Colors.deepPurple.shade800,
+                            ],
+                          ),
+                          borderRadius: const BorderRadius.only(
+                            topLeft: Radius.circular(8),
+                            topRight: Radius.circular(8),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: dateColumnWidth,
+                              child: const Center(
+                                child: Text(
+                                  'DATE',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: walkInColumnWidth,
+                              child: const Center(
+                                child: Text(
+                                  'WALK-IN',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: opColumnWidth,
+                              child: const Center(
+                                child: Text(
+                                  'OP',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: ipColumnWidth,
+                              child: const Center(
+                                child: Text(
+                                  'IP',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: daycareColumnWidth,
+                              child: const Center(
+                                child: Text(
+                                  'DAYCARE',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: totalColumnWidth,
+                              child: const Center(
+                                child: Text(
+                                  'TOTAL',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 12,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      // Table Data
+                      Expanded(
+                        child: ListView.builder(
+                          itemCount: tableData.length,
+                          itemBuilder: (context, index) {
+                            final data = tableData[index];
+                            final backgroundColor = index % 2 == 0
+                                ? Colors.grey.shade100
+                                : Colors.grey.shade300;
+                            return Container(
+                              height: 44,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: backgroundColor,
+                                border: Border(
+                                  bottom: BorderSide(
+                                    color: Colors.grey.shade200,
+                                    width: 0.5,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: dateColumnWidth,
+                                    child: Center(
+                                      child: Text(
+                                        data['date']!,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 11,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: walkInColumnWidth,
+                                    child: Center(
+                                      child: Text(
+                                        data['walkIn']!,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 11,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: opColumnWidth,
+                                    child: Center(
+                                      child: Text(
+                                        data['op']!,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 11,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: ipColumnWidth,
+                                    child: Center(
+                                      child: Text(
+                                        data['ip']!,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 11,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: daycareColumnWidth,
+                                    child: Center(
+                                      child: Text(
+                                        data['daycare']!,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 11,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: totalColumnWidth,
+                                    child: Center(
+                                      child: Text(
+                                        data['total']!,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w600,
+                                          fontSize: 11,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ),
-            // Scrollable Data Rows
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey.shade400),
-                  borderRadius: const BorderRadius.only(
-                    bottomLeft: Radius.circular(4),
-                    bottomRight: Radius.circular(4),
-                  ),
-                ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.vertical,
-                  physics: const BouncingScrollPhysics(),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    controller: _horizontalScrollController,
-                    physics: const BouncingScrollPhysics(),
-                    child: Container(
-                      width:
-                          110 + 80 + 80 + 100 + 90 + 100, // Total columns width
-                      child: Table(
-                        border: TableBorder.all(
-                          color: Colors.grey.shade400,
-                          width: 1.0,
-                        ),
-                        columnWidths: const {
-                          0: FixedColumnWidth(110),
-                          1: FixedColumnWidth(80),
-                          2: FixedColumnWidth(80),
-                          3: FixedColumnWidth(100),
-                          4: FixedColumnWidth(90),
-                          5: FixedColumnWidth(100),
-                        },
-                        defaultVerticalAlignment:
-                            TableCellVerticalAlignment.middle,
-                        children: [
-                          for (int i = 0; i < tableData.length; i++)
-                            TableRow(
-                              decoration: BoxDecoration(
-                                color: i.isEven
-                                    ? Colors.grey.shade50
-                                    : Colors.grey.shade100,
-                              ),
-                              children: [
-                                _buildDataCell(tableData[i]['date']!),
-                                _buildDataCell(tableData[i]['walkIn']!),
-                                _buildDataCell(tableData[i]['op']!),
-                                _buildDataCell(tableData[i]['ip']!),
-                                _buildDataCell(tableData[i]['daycare']!),
-                                _buildDataCell(tableData[i]['total']!),
-                              ],
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildHeaderCell(String text) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12.0, horizontal: 8.0),
-      child: Text(
-        text,
-        style: const TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: 14,
-          color: Colors.black87,
+  Widget _buildHeaderCell(String text, double width) {
+    return SizedBox(
+      width: width,
+      child: Center(
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontWeight: FontWeight.w900,
+            fontSize: 11,
+            color: Colors.white,
+          ),
         ),
-        textAlign: TextAlign.center,
-        overflow: TextOverflow.ellipsis,
       ),
     );
   }
 
-  Widget _buildDataCell(String text) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10.0, horizontal: 6.0),
-      child: Text(
-        text,
-        style: const TextStyle(fontSize: 13, color: Colors.black87),
-        textAlign: TextAlign.center,
-        overflow: TextOverflow.ellipsis,
+  Widget _buildDataCell(String text, double width) {
+    return SizedBox(
+      width: width,
+      child: Center(
+        child: Text(
+          text,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            color: Colors.black87,
+            fontSize: 11,
+          ),
+          textAlign: TextAlign.center,
+        ),
       ),
     );
   }

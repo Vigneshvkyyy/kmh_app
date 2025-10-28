@@ -34,15 +34,14 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        primaryColor: Colors.deepPurple,//purple theme
+        primaryColor: Colors.deepPurple, //purple theme
         scaffoldBackgroundColor: Colors.white,
         textTheme: GoogleFonts.poppinsTextTheme(),
       ),
-      home: const SplashScreen(),//splace screen
-
+      home: const SplashScreen(), //splace screen
       //  BilledPage()
     );
   }
 }
 
-// flutter build apk --target-platform=android
+// flutter build apk --target-platform android-arm64

@@ -180,6 +180,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
             selectedMonth: currentMonth, // Pass current month to next page
             monthName: currentMonthName, // Pass month name for display
             locationCode: locationCodes[location] ?? "300300",
+            locationRawData: selectedLocation,
           ),
         ),
       );

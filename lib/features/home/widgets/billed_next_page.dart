@@ -1,5 +1,3 @@
-// ignore_for_file: deprecated_member_use, unnecessary_null_comparison
-
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -33,13 +31,12 @@ class _BilledNextPageState extends State<BilledNextPage> {
   String errorMessage = '';
   bool isHorizontalView = false;
   String selectedLocation = "Pallikaranai";
-  String selectedYear = "2025 - 2026";
+  String selectedYear = "2025";
   late List<String> years;
   int selectedIndex = 0;
 
-  // NEW: Dropdown state management for data type
-  String selectedDataType =
-      'Billed'; // 'Billed', 'Billed (Discharged)', 'Receipts'
+  // Dropdown state management for data type
+  String selectedDataType = 'Billed';
   OverlayEntry? _dropdownOverlayEntry;
   final LayerLink _layerLink = LayerLink();
   bool _isDropdownOpen = false;
@@ -54,29 +51,50 @@ class _BilledNextPageState extends State<BilledNextPage> {
     "Siruseri": "900900",
   };
 
-  // NEW: API Endpoint mapping for daily data
+  // API Endpoint mapping for daily data
   final Map<String, String> dailyApiEndpoints = {
-    'Billed': 'billed/daywise/repMonth/repYear',
-    'Billed (Discharged)': 'billed/daywise/discharged/repMonth/repYear',
-    'Receipts': 'receipts/daywise/discharged/repMonth/repYear',
+    'Billed': 'billed/daywise',
+    'Billed (Discharged)': 'billed/daywise/discharged',
+    'Receipts': 'receipts/daywise',
   };
 
   @override
   void initState() {
     super.initState();
-    // Generate years in descending order: 2025-2026 to 2014-2015
-    years = List.generate(12, (i) => '${2025 - i} - ${2026 - i}');
+    // Generate years in descending order: 2025 to 2014
+    years = List.generate(12, (i) => '${2025 - i}');
+    years = years.toSet().toList();
+
     selectedYear = widget.selectedYear;
     selectedLocation = widget.selectedLocation;
-    selectedDataType = widget.dataType; // Set from parent
+    selectedDataType = widget.dataType;
 
-    // Setup scroll synchronization
-    _setupScrollSync();
-
+    _printDebugInfo();
     _fetchDailyData();
   }
 
-  // NEW: Dropdown toggle methods
+  void _printDebugInfo() {
+    print('=== INITIAL DEBUG INFORMATION ===');
+    print('Widget Data Type: ${widget.dataType}');
+    print('Widget Location: ${widget.selectedLocation}');
+    print('Widget Month: ${widget.selectedMonth}');
+    print('Widget Year: ${widget.selectedYear}');
+    print('Widget Location Code: ${widget.locationCode}');
+    print('Widget API Endpoint: ${widget.apiEndpoint}');
+    print('Selected Data Type: $selectedDataType');
+    print('Selected Location: $selectedLocation');
+    print('Selected Year: $selectedYear');
+    print('================================\n');
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _setupScrollSync();
+    });
+  }
+
   void _toggleDropdown() {
     if (_isDropdownOpen) {
       _closeDropdown();
@@ -87,7 +105,9 @@ class _BilledNextPageState extends State<BilledNextPage> {
 
   void _openDropdown() {
     final overlay = Overlay.of(context);
-    final renderBox = context.findRenderObject() as RenderBox;
+    final renderBox = context.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
+
     final size = renderBox.size;
 
     _dropdownOverlayEntry = OverlayEntry(
@@ -202,33 +222,24 @@ class _BilledNextPageState extends State<BilledNextPage> {
       setState(() {
         selectedDataType = newDataType;
       });
-      _fetchDailyData(); // Reload data with new API endpoint
+      _fetchDailyData();
     }
   }
 
-  // FIXED: Improved scroll synchronization without delay
   void _setupScrollSync() {
     _dateScrollController.addListener(() {
       if (_dateScrollController.hasClients &&
-          _dataScrollController.hasClients) {
-        final dateOffset = _dateScrollController.offset;
-        final dataOffset = _dataScrollController.offset;
-
-        if ((dateOffset - dataOffset).abs() > 1.0) {
-          _dataScrollController.jumpTo(dateOffset);
-        }
+          _dataScrollController.hasClients &&
+          _dateScrollController.offset != _dataScrollController.offset) {
+        _dataScrollController.jumpTo(_dateScrollController.offset);
       }
     });
 
     _dataScrollController.addListener(() {
       if (_dataScrollController.hasClients &&
-          _dateScrollController.hasClients) {
-        final dataOffset = _dataScrollController.offset;
-        final dateOffset = _dateScrollController.offset;
-
-        if ((dataOffset - dateOffset).abs() > 1.0) {
-          _dateScrollController.jumpTo(dataOffset);
-        }
+          _dateScrollController.hasClients &&
+          _dataScrollController.offset != _dateScrollController.offset) {
+        _dateScrollController.jumpTo(_dataScrollController.offset);
       }
     });
   }
@@ -241,15 +252,15 @@ class _BilledNextPageState extends State<BilledNextPage> {
     super.dispose();
   }
 
-  // COMPLETELY REWRITTEN: API call method with comprehensive error handling
   Future<void> _fetchDailyData() async {
+    if (!mounted) return;
+
     setState(() {
       isLoading = true;
       errorMessage = '';
     });
 
     try {
-      // FIXED: Completely safe year extraction
       String year;
       try {
         if (selectedYear.contains(' - ')) {
@@ -259,163 +270,156 @@ class _BilledNextPageState extends State<BilledNextPage> {
           year = selectedYear.trim();
         }
 
-        // Validate year format
         if (year.isEmpty) year = '2025';
         if (!RegExp(r'^\d{4}$').hasMatch(year)) {
-          year = '2025'; // Default to 2025 if invalid format
+          year = '2025';
         }
       } catch (e) {
-        year = '2025'; // Fallback year
+        year = '2025';
         print('Year parsing error, using default: $e');
       }
 
-      // FIXED: Safe month number conversion
       final monthNumber = _getMonthNumber(widget.selectedMonth);
-
-      // Get endpoint based on selected location
-      final endpoint = locationEndpoints[selectedLocation] ?? "300300";
-
-      // Get the appropriate API endpoint based on selected data type
-      final apiPath =
-          dailyApiEndpoints[selectedDataType] ??
-          'billed/daywise/repMonth/repYear';
-
-      // CORRECTED: Construct the API URL for daily data
-      final url = Uri.parse(
-        'http://111.93.118.27/KmhInternalsApi/skyranger/v1/statics/$apiPath/$endpoint?repMonth=$monthNumber&repYear=$year',
+      print('\n=== MONTH CONVERSION ===');
+      print(
+        'Selected Month: ${widget.selectedMonth} -> Month Number: $monthNumber',
       );
 
-      print('API URL: $url'); // Debug print
+      final endpoint = locationEndpoints[selectedLocation] ?? "300300";
 
-      // Make the GET request using http package
+      final apiPath = dailyApiEndpoints[selectedDataType] ?? 'billed/daywise';
+
+      print('\n=== API REQUEST DETAILS ===');
+      print('Selected Data Type: $selectedDataType');
+      print('Selected Location: $selectedLocation');
+      print('Location Code: $endpoint');
+      print('Month: $monthNumber');
+      print('Year: $year');
+      print('API Path Template: $apiPath');
+
+      // FIXED: Correct API URL structure
+      final urlString =
+          'http://111.93.118.27/KmhInternalsApi/skyranger/v1/statics/$apiPath/$endpoint?repMonth=$monthNumber&repYear=$year';
+      final url = Uri.parse(urlString);
+
+      print('FULL API URL: $urlString');
+      print('===========================\n');
+
+      print('🚀 SENDING HTTP REQUEST...');
+      final stopwatch = Stopwatch()..start();
+
       final response = await http
           .get(url, headers: {'Content-Type': 'application/json'})
           .timeout(const Duration(seconds: 30));
 
-      if (response.statusCode == 200) {
-        // Parse the JSON response
-        final dynamic responseData = json.decode(
-          utf8.decode(response.bodyBytes),
-        );
+      stopwatch.stop();
+      print('⏱️ Response time: ${stopwatch.elapsedMilliseconds}ms');
 
-        // Transform API data to DailyFinancialData objects
+      print('\n=== API RESPONSE DETAILS ===');
+      print('📊 Data Type: $selectedDataType');
+      print('📍 Status Code: ${response.statusCode}');
+      print('🔗 URL: $url');
+
+      if (response.statusCode == 200) {
+        print('✅ SUCCESS: API call successful');
+        final responseBody = utf8.decode(response.bodyBytes);
+        print('📦 Response Body Length: ${responseBody.length} characters');
+
+        final dynamic responseData = json.decode(responseBody);
+
+        print('🔍 Response Data Type: ${responseData.runtimeType}');
+        if (responseData is List) {
+          print('📊 Number of Items: ${responseData.length}');
+          if (responseData.isNotEmpty) {
+            print('📋 First Item: ${responseData.first}');
+          }
+        } else if (responseData is Map) {
+          print('🗂️ Map Keys: ${responseData.keys}');
+        }
+
+        print('Processing response data...');
+
         final List<DailyFinancialData> parsedData = _parseDailyApiResponse(
           responseData,
         );
 
-        setState(() {
-          dailyData = parsedData;
-          isLoading = false;
-        });
+        print('✅ Parsed ${parsedData.length} data items');
+        if (parsedData.isNotEmpty) {
+          print('📊 Sample parsed data:');
+          for (
+            int i = 0;
+            i < (parsedData.length > 3 ? 3 : parsedData.length);
+            i++
+          ) {
+            final data = parsedData[i];
+            print(
+              '  $i: ${data.date} | Cash: ${data.cashAmount} | Credit: ${data.creditAmount} | Total: ${data.totalAmount}',
+            );
+          }
+        }
+
+        if (mounted) {
+          setState(() {
+            dailyData = parsedData;
+            isLoading = false;
+          });
+        }
       } else {
+        print('❌ ERROR: API returned status ${response.statusCode}');
+        print('🔍 Error Response Body: ${response.body}');
+
         throw Exception(
-          'Failed to load daily data: ${response.statusCode} - ${response.body}',
+          'Failed to load daily data: ${response.statusCode}. URL: $url',
         );
       }
     } catch (e) {
-      setState(() {
-        errorMessage = 'Error loading daily data: ${e.toString()}';
-        isLoading = false;
-        dailyData = [];
-      });
-      print('API Error: $e'); // Debug print
+      print('\n❌ COMPLETE ERROR DETAILS ❌');
+      print('Error Type: ${e.runtimeType}');
+      print('Error Message: $e');
+
+      if (mounted) {
+        setState(() {
+          errorMessage =
+              'Error loading $selectedDataType data: ${e.toString()}';
+          isLoading = false;
+          dailyData = [];
+        });
+      }
     }
   }
 
-  // COMPLETELY REWRITTEN: Parse daily API response with comprehensive error handling
   List<DailyFinancialData> _parseDailyApiResponse(dynamic apiData) {
     final List<DailyFinancialData> data = [];
 
+    print('\n=== PARSING API RESPONSE ===');
+    print('Input data type: ${apiData.runtimeType}');
+
     try {
       if (apiData is List) {
+        print('Parsing as List with ${apiData.length} items');
         for (var i = 0; i < apiData.length; i++) {
           try {
             final item = apiData[i];
             if (item is Map<String, dynamic>) {
-              // FIXED: Completely safe string extraction
-              String reportPeriod = '';
-              String date = '';
+              String reportPeriod = item['ReportPeriod']?.toString() ?? '';
+              String displayDate = reportPeriod;
 
-              try {
-                reportPeriod = item['ReportPeriod']?.toString() ?? '';
-              } catch (e) {
-                reportPeriod = '';
+              // DEBUG: Print all available fields
+              if (i == 0) {
+                print('📋 Available fields in response: ${item.keys}');
               }
 
-              try {
-                date = item['Date']?.toString() ?? '';
-              } catch (e) {
-                date = '';
-              }
+              // Map API fields to our display fields
+              double cashAmount = _parseAmount(
+                item['Billed'] ?? item['Cash'] ?? item['cash'] ?? 0,
+              );
+              double creditAmount = _parseAmount(
+                item['Sales'] ?? item['Credit'] ?? item['credit'] ?? 0,
+              );
+              double totalAmount = _parseAmount(
+                item['Collection'] ?? item['Total'] ?? item['total'] ?? 0,
+              );
 
-              // Use date if available, otherwise use reportPeriod
-              String displayDate = date.isNotEmpty ? date : reportPeriod;
-
-              // FIXED: Safe date format handling
-              try {
-                if (displayDate.contains('2025') && displayDate.length > 10) {
-                  final parts = displayDate.split(' ');
-                  if (parts.length >= 2) {
-                    displayDate = '${parts[0]} ${parts[1]}';
-                  }
-                }
-              } catch (e) {
-                // Keep original displayDate if parsing fails
-              }
-
-              // Parse amounts and counts from API response with safe defaults
-              double cashAmount = 0, creditAmount = 0, totalAmount = 0;
-              int cashCount = 0, creditCount = 0, totalCount = 0;
-
-              try {
-                cashAmount = _parseAmount(
-                  item['CashAmount'] ?? item['Cash'] ?? 0,
-                );
-              } catch (e) {
-                cashAmount = 0;
-              }
-
-              try {
-                creditAmount = _parseAmount(
-                  item['CreditAmount'] ?? item['Credit'] ?? 0,
-                );
-              } catch (e) {
-                creditAmount = 0;
-              }
-
-              try {
-                totalAmount = _parseAmount(
-                  item['TotalAmount'] ?? item['Total'] ?? 0,
-                );
-              } catch (e) {
-                totalAmount = 0;
-              }
-
-              try {
-                cashCount = _parseInt(
-                  item['CashCnt'] ?? item['CashCount'] ?? 0,
-                );
-              } catch (e) {
-                cashCount = 0;
-              }
-
-              try {
-                creditCount = _parseInt(
-                  item['CreditCnt'] ?? item['CreditCount'] ?? 0,
-                );
-              } catch (e) {
-                creditCount = 0;
-              }
-
-              try {
-                totalCount = _parseInt(
-                  item['TotalCnt'] ?? item['TotalCount'] ?? 0,
-                );
-              } catch (e) {
-                totalCount = 0;
-              }
-
-              // Determine if this is a summary row
               final isSummary =
                   displayDate.contains('Total') ||
                   displayDate.contains('Average') ||
@@ -425,186 +429,145 @@ class _BilledNextPageState extends State<BilledNextPage> {
               data.add(
                 DailyFinancialData(
                   date: displayDate.isEmpty ? "Unknown" : displayDate,
-                  creditAmount: _formatCurrency(creditAmount),
-                  cashAmount: _formatCurrency(cashAmount),
-                  totalAmount: _formatCurrency(totalAmount),
+                  creditAmount: _formatNumber(creditAmount),
+                  cashAmount: _formatNumber(cashAmount),
+                  totalAmount: _formatNumber(totalAmount),
                   rawCreditAmount: creditAmount,
                   rawCashAmount: cashAmount,
                   rawTotalAmount: totalAmount,
-                  cashCount: cashCount,
-                  creditCount: creditCount,
-                  totalCount: totalCount,
                   isSummary: isSummary,
                 ),
               );
+
+              if (i < 3) {
+                print(
+                  'Item $i: $displayDate | Cash: $cashAmount | Credit: $creditAmount | Total: $totalAmount',
+                );
+              }
+            } else {
+              print('Item $i is not a Map, type: ${item.runtimeType}');
             }
           } catch (e) {
-            print('Error parsing item $i: $e');
-            // Continue with next item instead of stopping
+            print('❌ Error parsing item $i: $e');
+            print('Item content: ${apiData[i]}');
           }
         }
       } else if (apiData is Map<String, dynamic>) {
+        print('Parsing as single Map object');
         try {
-          // Handle case where API returns a single object instead of array
-          String reportPeriod = '';
-          String date = '';
+          String reportPeriod = apiData['ReportPeriod']?.toString() ?? '';
+          String displayDate = reportPeriod;
 
-          try {
-            reportPeriod = apiData['ReportPeriod']?.toString() ?? '';
-          } catch (e) {
-            reportPeriod = '';
-          }
+          print('📋 Available fields in response: ${apiData.keys}');
 
-          try {
-            date = apiData['Date']?.toString() ?? '';
-          } catch (e) {
-            date = '';
-          }
-
-          String displayDate = date.isNotEmpty ? date : reportPeriod;
-
-          double cashAmount = 0, creditAmount = 0, totalAmount = 0;
-          int cashCount = 0, creditCount = 0, totalCount = 0;
-
-          try {
-            cashAmount = _parseAmount(
-              apiData['CashAmount'] ?? apiData['Cash'] ?? 0,
-            );
-          } catch (e) {
-            cashAmount = 0;
-          }
-
-          try {
-            creditAmount = _parseAmount(
-              apiData['CreditAmount'] ?? apiData['Credit'] ?? 0,
-            );
-          } catch (e) {
-            creditAmount = 0;
-          }
-
-          try {
-            totalAmount = _parseAmount(
-              apiData['TotalAmount'] ?? apiData['Total'] ?? 0,
-            );
-          } catch (e) {
-            totalAmount = 0;
-          }
-
-          try {
-            cashCount = _parseInt(
-              apiData['CashCnt'] ?? apiData['CashCount'] ?? 0,
-            );
-          } catch (e) {
-            cashCount = 0;
-          }
-
-          try {
-            creditCount = _parseInt(
-              apiData['CreditCnt'] ?? apiData['CreditCount'] ?? 0,
-            );
-          } catch (e) {
-            creditCount = 0;
-          }
-
-          try {
-            totalCount = _parseInt(
-              apiData['TotalCnt'] ?? apiData['TotalCount'] ?? 0,
-            );
-          } catch (e) {
-            totalCount = 0;
-          }
+          double cashAmount = _parseAmount(
+            apiData['Billed'] ?? apiData['Cash'] ?? apiData['cash'] ?? 0,
+          );
+          double creditAmount = _parseAmount(
+            apiData['Sales'] ?? apiData['Credit'] ?? apiData['credit'] ?? 0,
+          );
+          double totalAmount = _parseAmount(
+            apiData['Collection'] ?? apiData['Total'] ?? apiData['total'] ?? 0,
+          );
 
           data.add(
             DailyFinancialData(
               date: displayDate.isEmpty ? "Unknown" : displayDate,
-              creditAmount: _formatCurrency(creditAmount),
-              cashAmount: _formatCurrency(cashAmount),
-              totalAmount: _formatCurrency(totalAmount),
+              creditAmount: _formatNumber(creditAmount),
+              cashAmount: _formatNumber(cashAmount),
+              totalAmount: _formatNumber(totalAmount),
               rawCreditAmount: creditAmount,
               rawCashAmount: cashAmount,
               rawTotalAmount: totalAmount,
-              cashCount: cashCount,
-              creditCount: creditCount,
-              totalCount: totalCount,
               isSummary: false,
             ),
           );
+
+          print(
+            'Single item: $displayDate | Cash: $cashAmount | Credit: $creditAmount | Total: $totalAmount',
+          );
         } catch (e) {
-          print('Error parsing single object: $e');
+          print('❌ Error parsing single object: $e');
+          print('Object content: $apiData');
         }
+      } else {
+        print('❌ Unexpected API response format: ${apiData.runtimeType}');
+        print('Response content: $apiData');
       }
     } catch (e) {
-      print('Error parsing API response: $e');
-      // Return empty list instead of crashing
+      print('❌ Error parsing API response: $e');
     }
 
+    print('✅ Finished parsing. Total items: ${data.length}');
     return data;
   }
 
-  // FIXED: Month number conversion with comprehensive error handling
   String _getMonthNumber(String monthName) {
-    // Handle null or empty month name
     if (monthName.isEmpty) {
-      print('Month name is empty, defaulting to 1');
-      return '1';
+      return '01';
     }
 
     final months = {
-      'January': '1',
-      'February': '2',
-      'March': '3',
-      'April': '4',
-      'May': '5',
-      'June': '6',
-      'July': '7',
-      'August': '8',
-      'September': '9',
+      'January': '01',
+      'February': '02',
+      'March': '03',
+      'April': '04',
+      'May': '05',
+      'June': '06',
+      'July': '07',
+      'August': '08',
+      'September': '09',
       'October': '10',
       'November': '11',
       'December': '12',
-      'Jan': '1',
-      'Feb': '2',
-      'Mar': '3',
-      'Apr': '4',
-      'May': '5',
-      'Jun': '6',
-      'Jul': '7',
-      'Aug': '8',
-      'Sep': '9',
+      'Jan': '01',
+      'Feb': '02',
+      'Mar': '03',
+      'Apr': '04',
+      'May': '05',
+      'Jun': '06',
+      'Jul': '07',
+      'Aug': '08',
+      'Sep': '09',
       'Oct': '10',
       'Nov': '11',
       'Dec': '12',
+      'JAN': '01',
+      'FEB': '02',
+      'MAR': '03',
+      'APR': '04',
+      'MAY': '05',
+      'JUN': '06',
+      'JUL': '07',
+      'AUG': '08',
+      'SEP': '09',
+      'OCT': '10',
+      'NOV': '11',
+      'DEC': '12',
     };
 
     try {
-      // Clean the month name (remove any extra spaces or year info)
       String cleanMonthName = monthName.trim();
-
-      // FIXED: Safe split operation
       final nameParts = cleanMonthName.split(' ');
       if (nameParts.isNotEmpty) {
         cleanMonthName = nameParts[0];
       }
-
       cleanMonthName = cleanMonthName.trim();
 
-      final monthNumber = months[cleanMonthName] ?? '1';
+      final monthNumber = months[cleanMonthName] ?? '01';
       print(
-        'Converting month: "$monthName" -> "$cleanMonthName" -> $monthNumber',
+        'Month conversion: "$monthName" -> "$cleanMonthName" -> $monthNumber',
       );
-
       return monthNumber;
     } catch (e) {
       print('Error converting month "$monthName": $e');
-      return '1';
+      return '01';
     }
   }
 
-  // Helper method to parse amount (handles both string and number formats)
   double _parseAmount(dynamic amount) {
     try {
       if (amount is String) {
-        // Remove commas and convert to double
         final cleanAmount = amount.replaceAll(',', '');
         return double.tryParse(cleanAmount) ?? 0.0;
       } else if (amount is int) {
@@ -614,51 +577,30 @@ class _BilledNextPageState extends State<BilledNextPage> {
       }
       return 0.0;
     } catch (e) {
-      print('Error parsing amount: $amount, error: $e');
       return 0.0;
     }
   }
 
-  // Helper method to parse integer values
-  int _parseInt(dynamic value) {
-    try {
-      if (value is String) {
-        final cleanValue = value.replaceAll(',', '');
-        return int.tryParse(cleanValue) ?? 0;
-      } else if (value is int) {
-        return value;
-      } else if (value is double) {
-        return value.round();
-      }
-      return 0;
-    } catch (e) {
-      print('Error parsing integer: $value, error: $e');
-      return 0;
-    }
-  }
-
-  // Format currency with Indian numbering system - replace 0 with '-'
-  String _formatCurrency(double amount) {
+  String _formatNumber(double amount) {
     try {
       if (amount == 0) {
         return '-';
       }
-      // Show full number with commas (Indian numbering system)
-      return '₹${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
+      return amount
+          .toStringAsFixed(0)
+          .replaceAllMapped(
+            RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+            (Match m) => '${m[1]},',
+          );
     } catch (e) {
       return '-';
     }
   }
 
-  // Format count - replace 0 with '-'
-  String _formatCount(int count) {
-    return count == 0 ? '-' : count.toString();
-  }
-
   void _showFilterDialog(BuildContext context) {
     String tempSelectedLocation = selectedLocation;
     String tempSelectedYear = selectedYear;
-    int tempSelectedIndex = years.indexOf(selectedYear);
+    int tempSelectedIndex = selectedIndex;
 
     final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
     final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
@@ -666,6 +608,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
 
     showDialog(
       context: context,
+      barrierDismissible: true,
       builder: (context) => StatefulBuilder(
         builder: (context, setState) {
           return Dialog(
@@ -674,8 +617,8 @@ class _BilledNextPageState extends State<BilledNextPage> {
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.25,
-                minHeight: 140,
+                maxHeight: MediaQuery.of(context).size.height * 0.3,
+                minHeight: 160,
                 minWidth: MediaQuery.of(context).size.width * 0.9,
                 maxWidth: MediaQuery.of(context).size.width * 0.9,
               ),
@@ -688,13 +631,12 @@ class _BilledNextPageState extends State<BilledNextPage> {
                     const Text(
                       'Filter',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
                       ),
                     ),
                     const SizedBox(height: 16),
-
                     Row(
                       children: [
                         Expanded(
@@ -706,7 +648,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                 style: TextStyle(
                                   fontWeight: FontWeight.w500,
                                   color: Colors.black87,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                 ),
                               ),
                               const SizedBox(height: 6),
@@ -714,26 +656,19 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                 key: locationDropdownKey,
                                 selectedValue: tempSelectedLocation,
                                 items: const ["Pallikaranai", "Siruseri"],
-                                onChanged: (value) {
-                                  if (value != null) {
-                                    setState(
-                                      () => tempSelectedLocation = value,
-                                    );
-                                  }
-                                },
+                                onChanged: (value) => setState(
+                                  () => tempSelectedLocation = value,
+                                ),
                                 isExpanded: false,
-                                onExpand: () {
-                                  yearDropdownKey.currentState?.collapse();
-                                },
+                                onExpand: () =>
+                                    yearDropdownKey.currentState?.collapse(),
                                 otherDropdownKeys: [yearDropdownKey],
                                 maxDropdownHeight: 120,
                               ),
                             ],
                           ),
                         ),
-
                         const SizedBox(width: 12),
-
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -743,7 +678,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                 style: TextStyle(
                                   fontWeight: FontWeight.w500,
                                   color: Colors.black87,
-                                  fontSize: 11,
+                                  fontSize: 12,
                                 ),
                               ),
                               const SizedBox(height: 6),
@@ -753,17 +688,15 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                 items: years,
                                 onChanged: (value) {
                                   final newIndex = years.indexOf(value);
-                                  if (newIndex != -1) {
+                                  if (newIndex != -1)
                                     setState(() {
                                       tempSelectedYear = value;
                                       tempSelectedIndex = newIndex;
                                     });
-                                  }
                                 },
                                 isExpanded: false,
-                                onExpand: () {
-                                  locationDropdownKey.currentState?.collapse();
-                                },
+                                onExpand: () => locationDropdownKey.currentState
+                                    ?.collapse(),
                                 otherDropdownKeys: [locationDropdownKey],
                                 maxDropdownHeight: 120,
                               ),
@@ -772,9 +705,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                         ),
                       ],
                     ),
-
-                    const Spacer(),
-
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         Expanded(
@@ -794,7 +725,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                               'Close',
                               style: TextStyle(
                                 fontWeight: FontWeight.w600,
-                                fontSize: 11,
+                                fontSize: 12,
                               ),
                             ),
                           ),
@@ -834,7 +765,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                   style: TextStyle(
                                     fontWeight: FontWeight.bold,
                                     color: Colors.white,
-                                    fontSize: 11,
+                                    fontSize: 12,
                                   ),
                                 ),
                               ),
@@ -855,8 +786,6 @@ class _BilledNextPageState extends State<BilledNextPage> {
 
   @override
   Widget build(BuildContext context) {
-    final screenSize = MediaQuery.of(context).size;
-
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -870,28 +799,15 @@ class _BilledNextPageState extends State<BilledNextPage> {
             onTap: _toggleDropdown,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(8),
-                color: Colors.transparent,
-              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     '$selectedDataType - ${widget.selectedMonth}',
                     style: const TextStyle(
-                      fontWeight: FontWeight.bold,
                       fontSize: 13,
-                      color: Colors.black,
+                      fontWeight: FontWeight.bold,
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  Icon(
-                    _isDropdownOpen
-                        ? Icons.arrow_drop_up
-                        : Icons.arrow_drop_down,
-                    color: Colors.deepPurple,
-                    size: 18,
                   ),
                 ],
               ),
@@ -904,7 +820,6 @@ class _BilledNextPageState extends State<BilledNextPage> {
         ),
         actions: [
           IconButton(
-            tooltip: "Rotate View",
             icon: Icon(
               isHorizontalView
                   ? Icons.screen_rotation_alt
@@ -912,11 +827,8 @@ class _BilledNextPageState extends State<BilledNextPage> {
               color: Colors.deepPurple,
               size: 18,
             ),
-            onPressed: () {
-              setState(() {
-                isHorizontalView = !isHorizontalView;
-              });
-            },
+            onPressed: () =>
+                setState(() => isHorizontalView = !isHorizontalView),
           ),
           Material(
             color: Colors.transparent,
@@ -942,7 +854,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                         color: Colors.deepPurple.withOpacity(0.3),
                       ),
                     ),
-                    child: Icon(
+                    child: const Icon(
                       Icons.filter_list_rounded,
                       size: 18,
                       color: Colors.deepPurple,
@@ -955,236 +867,200 @@ class _BilledNextPageState extends State<BilledNextPage> {
           const SizedBox(width: 8),
         ],
       ),
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 500),
-        child: isLoading
-            ? const Center(
-                child: CircularProgressIndicator(
-                  color: Colors.deepPurple,
-                  strokeWidth: 2,
-                ),
-              )
-            : errorMessage.isNotEmpty
-            ? Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+      body: isLoading
+          ? const Center(
+              child: CircularProgressIndicator(color: Colors.deepPurple),
+            )
+          : errorMessage.isNotEmpty
+          ? Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Text(
+                    errorMessage,
+                    style: const TextStyle(fontSize: 11),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton(
+                    onPressed: _fetchDailyData,
+                    child: const Text('Retry', style: TextStyle(fontSize: 11)),
+                  ),
+                ],
+              ),
+            )
+          : dailyData.isEmpty
+          ? const Center(
+              child: Text(
+                'No daily data available',
+                style: TextStyle(fontSize: 12),
+              ),
+            )
+          : isHorizontalView
+          ? _buildHorizontalView()
+          : _buildVerticalView(),
+    );
+  }
+
+  Widget _buildHorizontalView() {
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.deepPurple,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      errorMessage,
-                      style: const TextStyle(color: Colors.red, fontSize: 11),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: _fetchDailyData,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
+                      selectedYear,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
                       ),
-                      child: const Text(
-                        'Retry',
-                        style: TextStyle(fontSize: 11),
+                    ),
+                    Text(
+                      widget.selectedMonth,
+                      style: const TextStyle(
+                        fontSize: 10,
+                        color: Colors.white70,
                       ),
                     ),
                   ],
                 ),
-              )
-            : dailyData.isEmpty
-            ? const Center(
-                child: Text(
-                  'No daily data available',
-                  style: TextStyle(fontSize: 12, color: Colors.grey),
+                Text(
+                  selectedLocation,
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
                 ),
-              )
-            : isHorizontalView
-            ? _buildHorizontalRotatedView(screenSize)
-            : _buildVerticalDailyView(screenSize),
-      ),
-    );
-  }
-
-  Widget _buildHorizontalRotatedView(Size screenSize) {
-    return SizedBox(
-      key: ValueKey(
-        "horizontal_rotated_${widget.selectedMonth}_${widget.selectedYear}_${selectedDataType}_${DateTime.now().millisecondsSinceEpoch}",
-      ),
-      width: screenSize.width,
-      height: screenSize.height,
-      child: RotatedBox(
-        quarterTurns: 1,
-        child: SizedBox(
-          width: screenSize.height,
-          height: screenSize.width,
-          child: HorizontalDailyTable(
-            dailyData: dailyData,
-            selectedMonth: widget.selectedMonth,
-            selectedYear: selectedYear,
-            selectedLocation: selectedLocation,
-            dataType: selectedDataType,
+              ],
+            ),
           ),
-        ),
+          const SizedBox(height: 12),
+          Expanded(child: HorizontalDailyTable(dailyData: dailyData)),
+        ],
       ),
     );
   }
 
-  Widget _buildVerticalDailyView(Size screenSize) {
+  Widget _buildVerticalView() {
     return Column(
       children: [
-        // Header with Data Type, Month, Year and Location in Deep Purple
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          margin: const EdgeInsets.all(12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Colors.deepPurple.shade600, Colors.deepPurple.shade800],
-            ),
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.deepPurple.withOpacity(0.3),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
+            color: Colors.deepPurple,
+            borderRadius: BorderRadius.circular(10),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '$selectedDataType - ${widget.selectedMonth}',
+                    selectedYear,
                     style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
                       color: Colors.white,
                     ),
                   ),
                   Text(
-                    selectedLocation,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: Colors.white,
-                    ),
+                    widget.selectedMonth,
+                    style: const TextStyle(fontSize: 10, color: Colors.white70),
                   ),
                 ],
               ),
-              const SizedBox(height: 4),
               Text(
-                '${selectedYear.split(' - ')[0]} - ${selectedYear.split(' - ')[1]}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white.withOpacity(0.9),
+                selectedLocation,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
                 ),
               ),
             ],
           ),
         ),
-
-        const SizedBox(height: 8),
-
+        const SizedBox(height: 12),
         Expanded(
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 12),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(8),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.grey.withOpacity(0.1),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-              border: Border.all(color: Colors.grey.shade200, width: 1),
+              border: Border.all(color: Colors.grey.shade200),
             ),
-            child: _buildVerticalTableWithSyncScroll(),
+            child: _buildVerticalTable(),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildVerticalTableWithSyncScroll() {
+  Widget _buildVerticalTable() {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final availableWidth = constraints.maxWidth;
-
-        // FIXED: More generous column widths to prevent overflow
-        final double dateColumnWidth = availableWidth * 0.25; // 25% for dates
-        final double remainingWidth = availableWidth - dateColumnWidth;
-
-        // Distribute remaining width equally among the 6 data columns
-        final double dataColumnWidth = remainingWidth / 6;
+        final dateColumnWidth = constraints.maxWidth * 0.25;
+        final dataColumnWidth = (constraints.maxWidth - dateColumnWidth) / 3;
 
         return Row(
           children: [
-            // Date Column - Fixed width with alternating colors
             Container(
               width: dateColumnWidth,
               decoration: BoxDecoration(
-                border: Border(
-                  right: BorderSide(color: Colors.grey.shade300, width: 1),
-                ),
+                border: Border(right: BorderSide(color: Colors.grey.shade300)),
               ),
               child: Column(
                 children: [
-                  // Header - Changed to deep purple
                   Container(
                     height: 40,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
                         colors: [
                           Colors.deepPurple.shade600,
                           Colors.deepPurple.shade800,
                         ],
                       ),
                     ),
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     alignment: Alignment.center,
                     child: const Text(
                       'DATE',
                       style: TextStyle(
-                        fontWeight: FontWeight.w900, // Bold w900
+                        fontWeight: FontWeight.w900,
                         fontSize: 10,
                         color: Colors.white,
                       ),
                     ),
                   ),
-                  // Date List with alternating colors
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _dateScrollController,
-                      physics: const BouncingScrollPhysics(),
                       child: Column(
                         children: dailyData.asMap().entries.map((entry) {
-                          final index = entry.key;
                           final data = entry.value;
-                          final isSummary = data.isSummary;
-
-                          // Alternating colors: even index = light grey, odd index = dark grey
-                          final backgroundColor = index % 2 == 0
-                              ? Colors
-                                    .grey
-                                    .shade100 // Light grey
-                              : Colors.grey.shade300; // Dark grey
-
+                          final backgroundColor = entry.key % 2 == 0
+                              ? Colors.grey.shade100
+                              : Colors.grey.shade300;
                           return Container(
                             height: 32,
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: isSummary
+                              color: data.isSummary
                                   ? Colors.blue.shade50
                                   : backgroundColor,
                               border: Border(
@@ -1197,16 +1073,15 @@ class _BilledNextPageState extends State<BilledNextPage> {
                             child: Text(
                               data.date,
                               style: TextStyle(
-                                fontWeight: isSummary
+                                fontWeight: data.isSummary
                                     ? FontWeight.bold
                                     : FontWeight.w600,
-                                color: isSummary
+                                color: data.isSummary
                                     ? Colors.blue.shade800
                                     : Colors.black87,
-                                fontSize: isSummary ? 10 : 9,
+                                fontSize: data.isSummary ? 10 : 9,
                               ),
                               textAlign: TextAlign.center,
-                              overflow: TextOverflow.ellipsis,
                             ),
                           );
                         }).toList(),
@@ -1216,18 +1091,13 @@ class _BilledNextPageState extends State<BilledNextPage> {
                 ],
               ),
             ),
-
-            // Data Columns - Flexible width
             Expanded(
               child: Column(
                 children: [
-                  // Header Row with deep purple background
                   Container(
                     height: 40,
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
                         colors: [
                           Colors.deepPurple.shade600,
                           Colors.deepPurple.shade800,
@@ -1236,37 +1106,25 @@ class _BilledNextPageState extends State<BilledNextPage> {
                     ),
                     child: Row(
                       children: [
-                        _buildHeaderCell('CASH\nCNT', dataColumnWidth),
-                        _buildHeaderCell('CASH\nAMT', dataColumnWidth),
-                        _buildHeaderCell('CREDIT\nCNT', dataColumnWidth),
-                        _buildHeaderCell('CREDIT\nAMT', dataColumnWidth),
-                        _buildHeaderCell('TOTAL\nCNT', dataColumnWidth),
-                        _buildHeaderCell('TOTAL\nAMT', dataColumnWidth),
+                        _buildHeaderCell('CASH', dataColumnWidth),
+                        _buildHeaderCell('CREDIT', dataColumnWidth),
+                        _buildHeaderCell('TOTAL', dataColumnWidth),
                       ],
                     ),
                   ),
-                  // Data Rows with alternating colors
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _dataScrollController,
-                      physics: const BouncingScrollPhysics(),
                       child: Column(
                         children: dailyData.asMap().entries.map((entry) {
-                          final index = entry.key;
                           final data = entry.value;
-                          final isSummary = data.isSummary;
-
-                          // Alternating colors: even index = light grey, odd index = dark grey
-                          final backgroundColor = index % 2 == 0
-                              ? Colors
-                                    .grey
-                                    .shade100 // Light grey
-                              : Colors.grey.shade300; // Dark grey
-
+                          final backgroundColor = entry.key % 2 == 0
+                              ? Colors.grey.shade100
+                              : Colors.grey.shade300;
                           return Container(
                             height: 32,
                             decoration: BoxDecoration(
-                              color: isSummary
+                              color: data.isSummary
                                   ? Colors.blue.shade50
                                   : backgroundColor,
                               border: Border(
@@ -1279,34 +1137,19 @@ class _BilledNextPageState extends State<BilledNextPage> {
                             child: Row(
                               children: [
                                 _buildDataCell(
-                                  _formatCount(data.cashCount),
-                                  dataColumnWidth,
-                                  isSummary,
-                                ),
-                                _buildDataCell(
                                   data.cashAmount,
                                   dataColumnWidth,
-                                  isSummary,
-                                ),
-                                _buildDataCell(
-                                  _formatCount(data.creditCount),
-                                  dataColumnWidth,
-                                  isSummary,
+                                  data.isSummary,
                                 ),
                                 _buildDataCell(
                                   data.creditAmount,
                                   dataColumnWidth,
-                                  isSummary,
-                                ),
-                                _buildDataCell(
-                                  _formatCount(data.totalCount),
-                                  dataColumnWidth,
-                                  isSummary,
+                                  data.isSummary,
                                 ),
                                 _buildDataCell(
                                   data.totalAmount,
                                   dataColumnWidth,
-                                  isSummary,
+                                  data.isSummary,
                                 ),
                               ],
                             ),
@@ -1324,402 +1167,41 @@ class _BilledNextPageState extends State<BilledNextPage> {
     );
   }
 
-  // Helper method to build header cells
   Widget _buildHeaderCell(String text, double width) {
     return SizedBox(
       width: width,
       child: Center(
         child: Text(
           text,
-          textAlign: TextAlign.center,
           style: const TextStyle(
-            fontWeight: FontWeight.w900, // Bold w900
-            fontSize: 9,
-            color: Colors.white, // White text on dark background
+            fontWeight: FontWeight.w900,
+            fontSize: 10,
+            color: Colors.white,
           ),
         ),
       ),
     );
   }
 
-  // Helper method to build data cells
   Widget _buildDataCell(String text, double width, bool isSummary) {
     return SizedBox(
       width: width,
       child: Center(
         child: Text(
           text,
-          style: const TextStyle(
-            fontWeight: FontWeight.w900, // Bold w900 for amounts
-            color: Colors.black87, // Dark black color
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            color: Colors.black87,
             fontSize: 9,
           ),
           textAlign: TextAlign.center,
-          overflow: TextOverflow.ellipsis,
         ),
       ),
     );
   }
 }
 
-class HorizontalDailyTable extends StatelessWidget {
-  final List<DailyFinancialData> dailyData;
-  final String selectedMonth;
-  final String selectedYear;
-  final String selectedLocation;
-  final String dataType;
-
-  const HorizontalDailyTable({
-    super.key,
-    required this.dailyData,
-    required this.selectedMonth,
-    required this.selectedYear,
-    required this.selectedLocation,
-    required this.dataType,
-  });
-
-  String _formatCount(int count) {
-    return count == 0 ? '-' : count.toString();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        // Updated header with data type, month, year and location
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(16),
-          margin: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Colors.deepPurple.shade600, Colors.deepPurple.shade800],
-            ),
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.deepPurple.withOpacity(0.3),
-                blurRadius: 8,
-                offset: const Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '$dataType - $selectedMonth',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${selectedYear.split(' - ')[0]} - ${selectedYear.split(' - ')[1]}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.white.withOpacity(0.9),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                selectedLocation,
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: Colors.white.withOpacity(0.8),
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        const SizedBox(height: 8),
-
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          margin: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Colors.deepPurple.shade600, Colors.deepPurple.shade800],
-            ),
-            border: Border.all(color: Colors.grey.shade300, width: 1),
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(8),
-              topRight: Radius.circular(8),
-            ),
-          ),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 70,
-                child: Text(
-                  'DATE',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w900, // Bold w900
-                    fontSize: 11,
-                    color: Colors.white, // White text on dark background
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    Text(
-                      'CASH\nCNT',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900, // Bold w900
-                        fontSize: 10,
-                        color: Colors.white, // White text on dark background
-                      ),
-                    ),
-                    Text(
-                      'CASH\nAMT',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900, // Bold w900
-                        fontSize: 10,
-                        color: Colors.white, // White text on dark background
-                      ),
-                    ),
-                    Text(
-                      'CREDIT\nCNT',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900, // Bold w900
-                        fontSize: 10,
-                        color: Colors.white, // White text on dark background
-                      ),
-                    ),
-                    Text(
-                      'CREDIT\nAMT',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900, // Bold w900
-                        fontSize: 10,
-                        color: Colors.white, // White text on dark background
-                      ),
-                    ),
-                    Text(
-                      'TOTAL\nCNT',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900, // Bold w900
-                        fontSize: 10,
-                        color: Colors.white, // White text on dark background
-                      ),
-                    ),
-                    Text(
-                      'TOTAL\nAMT',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900, // Bold w900
-                        fontSize: 10,
-                        color: Colors.white, // White text on dark background
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        Expanded(
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              border: Border.all(color: Colors.grey.shade200, width: 1),
-              borderRadius: const BorderRadius.only(
-                bottomLeft: Radius.circular(8),
-                bottomRight: Radius.circular(8),
-              ),
-            ),
-            child: ListView.builder(
-              physics: const BouncingScrollPhysics(),
-              itemCount: dailyData.length,
-              itemBuilder: (context, index) {
-                final data = dailyData[index];
-                final isSummary = data.isSummary;
-
-                // Alternating colors for horizontal view too
-                final backgroundColor = index % 2 == 0
-                    ? Colors
-                          .grey
-                          .shade100 // Light grey
-                    : Colors.grey.shade300; // Dark grey
-
-                return Container(
-                  height: 34,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isSummary ? Colors.blue.shade50 : backgroundColor,
-                    border: Border(
-                      bottom: BorderSide(
-                        color: Colors.grey.shade200,
-                        width: 0.5,
-                      ),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 70,
-                        child: Text(
-                          data.date,
-                          style: TextStyle(
-                            fontWeight: isSummary
-                                ? FontWeight.bold
-                                : FontWeight.w600,
-                            color: isSummary
-                                ? Colors.blue.shade800
-                                : Colors.black87,
-                            fontSize: isSummary ? 10 : 9,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceAround,
-                          children: [
-                            SizedBox(
-                              width: 45,
-                              child: Center(
-                                child: Text(
-                                  _formatCount(data.cashCount),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900, // Bold w900
-                                    color: Colors.black87, // Dark black
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 65,
-                              child: Center(
-                                child: Text(
-                                  data.cashAmount,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900, // Bold w900
-                                    color: Colors.black87, // Dark black
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 45,
-                              child: Center(
-                                child: Text(
-                                  _formatCount(data.creditCount),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900, // Bold w900
-                                    color: Colors.black87, // Dark black
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 65,
-                              child: Center(
-                                child: Text(
-                                  data.creditAmount,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900, // Bold w900
-                                    color: Colors.black87, // Dark black
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 45,
-                              child: Center(
-                                child: Text(
-                                  _formatCount(data.totalCount),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900, // Bold w900
-                                    color: Colors.black87, // Dark black
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 65,
-                              child: Center(
-                                child: Text(
-                                  data.totalAmount,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w900, // Bold w900
-                                    color: Colors.black87, // Dark black
-                                    fontSize: 9,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class DailyFinancialData {
-  final String date;
-  final String creditAmount;
-  final String cashAmount;
-  final String totalAmount;
-  final double rawCreditAmount;
-  final double rawCashAmount;
-  final double rawTotalAmount;
-  final int cashCount;
-  final int creditCount;
-  final int totalCount;
-  final bool isSummary;
-
-  const DailyFinancialData({
-    required this.date,
-    required this.creditAmount,
-    required this.cashAmount,
-    required this.totalAmount,
-    this.rawCreditAmount = 0,
-    this.rawCashAmount = 0,
-    this.rawTotalAmount = 0,
-    this.cashCount = 0,
-    this.creditCount = 0,
-    this.totalCount = 0,
-    this.isSummary = false,
-  });
-}
-
-// Keep your existing AnimatedFancyDropdown class exactly as it is...
+// ====================== ANIMATED FANCY DROPDOWN ======================
 class AnimatedFancyDropdown extends StatefulWidget {
   final String? selectedValue;
   final List<String> items;
@@ -1771,7 +1253,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
       parent: _controller,
       curve: Curves.easeOutCubic,
     );
-
     _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
@@ -1783,7 +1264,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
   @override
   void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
     super.didUpdateWidget(oldWidget);
-
     if (widget.selectedValue != oldWidget.selectedValue) {
       _selected = widget.selectedValue;
     }
@@ -1793,7 +1273,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     setState(() {
       _isExpanded = !_isExpanded;
       if (_isExpanded) {
-        _showOverlay(context);
+        _showOverlay();
         _controller.forward();
         widget.onExpand();
         for (var key in widget.otherDropdownKeys) {
@@ -1806,25 +1286,37 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     });
   }
 
-  void _showOverlay(BuildContext context) {
+  void _showOverlay() {
     final overlay = Overlay.of(context);
     final renderBox = context.findRenderObject() as RenderBox;
     final size = renderBox.size;
     final offset = renderBox.localToGlobal(Offset.zero);
 
     _overlayEntry = OverlayEntry(
-      builder: (context) => Positioned(
-        left: offset.dx,
-        top: offset.dy + size.height + 3,
-        width: size.width,
-        child: CompositedTransformFollower(
-          link: _layerLink,
-          showWhenUnlinked: false,
-          offset: Offset(0, size.height + 3),
-          child: Material(
-            elevation: 6,
-            borderRadius: BorderRadius.circular(12),
-            child: _buildDropdownItems(),
+      builder: (context) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () => collapse(),
+        child: Container(
+          color: Colors.transparent,
+          width: MediaQuery.of(context).size.width,
+          height: MediaQuery.of(context).size.height,
+          child: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                child: CompositedTransformFollower(
+                  link: _layerLink,
+                  showWhenUnlinked: false,
+                  offset: Offset(0, size.height + 3),
+                  child: Material(
+                    elevation: 6,
+                    borderRadius: BorderRadius.circular(12),
+                    child: _buildDropdownItems(),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -1873,71 +1365,75 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
         : widget.items.length;
     final dropdownHeight = visibleItems * itemHeight;
 
-    return SizeTransition(
-      sizeFactor: _expandAnimation,
-      axisAlignment: -1.0,
-      child: FadeTransition(
-        opacity: _opacityAnimation,
-        child: Container(
-          height: dropdownHeight,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black12,
-                blurRadius: 6,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(scrollbars: true),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                children: widget.items.map((item) {
-                  final isSelected = item == _selected;
-                  return Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => _select(item),
-                      child: Container(
-                        height: itemHeight,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                item,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 9,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color: isSelected
-                                      ? Colors.deepPurple
-                                      : Colors.black87,
+    return GestureDetector(
+      onTap: () {},
+      child: SizeTransition(
+        sizeFactor: _expandAnimation,
+        axisAlignment: -1.0,
+        child: FadeTransition(
+          opacity: _opacityAnimation,
+          child: Container(
+            width: MediaQuery.of(context).size.width * 0.4,
+            height: dropdownHeight,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black12,
+                  blurRadius: 6,
+                  offset: Offset(0, 3),
+                ),
+              ],
+            ),
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: true),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Column(
+                  children: widget.items.map((item) {
+                    final isSelected = item == _selected;
+                    return Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => _select(item),
+                        child: Container(
+                          height: itemHeight,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  item,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 10,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    color: isSelected
+                                        ? Colors.deepPurple
+                                        : Colors.black87,
+                                  ),
                                 ),
                               ),
-                            ),
-                            if (isSelected)
-                              Icon(
-                                Icons.check,
-                                size: 12,
-                                color: Colors.deepPurple,
-                              ),
-                          ],
+                              if (isSelected)
+                                Icon(
+                                  Icons.check,
+                                  size: 14,
+                                  color: Colors.deepPurple,
+                                ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  );
-                }).toList(),
+                    );
+                  }).toList(),
+                ),
               ),
             ),
           ),
@@ -1959,9 +1455,9 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
             onTap: _handleTap,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
+                borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
                   width: _isExpanded ? 1.2 : 1,
@@ -1981,7 +1477,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                     child: Text(
                       _selected ?? 'Select...',
                       style: GoogleFonts.poppins(
-                        fontSize: 8,
+                        fontSize: 9,
                         fontWeight: FontWeight.w500,
                         color: hasValue ? Colors.black : Colors.grey,
                       ),
@@ -1992,7 +1488,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                     turns: _isExpanded ? 0.5 : 0,
                     child: Icon(
                       Icons.keyboard_arrow_down_rounded,
-                      size: 16,
+                      size: 18,
                       color: _isExpanded ? Colors.deepPurple : Colors.grey,
                     ),
                   ),
@@ -2000,14 +1496,13 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
               ),
             ),
           ),
-
           if (widget.errorText != null) ...[
             const SizedBox(height: 3),
             Padding(
               padding: const EdgeInsets.only(left: 12),
               child: Text(
                 widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 9, color: Colors.red),
+                style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
               ),
             ),
           ],
@@ -2015,4 +1510,202 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
       ),
     );
   }
+}
+
+class HorizontalDailyTable extends StatelessWidget {
+  final List<DailyFinancialData> dailyData;
+
+  const HorizontalDailyTable({super.key, required this.dailyData});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: Colors.grey.shade200),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Colors.deepPurple.shade600,
+                  Colors.deepPurple.shade800,
+                ],
+              ),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(8),
+                topRight: Radius.circular(8),
+              ),
+            ),
+            child: const Row(
+              children: [
+                SizedBox(
+                  width: 70,
+                  child: Text(
+                    'DATE',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 11,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      Text(
+                        'CASH',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 11,
+                          color: Colors.white,
+                        ),
+                      ),
+                      Text(
+                        'CREDIT',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 11,
+                          color: Colors.white,
+                        ),
+                      ),
+                      Text(
+                        'TOTAL',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w900,
+                          fontSize: 11,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: dailyData.length,
+              itemBuilder: (context, index) {
+                final data = dailyData[index];
+                final backgroundColor = index % 2 == 0
+                    ? Colors.grey.shade100
+                    : Colors.grey.shade300;
+                return Container(
+                  height: 34,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: data.isSummary
+                        ? Colors.blue.shade50
+                        : backgroundColor,
+                    border: Border(
+                      bottom: BorderSide(
+                        color: Colors.grey.shade200,
+                        width: 0.5,
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 70,
+                        child: Text(
+                          data.date,
+                          style: TextStyle(
+                            fontWeight: data.isSummary
+                                ? FontWeight.bold
+                                : FontWeight.w600,
+                            color: data.isSummary
+                                ? Colors.blue.shade800
+                                : Colors.black87,
+                            fontSize: data.isSummary ? 10 : 9,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
+                          children: [
+                            SizedBox(
+                              width: 80,
+                              child: Center(
+                                child: Text(
+                                  data.cashAmount,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 9,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 80,
+                              child: Center(
+                                child: Text(
+                                  data.creditAmount,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 9,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 80,
+                              child: Center(
+                                child: Text(
+                                  data.totalAmount,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                    fontSize: 9,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DailyFinancialData {
+  final String date;
+  final String creditAmount;
+  final String cashAmount;
+  final String totalAmount;
+  final double rawCreditAmount;
+  final double rawCashAmount;
+  final double rawTotalAmount;
+  final bool isSummary;
+
+  const DailyFinancialData({
+    required this.date,
+    required this.creditAmount,
+    required this.cashAmount,
+    required this.totalAmount,
+    this.rawCreditAmount = 0,
+    this.rawCashAmount = 0,
+    this.rawTotalAmount = 0,
+    this.isSummary = false,
+  });
 }
