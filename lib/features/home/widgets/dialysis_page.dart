@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
+import 'package:kmh_my_app/core/constants/app_constants.dart';
+import 'package:kmh_my_app/core/services/api_services.dart';
 import 'dart:convert';
-
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kmh_my_app/features/home/widgets/dialysis_next_page.dart';
 
 class DialysisPage extends StatefulWidget {
@@ -49,29 +51,39 @@ class _DialysisPageState extends State<DialysisPage> {
     try {
       final year = selectedYear;
       final locationCode = locationCodes[selectedLocation] ?? "300300";
+      
+      final prefs = await SharedPreferences.getInstance();
+      String userJsonData = prefs.getString('loginData') ?? "{}";
+      Map<String, dynamic> userData = jsonDecode(userJsonData);
+      String userId =
+          prefs.getString('firstId') ??
+          ((userData != null) ? userData['LoginId'] : '');
+      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
 
-      final url = Uri.parse(
-        'http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/dailysis/monthwise/$year/$locationCode',
+      Map<String, String> _queryParams = {
+        "yy": year,
+        "locationid": locationCode,
+      };
+      Map<String, String> _headers = {
+        'AppAuthToken': AppConstants.appAuthToken,
+        'AuthToken': authToken,
+        'registeredBy': userId,
+      };
+      final apiResponce = await ApiService().get(
+        ApiEndpoints.dailysisMonthWise,
+        queryParams: _queryParams,
+        headers: _headers,
       );
-
-      final response = await http.get(
-        url,
-        headers: {
-          'Authorization': 'Bearer your_token_here',
-          'Content-Type': 'application/json',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final List<dynamic> responseData = json.decode(response.body);
-        final List<FinancialData> parsedData = _parseApiResponse(responseData);
+      apiResponces resp = apiResponce;
+      if (resp.statusCode == 200) {
+        final List<FinancialData> parsedData = _parseApiResponse(resp.responce);
 
         setState(() {
           financialData = parsedData;
           isLoading = false;
         });
       } else {
-        throw Exception('Failed to load data: ${response.statusCode}');
+        print("responce is empty!");
       }
     } catch (e) {
       setState(() {

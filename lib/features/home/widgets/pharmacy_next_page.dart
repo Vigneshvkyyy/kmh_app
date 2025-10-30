@@ -1,6 +1,12 @@
+// ignore_for_file: unnecessary_null_comparison
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:kmh_my_app/core/constants/app_constants.dart';
+import 'package:kmh_my_app/core/services/api_services.dart';
 import 'dart:convert';
+
+import 'package:shared_preferences/shared_preferences.dart';
 
 class PharmacyNextPage extends StatefulWidget {
   final String selectedLocation;
@@ -109,24 +115,50 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
     try {
       final formattedLocation = _formatLocationForApi(widget.selectedLocation);
 
-      final url = Uri.parse(
-        'http://111.93.118.27/KmhInternalsApi/skyranger/v1/statics/pharmacy/daywise/${widget.selectedMonth}/${widget.selectedYear}/$formattedLocation/${widget.locationCode}',
+      // final url = Uri.parse(
+      //   'http://111.93.118.27/KmhInternalsApi/skyranger/v1/statics/pharmacy/daywise/${widget.selectedMonth}/${widget.selectedYear}/$formattedLocation/${widget.locationCode}',
+      // );
+
+      // print('API URL: $url');
+
+      // final response = await http.get(
+      //   url,
+      //   headers: {
+      //     'Authorization': 'Bearer your_token_here',
+      //     'Content-Type': 'application/json',
+      //   },
+      // );
+
+      final prefs = await SharedPreferences.getInstance();
+      String userJsonData = prefs.getString('loginData') ?? "{}";
+      Map<String, dynamic> userData = jsonDecode(userJsonData);
+      String userId =
+          prefs.getString('firstId') ??
+          ((userData != null) ? userData['LoginId'] : '');
+      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
+
+      Map<String, String> _queryParams = {
+        "mm": widget.selectedMonth,
+        "yy": widget.selectedYear,
+        "location": widget.selectedLocation,
+        "locationid": widget.locationCode,
+      };
+      Map<String, String> _headers = {
+        'AppAuthToken': AppConstants.appAuthToken,
+        'AuthToken': authToken,
+        'registeredBy': userId,
+      };
+      final apiResponce = await ApiService().get(
+        ApiEndpoints.pharmacyDayWise,
+        queryParams: _queryParams,
+        headers: _headers,
       );
+      apiResponces resp = apiResponce;
 
-      print('API URL: $url');
-
-      final response = await http.get(
-        url,
-        headers: {
-          'Authorization': 'Bearer your_token_here',
-          'Content-Type': 'application/json',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        final List<dynamic> responseData = json.decode(response.body);
+      if (resp.statusCode == 200) {
+        // final List<dynamic> responseData = json.decode(response.body);
         final List<Map<String, String>> parsedData = _parseApiResponse(
-          responseData,
+          resp.responce,
         );
 
         setState(() {
@@ -134,7 +166,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
           isLoading = false;
         });
       } else {
-        throw Exception('Failed to load data: ${response.statusCode}');
+        throw Exception('Failed to load data: ${resp.statusCode}');
       }
     } catch (e) {
       setState(() {

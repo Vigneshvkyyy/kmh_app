@@ -4,6 +4,11 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
+import 'package:kmh_my_app/core/constants/app_constants.dart';
+import 'package:kmh_my_app/core/services/api_services.dart';
+import 'package:kmh_my_app/features/auth/widgets/api_service.dart'
+    hide ApiService;
+import 'package:shared_preferences/shared_preferences.dart';
 
 class DialysisNextPage extends StatefulWidget {
   final String selectedMonth;
@@ -122,30 +127,57 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
       final endpoint = locationEndpoints[selectedLocation] ?? "300300";
 
       // Construct the API URL for daily data
-      final url = Uri.parse(
-        'http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/dailysis/daywise/$monthNumber/$year/$endpoint',
+      // final url = Uri.parse(
+      //   'http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/dailysis/daywise/$monthNumber/$year/$endpoint',
+      // );
+
+      // print(
+      //   'API URL----------------------------------------==: $url',
+      // ); // Debug print
+
+      // // Make the GET request using http package
+      // final response = await http.get(
+      //   url,
+      //   headers: {
+      //     'Authorization': 'Bearer your_token_here',
+      //     'Content-Type': 'application/json',
+      //   },
+      // );
+
+      final prefs = await SharedPreferences.getInstance();
+      String userJsonData = prefs.getString('loginData') ?? "{}";
+      Map<String, dynamic> userData = jsonDecode(userJsonData);
+      String userId =
+          prefs.getString('firstId') ??
+          ((userData != null) ? userData['LoginId'] : '');
+      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
+
+      Map<String, String> _queryParams = {
+        "mm": monthNumber,
+        "yy": year,
+        "locationid": endpoint,
+      };
+      Map<String, String> _headers = {
+        'AppAuthToken': AppConstants.appAuthToken,
+        'AuthToken': authToken,
+        'registeredBy': userId,
+      };
+      final apiResponce = await ApiService().get(
+        ApiEndpoints.dailysisDayWise,
+        queryParams: _queryParams,
+        headers: _headers,
       );
+      apiResponces resp = apiResponce;
 
-      print(
-        'API URL----------------------------------------==: $url',
-      ); // Debug print
-
-      // Make the GET request using http package
-      final response = await http.get(
-        url,
-        headers: {
-          'Authorization': 'Bearer your_token_here',
-          'Content-Type': 'application/json',
-        },
-      );
-
-      if (response.statusCode == 200) {
+      if (resp.statusCode == 200) {
         // Parse the JSON response
-        final List<dynamic> responseData = json.decode(response.body);
+        // final List<DailyFinancialData> responseData = json.decode(
+        //   resp.responce,
+        // );
 
         // Transform API data to DailyFinancialData objects
         final List<DailyFinancialData> parsedData = _parseDailyApiResponse(
-          responseData,
+          resp.responce,
         );
 
         setState(() {
@@ -153,7 +185,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
           isLoading = false;
         });
       } else {
-        throw Exception('Failed to load daily data: ${response.statusCode}');
+        throw Exception('Failed to load daily data: ${resp.statusCode}');
       }
     } catch (e) {
       setState(() {

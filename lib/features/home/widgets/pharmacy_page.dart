@@ -1,12 +1,17 @@
+// ignore_for_file: unnecessary_null_comparison
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:intl/intl.dart';
+import 'package:kmh_my_app/core/constants/app_constants.dart';
+import 'package:kmh_my_app/core/services/api_services.dart';
 import 'dart:ui' as ui; // Add this import for TextDirection
 
 import 'package:kmh_my_app/features/home/widgets/pharmacy_next_page.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class PharmacyPage extends StatefulWidget {
   const PharmacyPage({super.key});
@@ -67,35 +72,61 @@ class _PharmacyPageState extends State<PharmacyPage> {
       final locationCode = locationCodes[selectedLocation] ?? "300300";
 
       // Construct the API URL - using the pharmacy API endpoint
-      final url = Uri.parse(
-        'http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/pharmacy/monthsummary/$month/$year/$locationCode',
+      // final url = Uri.parse(
+      //   'http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/pharmacy/monthsummary/$month/$year/$locationCode',
+      // );
+
+      // print('API URL: $url'); // Debug print
+      // print('Current Month: $month ($currentMonthName)'); // Debug print
+
+      // // Make the GET request
+      // final response = await http.get(
+      //   url,
+      //   headers: {
+      //     'Authorization': 'Bearer your_token_here', // Add your auth token
+      //     'Content-Type': 'application/json',
+      //   },
+      // );
+
+      final prefs = await SharedPreferences.getInstance();
+      String userJsonData = prefs.getString('loginData') ?? "{}";
+      Map<String, dynamic> userData = jsonDecode(userJsonData);
+      String userId =
+          prefs.getString('firstId') ??
+          ((userData != null) ? userData['LoginId'] : '');
+      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
+
+      Map<String, String> _queryParams = {
+        "mm": month,
+        "yy": year,
+        "locationid": locationCode,
+      };
+      Map<String, String> _headers = {
+        'AppAuthToken': AppConstants.appAuthToken,
+        'AuthToken': authToken,
+        'registeredBy': userId,
+      };
+      final apiResponce = await ApiService().get(
+        ApiEndpoints.pharmacy,
+        queryParams: _queryParams,
+        headers: _headers,
       );
+      apiResponces resp = apiResponce;
 
-      print('API URL: $url'); // Debug print
-      print('Current Month: $month ($currentMonthName)'); // Debug print
-
-      // Make the GET request
-      final response = await http.get(
-        url,
-        headers: {
-          'Authorization': 'Bearer your_token_here', // Add your auth token
-          'Content-Type': 'application/json',
-        },
-      );
-
-      if (response.statusCode == 200) {
+      if (resp.statusCode == 200) {
         // Parse the JSON response
-        final List<dynamic> responseData = json.decode(response.body);
+        // final List<dynamic> responseData = json.decode(resp.responce);
 
         // Transform API data to PharmacyData objects
-        final List<PharmacyData> parsedData = _parseApiResponse(responseData);
+        final List<PharmacyData> parsedData = _parseApiResponse(resp.responce);
+        print("11111111111111111111111111111${parsedData}");
 
         setState(() {
           pharmacyData = parsedData;
           isLoading = false;
         });
       } else {
-        throw Exception('Failed to load data: ${response.statusCode}');
+        throw Exception('Failed to load data: ${resp.statusCode}');
       }
     } catch (e) {
       setState(() {
