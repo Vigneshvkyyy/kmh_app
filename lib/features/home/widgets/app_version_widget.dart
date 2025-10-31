@@ -43,7 +43,7 @@ class AppVersionWidget extends StatelessWidget {
           return Padding(
             padding: const EdgeInsets.symmetric(vertical: 6.0),
             child: Text(
-              'KMH V${snapshot.data}L 30112025', // This will now show "KMH v1.0.0"
+              'KMH V${snapshot.data}L 31112025', // This will now show "KMH v1.0.0"
               style: const TextStyle(fontSize: 12, color: Colors.black),
               textAlign: TextAlign.center,
             ),

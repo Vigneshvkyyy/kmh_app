@@ -1,4 +1,4 @@
-// ignore_for_file: unnecessary_null_comparison
+// ignore_for_file: deprecated_member_use, unnecessary_null_comparison
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -8,7 +8,7 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
-import 'dart:ui' as ui; // Add this import for TextDirection
+import 'dart:ui' as ui;
 
 import 'package:kmh_my_app/features/home/widgets/pharmacy_next_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -25,24 +25,44 @@ class _PharmacyPageState extends State<PharmacyPage> {
   late List<String> years;
   bool isHorizontalView = false;
   String selectedLocation = "Pallikaranai";
-  String selectedYear = "2025"; // Default year - single year only
+  String selectedYear = "2025";
+  String selectedMonth = "";
+  String selectedMonthName = "";
   List<PharmacyData> pharmacyData = [];
   bool isLoading = true;
   String errorMessage = '';
 
-  // Location mapping - Removed Medavakkam
+  // Temporary variables for filter dialog
+  String _tempSelectedLocation = "Pallikaranai";
+  String _tempSelectedYear = "2025";
+  String _tempSelectedMonth = "";
+  String _tempSelectedMonthName = "";
+
   final Map<String, String> locationCodes = {
     "Pallikaranai": "300300",
     "Adyar": "200300",
     "Siruseri": "900900",
   };
 
-  // Get current month as two-digit string (e.g., "10" for October)
+  final List<Map<String, String>> months = [
+    {"name": "January", "number": "01"},
+    {"name": "February", "number": "02"},
+    {"name": "March", "number": "03"},
+    {"name": "April", "number": "04"},
+    {"name": "May", "number": "05"},
+    {"name": "June", "number": "06"},
+    {"name": "July", "number": "07"},
+    {"name": "August", "number": "08"},
+    {"name": "September", "number": "09"},
+    {"name": "October", "number": "10"},
+    {"name": "November", "number": "11"},
+    {"name": "December", "number": "12"},
+  ];
+
   String get currentMonth {
     return DateFormat('MM').format(DateTime.now());
   }
 
-  // Get current month name (e.g., "October")
   String get currentMonthName {
     return DateFormat('MMMM').format(DateTime.now());
   }
@@ -50,13 +70,20 @@ class _PharmacyPageState extends State<PharmacyPage> {
   @override
   void initState() {
     super.initState();
-    // Generate years in reverse order (2025 to 2014)
     years = List.generate(12, (i) => '${2025 - i}');
-    selectedYear = years[selectedIndex]; // Set initial selected year
+    selectedYear = years[selectedIndex];
+    selectedMonth = currentMonth;
+    selectedMonthName = currentMonthName;
+
+    // Initialize temp variables
+    _tempSelectedLocation = selectedLocation;
+    _tempSelectedYear = selectedYear;
+    _tempSelectedMonth = selectedMonth;
+    _tempSelectedMonthName = selectedMonthName;
+
     _fetchPharmacyData();
   }
 
-  // API call method to fetch pharmacy data
   Future<void> _fetchPharmacyData() async {
     setState(() {
       isLoading = true;
@@ -64,29 +91,9 @@ class _PharmacyPageState extends State<PharmacyPage> {
     });
 
     try {
-      // Use selectedYear directly (e.g., "2025")
       final year = selectedYear;
-      final month = currentMonth; // Use current month dynamically
-
-      // Get location code from mapping
+      final month = selectedMonth;
       final locationCode = locationCodes[selectedLocation] ?? "300300";
-
-      // Construct the API URL - using the pharmacy API endpoint
-      // final url = Uri.parse(
-      //   'http://182.74.26.249/kmhinternalsapi/skyranger/v1/statics/pharmacy/monthsummary/$month/$year/$locationCode',
-      // );
-
-      // print('API URL: $url'); // Debug print
-      // print('Current Month: $month ($currentMonthName)'); // Debug print
-
-      // // Make the GET request
-      // final response = await http.get(
-      //   url,
-      //   headers: {
-      //     'Authorization': 'Bearer your_token_here', // Add your auth token
-      //     'Content-Type': 'application/json',
-      //   },
-      // );
 
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
@@ -106,20 +113,17 @@ class _PharmacyPageState extends State<PharmacyPage> {
         'AuthToken': authToken,
         'registeredBy': userId,
       };
+
       final apiResponce = await ApiService().get(
         ApiEndpoints.pharmacy,
         queryParams: _queryParams,
         headers: _headers,
       );
+
       apiResponces resp = apiResponce;
 
       if (resp.statusCode == 200) {
-        // Parse the JSON response
-        // final List<dynamic> responseData = json.decode(resp.responce);
-
-        // Transform API data to PharmacyData objects
         final List<PharmacyData> parsedData = _parseApiResponse(resp.responce);
-        print("11111111111111111111111111111${parsedData}");
 
         setState(() {
           pharmacyData = parsedData;
@@ -132,17 +136,14 @@ class _PharmacyPageState extends State<PharmacyPage> {
       setState(() {
         errorMessage = 'Error loading data: $e';
         isLoading = false;
-        // Fallback to empty data if API fails
         pharmacyData = [];
       });
     }
   }
 
-  // Parse API response and convert to PharmacyData objects
   List<PharmacyData> _parseApiResponse(List<dynamic> apiData) {
     final List<PharmacyData> data = [];
 
-    // Process ALL data from API
     for (var item in apiData) {
       final location = item['Location']?.toString() ?? '';
       final walkInAmt = _parseAmount(item['WalkInAmt'] ?? 0);
@@ -151,7 +152,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
       final daycareAmt = _parseAmount(item['DaycareAmt'] ?? 0);
       final totalAmt = _parseAmount(item['TotalAmt'] ?? 0);
 
-      // Determine if this is a summary row based on Location content
       final isSummary =
           location.contains('TOTAL') ||
           location.contains('AVERAGE') ||
@@ -179,10 +179,8 @@ class _PharmacyPageState extends State<PharmacyPage> {
     return data;
   }
 
-  // Helper method to parse amount (handles both string and number formats)
   double _parseAmount(dynamic amount) {
     if (amount is String) {
-      // Remove commas and convert to double
       return double.tryParse(amount.replaceAll(',', '')) ?? 0.0;
     } else if (amount is int) {
       return amount.toDouble();
@@ -192,24 +190,20 @@ class _PharmacyPageState extends State<PharmacyPage> {
     return 0.0;
   }
 
-  // Format currency with Indian numbering system
   String _formatCurrency(double amount) {
-    // Show full number with commas (Indian numbering system)
     return '₹${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
   }
 
-  // Handle location cell click
   void _onLocationCellClicked(String location, PharmacyData data) {
     if (!data.isSummary) {
-      // Navigate to detailed page with current month
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (context) => PharmacyNextPage(
             selectedLocation: location,
             selectedYear: selectedYear,
-            selectedMonth: currentMonth, // Pass current month to next page
-            monthName: currentMonthName, // Pass month name for display
+            selectedMonth: selectedMonth,
+            monthName: selectedMonthName,
             locationCode: locationCodes[location] ?? "300300",
             locationRawData: selectedLocation,
           ),
@@ -218,18 +212,13 @@ class _PharmacyPageState extends State<PharmacyPage> {
     }
   }
 
-  void _showFilterDialog(BuildContext context) {
-    String tempSelectedLocation = selectedLocation;
-    String tempSelectedYear = selectedYear;
-    int tempSelectedIndex = selectedIndex;
-
-    final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
-    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
-        GlobalKey();
+  void _showMonthPickerDialog(BuildContext context) {
+    String tempMonth = _tempSelectedMonth;
+    String tempMonthName = _tempSelectedMonthName;
 
     showDialog(
       context: context,
-      barrierDismissible: true, // Allow closing by tapping outside
+      barrierDismissible: true, // Allow closing when tapping outside
       builder: (context) => StatefulBuilder(
         builder: (context, setState) {
           return Dialog(
@@ -238,12 +227,10 @@ class _PharmacyPageState extends State<PharmacyPage> {
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight:
-                    MediaQuery.of(context).size.height *
-                    0.3, // Increased max height
-                minHeight: 160, // Increased min height
-                minWidth: MediaQuery.of(context).size.width * 0.9,
-                maxWidth: MediaQuery.of(context).size.width * 0.9,
+                maxHeight: MediaQuery.of(context).size.height * 0.6,
+                minHeight: 400,
+                minWidth: MediaQuery.of(context).size.width * 0.8,
+                maxWidth: MediaQuery.of(context).size.width * 0.8,
               ),
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -251,9 +238,8 @@ class _PharmacyPageState extends State<PharmacyPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Title
                     const Text(
-                      'Filter',
+                      'Select Month',
                       style: TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
@@ -262,162 +248,390 @@ class _PharmacyPageState extends State<PharmacyPage> {
                     ),
                     const SizedBox(height: 16),
 
-                    // === DROPDOWNS ROW ===
-                    Row(
-                      children: [
-                        // Location Dropdown - Left Side
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Location',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.black87,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              AnimatedFancyDropdown(
-                                key: locationDropdownKey,
-                                selectedValue: tempSelectedLocation,
-                                items: const [
-                                  "Pallikaranai",
-                                  "Adyar",
-                                  "Siruseri",
-                                ], // Removed Medavakkam
-                                onChanged: (value) {
-                                  setState(() => tempSelectedLocation = value);
-                                },
-                                isExpanded: false,
-                                onExpand: () {
-                                  yearDropdownKey.currentState?.collapse();
-                                },
-                                otherDropdownKeys: [yearDropdownKey],
-                                maxDropdownHeight: 120,
-                              ),
-                            ],
-                          ),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: Colors.deepPurple.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'Year: $_tempSelectedYear',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.deepPurple,
                         ),
-
-                        const SizedBox(width: 12),
-
-                        // Year Dropdown - Right Side
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Year',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.black87,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              AnimatedFancyDropdown(
-                                key: yearDropdownKey,
-                                selectedValue: tempSelectedYear,
-                                items: years,
-                                onChanged: (value) {
-                                  final newIndex = years.indexOf(value);
-                                  if (newIndex != -1) {
-                                    setState(() {
-                                      tempSelectedYear = value;
-                                      tempSelectedIndex = newIndex;
-                                    });
-                                  }
-                                },
-                                isExpanded: false,
-                                onExpand: () {
-                                  locationDropdownKey.currentState?.collapse();
-                                },
-                                otherDropdownKeys: [locationDropdownKey],
-                                maxDropdownHeight: 120,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
+                    const SizedBox(height: 16),
 
-                    const SizedBox(height: 12), // Added spacing
-                    // Current Month Display
+                    Expanded(
+                      child: GridView.builder(
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              crossAxisSpacing: 8,
+                              mainAxisSpacing: 8,
+                              childAspectRatio: 1.5,
+                            ),
+                        itemCount: months.length,
+                        itemBuilder: (context, index) {
+                          final monthData = months[index];
+                          final isSelected = tempMonth == monthData["number"];
 
-                    // Buttons
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.deepPurple,
-                              side: BorderSide(
-                                color: Colors.deepPurple.shade200,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            child: const Text(
-                              'Close',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () {
-                              // Update the main state with selected values
+                          return GestureDetector(
+                            onTap: () {
                               setState(() {
-                                selectedLocation = tempSelectedLocation;
-                                selectedYear = tempSelectedYear;
-                                selectedIndex = tempSelectedIndex;
+                                tempMonth = monthData["number"]!;
+                                tempMonthName = monthData["name"]!;
                               });
                               Navigator.of(context).pop();
-                              // Fetch new data when filters are applied
-                              _fetchPharmacyData();
+
+                              // Update temp variables but don't call API yet
+                              setState(() {
+                                _tempSelectedMonth = tempMonth;
+                                _tempSelectedMonthName = tempMonthName;
+                              });
                             },
-                            style: ElevatedButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              elevation: 3,
-                              shadowColor: Colors.deepPurple.withOpacity(0.2),
-                            ),
-                            child: Ink(
+                            child: Container(
                               decoration: BoxDecoration(
-                                color: Colors.deepPurple,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Container(
-                                alignment: Alignment.center,
-                                padding: const EdgeInsets.symmetric(
-                                  vertical: 10,
+                                color: isSelected
+                                    ? Colors.deepPurple
+                                    : Colors.white,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: isSelected
+                                      ? Colors.deepPurple
+                                      : Colors.grey.shade300,
+                                  width: isSelected ? 2 : 1,
                                 ),
-                                child: const Text(
-                                  'Apply',
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.1),
+                                    blurRadius: 4,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                              child: Center(
+                                child: Text(
+                                  monthData["name"]!,
+                                  textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                    fontSize: 12,
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: isSelected
+                                        ? Colors.white
+                                        : Colors.black87,
                                   ),
                                 ),
                               ),
                             ),
+                          );
+                        },
+                      ),
+                    ),
+
+                    const SizedBox(height: 16),
+
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.deepPurple,
+                          side: BorderSide(color: Colors.deepPurple.shade200),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                        ),
+                        child: const Text(
+                          'Close',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
                           ),
                         ),
-                      ],
+                      ),
                     ),
                   ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _showFilterDialog(BuildContext context) {
+    // Initialize temp variables with current values
+    _tempSelectedLocation = selectedLocation;
+    _tempSelectedYear = selectedYear;
+    _tempSelectedMonth = selectedMonth;
+    _tempSelectedMonthName = selectedMonthName;
+
+    final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
+    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
+        GlobalKey();
+
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          return Dialog(
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Container(
+              width: MediaQuery.of(context).size.width * 0.9,
+              constraints: BoxConstraints(
+                maxHeight:
+                    MediaQuery.of(context).size.height *
+                    0.6, // Increased max height
+                minHeight: 320, // Increased min height
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: SingleChildScrollView(
+                  // Added SingleChildScrollView to prevent overflow
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Title
+                      const Text(
+                        'Filter',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.black87,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Location and Year Row
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Location',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.black87,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                AnimatedFancyDropdown(
+                                  key: locationDropdownKey,
+                                  selectedValue: _tempSelectedLocation,
+                                  items: const [
+                                    "Pallikaranai",
+                                    "Adyar",
+                                    "Siruseri",
+                                  ],
+                                  onChanged: (value) {
+                                    setState(
+                                      () => _tempSelectedLocation = value,
+                                    );
+                                  },
+                                  isExpanded: false,
+                                  onExpand: () {
+                                    yearDropdownKey.currentState?.collapse();
+                                  },
+                                  otherDropdownKeys: [yearDropdownKey],
+                                  maxDropdownHeight: 120,
+                                  dropdownWidth:
+                                      MediaQuery.of(context).size.width *
+                                      0.35, // Half side width
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Year',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.black87,
+                                    fontSize: 14,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                AnimatedFancyDropdown(
+                                  key: yearDropdownKey,
+                                  selectedValue: _tempSelectedYear,
+                                  items: years,
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _tempSelectedYear = value;
+                                    });
+                                  },
+                                  isExpanded: false,
+                                  onExpand: () {
+                                    locationDropdownKey.currentState
+                                        ?.collapse();
+                                  },
+                                  otherDropdownKeys: [locationDropdownKey],
+                                  maxDropdownHeight: 120,
+                                  dropdownWidth:
+                                      MediaQuery.of(context).size.width *
+                                      0.35, // Half side width
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Month Selection
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Month',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: Colors.black87,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          GestureDetector(
+                            onTap: () {
+                              _showMonthPickerDialog(context);
+                            },
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: Colors.grey.shade400,
+                                  width: 1,
+                                ),
+                                color: Colors.white,
+                              ),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      _tempSelectedMonthName.isEmpty
+                                          ? 'Select Month'
+                                          : _tempSelectedMonthName,
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 14,
+                                        fontWeight:
+                                            _tempSelectedMonthName.isEmpty
+                                            ? FontWeight.normal
+                                            : FontWeight.w600,
+                                        color: _tempSelectedMonthName.isEmpty
+                                            ? Colors.grey
+                                            : Colors.black87,
+                                      ),
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.calendar_month,
+                                    size: 20,
+                                    color: Colors.grey.shade600,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      // Buttons
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.deepPurple,
+                                side: BorderSide(
+                                  color: Colors.deepPurple.shade400,
+                                  width: 1.5,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                              ),
+                              child: const Text(
+                                'Cancel',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () {
+                                // Update the main state with selected values
+                                setState(() {
+                                  selectedLocation = _tempSelectedLocation;
+                                  selectedYear = _tempSelectedYear;
+                                  selectedMonth = _tempSelectedMonth;
+                                  selectedMonthName = _tempSelectedMonthName;
+                                });
+                                Navigator.of(context).pop();
+                                // Fetch new data only when Apply is clicked
+                                _fetchPharmacyData();
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.deepPurple,
+                                foregroundColor: Colors.white,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                elevation: 3,
+                                shadowColor: Colors.deepPurple.withOpacity(0.2),
+                              ),
+                              child: const Text(
+                                'Apply',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(
+                        height: 8,
+                      ), // Extra bottom padding to prevent overflow
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -446,9 +660,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
             color: Colors.black,
           ),
         ),
-        // Removed the month text from appbar title
         actions: [
-          // Rotate View Button
           IconButton(
             tooltip: "Rotate View",
             icon: Icon(
@@ -464,7 +676,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
               });
             },
           ),
-          // Filter Button
           Material(
             color: Colors.transparent,
             child: InkWell(
@@ -558,7 +769,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
             : isHorizontalView
             ? SizedBox(
                 key: ValueKey(
-                  "horizontal_${selectedLocation}_${selectedYear}_${DateTime.now().millisecondsSinceEpoch}",
+                  "horizontal_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
                 ),
                 width: screenSize.width,
                 height: screenSize.height,
@@ -571,7 +782,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
                       pharmacyData: pharmacyData,
                       selectedYear: selectedYear,
                       selectedLocation: selectedLocation,
-                      currentMonthName: currentMonthName,
+                      currentMonthName: selectedMonthName,
                       isHorizontalView: true,
                       screenSize: screenSize,
                       onLocationCellClicked: _onLocationCellClicked,
@@ -581,12 +792,12 @@ class _PharmacyPageState extends State<PharmacyPage> {
               )
             : PharmacyStyleTable(
                 key: ValueKey(
-                  "vertical_${selectedLocation}_${selectedYear}_${DateTime.now().millisecondsSinceEpoch}",
+                  "vertical_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
                 ),
                 pharmacyData: pharmacyData,
                 selectedYear: selectedYear,
                 selectedLocation: selectedLocation,
-                currentMonthName: currentMonthName,
+                currentMonthName: selectedMonthName,
                 isHorizontalView: false,
                 screenSize: screenSize,
                 onLocationCellClicked: _onLocationCellClicked,
@@ -596,7 +807,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
   }
 }
 
-// ====================== ANIMATED DROPDOWN ======================
 class AnimatedFancyDropdown extends StatefulWidget {
   final String? selectedValue;
   final List<String> items;
@@ -606,6 +816,7 @@ class AnimatedFancyDropdown extends StatefulWidget {
   final VoidCallback onExpand;
   final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
   final double maxDropdownHeight;
+  final double dropdownWidth; // New parameter for dropdown width
 
   const AnimatedFancyDropdown({
     super.key,
@@ -617,6 +828,7 @@ class AnimatedFancyDropdown extends StatefulWidget {
     this.errorText,
     this.otherDropdownKeys = const [],
     this.maxDropdownHeight = 150,
+    this.dropdownWidth = 150, // Default width
   });
 
   @override
@@ -673,7 +885,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
         _showOverlay();
         _controller.forward();
         widget.onExpand();
-        // Close other dropdowns
         for (var key in widget.otherDropdownKeys) {
           key.currentState?.collapse();
         }
@@ -694,7 +905,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
       builder: (context) => GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () {
-          // Close dropdown when tapping outside
           collapse();
         },
         child: Container(
@@ -703,7 +913,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
           height: MediaQuery.of(context).size.height,
           child: Stack(
             children: [
-              // Dropdown content positioned using CompositedTransformFollower
               Positioned(
                 left: 0,
                 top: 0,
@@ -768,16 +977,14 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     final dropdownHeight = visibleItems * itemHeight;
 
     return GestureDetector(
-      onTap: () {}, // Prevent closing when tapping on dropdown content
+      onTap: () {},
       child: SizeTransition(
         sizeFactor: _expandAnimation,
         axisAlignment: -1.0,
         child: FadeTransition(
           opacity: _opacityAnimation,
           child: Container(
-            width:
-                MediaQuery.of(context).size.width *
-                0.4, // Fixed width for dropdown
+            width: widget.dropdownWidth, // Use the custom width
             height: dropdownHeight,
             decoration: BoxDecoration(
               color: Colors.white,
@@ -815,10 +1022,11 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                                 child: Text(
                                   item,
                                   style: GoogleFonts.poppins(
-                                    fontSize: 10,
+                                    fontSize: 12, // Increased font size
                                     fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
+                                        ? FontWeight
+                                              .w600 // Bold for selected
+                                        : FontWeight.w500, // Medium for others
                                     color: isSelected
                                         ? Colors.deepPurple
                                         : Colors.black87,
@@ -828,7 +1036,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                               if (isSelected)
                                 Icon(
                                   Icons.check,
-                                  size: 14,
+                                  size: 16,
                                   color: Colors.deepPurple,
                                 ),
                             ],
@@ -855,26 +1063,18 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Dropdown box
           GestureDetector(
             onTap: _handleTap,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
-                  width: _isExpanded ? 1.2 : 1,
+                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade400,
+                  width: _isExpanded ? 1.5 : 1,
                 ),
                 color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
-                    blurRadius: 6,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
               ),
               child: Row(
                 children: [
@@ -882,9 +1082,11 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                     child: Text(
                       _selected ?? 'Select...',
                       style: GoogleFonts.poppins(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w500,
-                        color: hasValue ? Colors.black : Colors.grey,
+                        fontSize: 14,
+                        fontWeight: hasValue
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                        color: hasValue ? Colors.black87 : Colors.grey,
                       ),
                     ),
                   ),
@@ -893,7 +1095,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                     turns: _isExpanded ? 0.5 : 0,
                     child: Icon(
                       Icons.keyboard_arrow_down_rounded,
-                      size: 18,
+                      size: 20,
                       color: _isExpanded ? Colors.deepPurple : Colors.grey,
                     ),
                   ),
@@ -902,14 +1104,13 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
             ),
           ),
 
-          // Error text
           if (widget.errorText != null) ...[
-            const SizedBox(height: 3),
+            const SizedBox(height: 4),
             Padding(
-              padding: const EdgeInsets.only(left: 12),
+              padding: const EdgeInsets.only(left: 16),
               child: Text(
                 widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
+                style: GoogleFonts.poppins(fontSize: 11, color: Colors.red),
               ),
             ),
           ],
@@ -919,7 +1120,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
   }
 }
 
-// ====================== PHARMACY STYLE TABLE ======================
 class PharmacyStyleTable extends StatelessWidget {
   final List<PharmacyData> pharmacyData;
   final String selectedYear;
@@ -947,13 +1147,10 @@ class PharmacyStyleTable extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Header with Year, Location, and Month - REDUCED HEIGHT
+          // Updated Header with Year-Month format and location on same line
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 10,
-            ), // Reduced vertical padding
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
               color: Colors.deepPurple,
               borderRadius: BorderRadius.circular(10),
@@ -961,30 +1158,19 @@ class PharmacyStyleTable extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      selectedYear, // Now shows only the selected year (e.g., "2025")
-                      style: const TextStyle(
-                        fontSize: 14, // Slightly smaller font
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                    Text(
-                      currentMonthName,
-                      style: const TextStyle(
-                        fontSize: 10,
-                        color: Colors.white70,
-                      ),
-                    ),
-                  ],
+                // Year and Month in one line
+                Text(
+                  '$selectedYear - $currentMonthName',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
                 ),
                 Text(
                   selectedLocation,
                   style: const TextStyle(
-                    fontSize: 14, // Slightly smaller font
+                    fontSize: 14,
                     fontWeight: FontWeight.bold,
                     color: Colors.white,
                   ),
@@ -1029,18 +1215,14 @@ class PharmacyStyleTable extends StatelessWidget {
   Widget _buildHorizontalTable() {
     final double locationColumnWidth = _calculateMaxLocationWidth() + 20;
     final double amountColumnWidth = _calculateMaxAmountWidth() + 16;
-
-    // Calculate total width needed
     final double totalWidth = locationColumnWidth + (amountColumnWidth * 5);
 
     return Column(
       children: [
-        // Fixed Header Row
         SizedBox(
           width: totalWidth,
           child: _buildHorizontalHeader(locationColumnWidth, amountColumnWidth),
         ),
-        // Scrollable Data Rows
         Expanded(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -1063,8 +1245,7 @@ class PharmacyStyleTable extends StatelessWidget {
                   horizontalMargin: 0,
                   dividerThickness: 1.5,
                   dataRowMaxHeight: 70,
-                  headingRowHeight:
-                      0, // No header row since we have fixed header
+                  headingRowHeight: 0,
                   dataTextStyle: const TextStyle(
                     fontSize: 11,
                     color: Colors.black87,
@@ -1076,8 +1257,8 @@ class PharmacyStyleTable extends StatelessWidget {
                     final isSummary = data.isSummary;
                     final bool isEvenRow = index % 2 == 0;
                     final Color rowColor = isEvenRow
-                        ? Colors.grey.shade100
-                        : Colors.grey.shade300;
+                        ? Colors.white
+                        : Colors.grey.shade100;
 
                     return DataRow(
                       color: WidgetStateProperty.resolveWith<Color?>((states) {
@@ -1088,7 +1269,6 @@ class PharmacyStyleTable extends StatelessWidget {
                       }),
                       cells: [
                         DataCell(
-                          // Make location cell clickable
                           InkWell(
                             onTap: () =>
                                 onLocationCellClicked(data.location, data),
@@ -1105,9 +1285,9 @@ class PharmacyStyleTable extends StatelessWidget {
                                   fontWeight: isSummary
                                       ? FontWeight.bold
                                       : FontWeight.normal,
-                                  color: isSummary
-                                      ? Colors.blue.shade800
-                                      : Colors.black87,
+                                  color: Colors
+                                      .blue
+                                      .shade700, // Sky blue color for location
                                   fontSize: 11,
                                 ),
                               ),
@@ -1130,7 +1310,9 @@ class PharmacyStyleTable extends StatelessWidget {
                                     : FontWeight.normal,
                                 color: isSummary
                                     ? Colors.blue.shade800
-                                    : Colors.black87,
+                                    : Colors
+                                          .deepPurple
+                                          .shade800, // Deep purple for data
                                 fontSize: 11,
                               ),
                             ),
@@ -1152,7 +1334,7 @@ class PharmacyStyleTable extends StatelessWidget {
                                     : FontWeight.normal,
                                 color: isSummary
                                     ? Colors.blue.shade800
-                                    : Colors.black87,
+                                    : Colors.deepPurple.shade800,
                                 fontSize: 11,
                               ),
                             ),
@@ -1174,7 +1356,7 @@ class PharmacyStyleTable extends StatelessWidget {
                                     : FontWeight.normal,
                                 color: isSummary
                                     ? Colors.blue.shade800
-                                    : Colors.black87,
+                                    : Colors.deepPurple.shade800,
                                 fontSize: 11,
                               ),
                             ),
@@ -1196,7 +1378,7 @@ class PharmacyStyleTable extends StatelessWidget {
                                     : FontWeight.normal,
                                 color: isSummary
                                     ? Colors.blue.shade800
-                                    : Colors.black87,
+                                    : Colors.deepPurple.shade800,
                                 fontSize: 11,
                               ),
                             ),
@@ -1218,7 +1400,7 @@ class PharmacyStyleTable extends StatelessWidget {
                                     : FontWeight.normal,
                                 color: isSummary
                                     ? Colors.blue.shade800
-                                    : Colors.black87,
+                                    : Colors.deepPurple.shade800,
                                 fontSize: 11,
                               ),
                             ),
@@ -1243,12 +1425,11 @@ class PharmacyStyleTable extends StatelessWidget {
     return Container(
       child: Row(
         children: [
-          // Location Header
           Container(
             width: locationColumnWidth,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.grey.shade800,
+              color: Colors.grey.shade300, // Light grey background
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(8),
               ),
@@ -1258,12 +1439,11 @@ class PharmacyStyleTable extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: Colors.black, // Black text
                 fontSize: 11,
               ),
             ),
           ),
-          // Amount Headers
           _buildHorizontalAmountHeader('WALK-IN', amountColumnWidth),
           _buildHorizontalAmountHeader('OP', amountColumnWidth),
           _buildHorizontalAmountHeader('IP', amountColumnWidth),
@@ -1272,7 +1452,7 @@ class PharmacyStyleTable extends StatelessWidget {
             width: amountColumnWidth,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.grey.shade800,
+              color: Colors.grey.shade300,
               borderRadius: const BorderRadius.only(
                 topRight: Radius.circular(8),
               ),
@@ -1282,7 +1462,7 @@ class PharmacyStyleTable extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: Colors.black,
                 fontSize: 11,
               ),
             ),
@@ -1296,13 +1476,13 @@ class PharmacyStyleTable extends StatelessWidget {
     return Container(
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      decoration: BoxDecoration(color: Colors.grey.shade800),
+      decoration: BoxDecoration(color: Colors.grey.shade300),
       child: Text(
         title,
         textAlign: TextAlign.center,
         style: const TextStyle(
           fontWeight: FontWeight.bold,
-          color: Colors.white,
+          color: Colors.black,
           fontSize: 11,
         ),
       ),
@@ -1316,19 +1496,14 @@ class PharmacyStyleTable extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Fixed Location Column
         Container(
           decoration: BoxDecoration(
             border: Border(
-              right: BorderSide(
-                color: Colors.transparent,
-                width: 0,
-              ), // Transparent border
+              right: BorderSide(color: Colors.transparent, width: 0),
             ),
           ),
           child: _buildLocationColumn(locationColumnWidth),
         ),
-        // Scrollable Amount Columns
         Expanded(
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -1336,18 +1511,16 @@ class PharmacyStyleTable extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Fixed Header Row for Amount Columns
                 Container(
-                  height: 45, // Same as headingRowHeight
+                  height: 45,
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade800,
+                    color: Colors.grey.shade300, // Light grey background
                     borderRadius: const BorderRadius.only(
                       topRight: Radius.circular(8),
                     ),
                   ),
                   child: _buildAmountHeaders(amountColumnWidth),
                 ),
-                // Scrollable Data Rows - WITHOUT bottom border for the last row
                 _buildAmountDataRows(amountColumnWidth),
               ],
             ),
@@ -1378,7 +1551,7 @@ class PharmacyStyleTable extends StatelessWidget {
         textAlign: TextAlign.center,
         style: const TextStyle(
           fontWeight: FontWeight.bold,
-          color: Colors.white,
+          color: Colors.black, // Black text
           fontSize: 11,
         ),
       ),
@@ -1393,12 +1566,12 @@ class PharmacyStyleTable extends StatelessWidget {
         final isSummary = data.isSummary;
         final bool isEvenRow = index % 2 == 0;
         final Color rowColor = isEvenRow
-            ? Colors.grey.shade100
-            : Colors.grey.shade300;
+            ? Colors.white
+            : Colors.grey.shade100; // Alternating white and light grey
         final bool isLastRow = index == pharmacyData.length - 1;
 
         return Container(
-          height: 50, // Fixed row height to match location column
+          height: 50,
           color: isSummary ? Colors.blue.shade50 : rowColor,
           child: Row(
             children: [
@@ -1450,17 +1623,10 @@ class PharmacyStyleTable extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
       decoration: BoxDecoration(
         border: Border(
-          right: BorderSide(
-            color: Colors.transparent,
-            width: 0,
-          ), // Transparent border
+          right: BorderSide(color: Colors.transparent, width: 0),
           bottom: isLastRow
-              ? BorderSide
-                    .none // Remove bottom border for last row
-              : BorderSide(
-                  color: Colors.transparent,
-                  width: 0,
-                ), // Transparent border
+              ? BorderSide.none
+              : BorderSide(color: Colors.transparent, width: 0),
         ),
       ),
       child: Text(
@@ -1468,7 +1634,9 @@ class PharmacyStyleTable extends StatelessWidget {
         textAlign: TextAlign.center,
         style: TextStyle(
           fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-          color: isSummary ? Colors.blue.shade800 : Colors.black87,
+          color: isSummary
+              ? Colors.blue.shade800
+              : Colors.deepPurple.shade800, // Deep purple for data
           fontSize: 10,
         ),
       ),
@@ -1480,13 +1648,12 @@ class PharmacyStyleTable extends StatelessWidget {
       width: locationColumnWidth,
       child: Column(
         children: [
-          // Header
           Container(
             width: locationColumnWidth,
-            height: 45, // Same height as amount headers
+            height: 45,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.grey.shade800,
+              color: Colors.grey.shade300, // Light grey background
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(8),
               ),
@@ -1496,35 +1663,30 @@ class PharmacyStyleTable extends StatelessWidget {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
-                color: Colors.white,
+                color: Colors.black, // Black text
                 fontSize: 11,
               ),
             ),
           ),
-          // Rows - WITHOUT bottom border for the last row
           ...pharmacyData.asMap().entries.map((entry) {
             final index = entry.key;
             final data = entry.value;
             final isSummary = data.isSummary;
             final bool isEvenRow = index % 2 == 0;
             final Color rowColor = isEvenRow
-                ? Colors.grey.shade100
-                : Colors.grey.shade300;
+                ? Colors.white
+                : Colors.grey.shade100; // Alternating white and light grey
             final bool isLastRow = index == pharmacyData.length - 1;
 
             return Container(
-              height: 50, // Fixed row height
+              height: 50,
               width: locationColumnWidth,
               decoration: BoxDecoration(
                 color: isSummary ? Colors.blue.shade50 : rowColor,
                 border: Border(
                   bottom: isLastRow
-                      ? BorderSide
-                            .none // Remove bottom border for last row
-                      : BorderSide(
-                          color: Colors.transparent,
-                          width: 0,
-                        ), // Transparent border
+                      ? BorderSide.none
+                      : BorderSide(color: Colors.transparent, width: 0),
                 ),
               ),
               child: InkWell(
@@ -1539,9 +1701,8 @@ class PharmacyStyleTable extends StatelessWidget {
                         fontWeight: isSummary
                             ? FontWeight.bold
                             : FontWeight.normal,
-                        color: isSummary
-                            ? Colors.blue.shade800
-                            : Colors.black87,
+                        color:
+                            Colors.blue.shade700, // Sky blue color for location
                         fontSize: 10,
                       ),
                     ),
@@ -1555,39 +1716,25 @@ class PharmacyStyleTable extends StatelessWidget {
     );
   }
 
-  // Calculate maximum width needed for location column
   double _calculateMaxLocationWidth() {
-    double maxWidth = isHorizontalView
-        ? 120.0
-        : 100.0; // Increased for horizontal
+    double maxWidth = isHorizontalView ? 120.0 : 100.0;
     final textStyle = TextStyle(fontSize: isHorizontalView ? 12 : 10);
-    final textPainter = TextPainter(
-      textDirection: ui.TextDirection.ltr,
-    ); // Fixed: use ui.TextDirection.ltr
+    final textPainter = TextPainter(textDirection: ui.TextDirection.ltr);
 
     for (var data in pharmacyData) {
       textPainter.text = TextSpan(text: data.location, style: textStyle);
       textPainter.layout();
-      maxWidth = Math.max(
-        maxWidth,
-        textPainter.width + 24,
-      ); // Increased padding
+      maxWidth = Math.max(maxWidth, textPainter.width + 24);
     }
 
     return maxWidth;
   }
 
-  // Calculate maximum width needed for amount columns
   double _calculateMaxAmountWidth() {
-    double maxWidth = isHorizontalView
-        ? 100.0
-        : 80.0; // Increased for horizontal
+    double maxWidth = isHorizontalView ? 100.0 : 80.0;
     final textStyle = TextStyle(fontSize: isHorizontalView ? 12 : 10);
-    final textPainter = TextPainter(
-      textDirection: ui.TextDirection.ltr,
-    ); // Fixed: use ui.TextDirection.ltr
+    final textPainter = TextPainter(textDirection: ui.TextDirection.ltr);
 
-    // Check all amount fields
     for (var data in pharmacyData) {
       final amounts = [
         data.walkInAmt,
@@ -1600,10 +1747,7 @@ class PharmacyStyleTable extends StatelessWidget {
       for (var amount in amounts) {
         textPainter.text = TextSpan(text: amount, style: textStyle);
         textPainter.layout();
-        maxWidth = Math.max(
-          maxWidth,
-          textPainter.width + 20,
-        ); // Increased padding
+        maxWidth = Math.max(maxWidth, textPainter.width + 20);
       }
     }
 
@@ -1622,7 +1766,6 @@ class PharmacyData {
   final double rawOpAmt;
   final double rawIpAmt;
   final double rawDaycareAmt;
-
   final double rawTotalAmt;
   final bool isSummary;
 
@@ -1642,7 +1785,6 @@ class PharmacyData {
   });
 }
 
-// Math utility class since we can't import 'dart:math' in this context
 class Math {
   static double max(double a, double b) => a > b ? a : b;
 }

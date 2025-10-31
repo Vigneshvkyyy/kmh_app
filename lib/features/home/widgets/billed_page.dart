@@ -55,22 +55,6 @@ class _BilledPageState extends State<BilledPage> {
   final List<String> enabledLocations = ["Pallikaranai"];
   final List<String> disabledLocations = ["Adyar", "Medavakkam", "Siruseri"];
 
-  // API Endpoint mapping for monthly/daily
-  final Map<String, Map<String, String>> apiPathPatterns = {
-    'Billed': {
-      'monthly': 'billed/repMonth/repYear',
-      'daily': 'billed/dayWise/repMonth/repYear',
-    },
-    'Billed (Discharged)': {
-      'monthly': 'billed/discharged/repMonth/repYear',
-      'daily': 'billed/dayWise/discharged/repMonth/repYear',
-    },
-    'Receipts': {
-      'monthly': 'receipts/repMonth/repYear',
-      'daily': 'receipts/dayWise/discharged/repMonth/repYear',
-    },
-  };
-
   @override
   void initState() {
     super.initState();
@@ -113,23 +97,31 @@ class _BilledPageState extends State<BilledPage> {
     });
 
     try {
-      final year = selectedYear.split('-')[1];
+      // CORRECTED: Use the first part of the year (2025 from "2025-2026")
+      final year = selectedYear.split('-')[0];
       final locationCode = locationCodes[selectedLocation] ?? "300300";
 
       // Get the correct API endpoint based on bottom nav index
       final endpoint = _apiEndpoints[_currentBottomNavIndex];
+
+      // DEBUG: Print the full URL being called
+      final fullUrl =
+          '$endpoint?repYear=$year&repMonth=0&locationid=$locationCode';
+      print('FULL URL BEING CALLED: $fullUrl');
 
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
       String userId =
           prefs.getString('firstId') ??
-          ((userData != null) ? userData['LoginId'] : '');
-      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
+          ((userData.isNotEmpty) ? userData['LoginId']?.toString() ?? '' : '');
+      String authToken = (userData.isNotEmpty)
+          ? userData['UserAuthToken']?.toString() ?? ''
+          : '';
 
       Map<String, String> _queryParams = {
         "repYear": year,
-        "repMonth": "0",
+        "repMonth": "0", // 0 for all months
         "locationid": locationCode,
       };
       Map<String, String> _headers = {
@@ -138,16 +130,21 @@ class _BilledPageState extends State<BilledPage> {
         'registeredBy': userId,
       };
 
-      final apiResponce = await ApiService().get(
-        endpoint, // Use the dynamically selected endpoint
+      print('Fetching data from: $endpoint');
+      print('Query params: $_queryParams');
+
+      final apiResponse = await ApiService().get(
+        endpoint,
         queryParams: _queryParams,
         headers: _headers,
       );
 
-      apiResponces resp = apiResponce;
+      if (apiResponse.statusCode == 200) {
+        print('API Response received: ${apiResponse.responce}');
 
-      if (resp.statusCode == 200) {
-        final List<FinancialData> parsedData = _parseApiResponse(resp.responce);
+        final List<FinancialData> parsedData = _parseApiResponse(
+          apiResponse.responce,
+        );
 
         setState(() {
           financialData = parsedData;
@@ -155,10 +152,11 @@ class _BilledPageState extends State<BilledPage> {
         });
       } else {
         throw Exception(
-          'Failed to load data: ${resp.statusCode} - ${resp.responce}',
+          'Failed to load data: ${apiResponse.statusCode} - ${apiResponse.responce}',
         );
       }
     } catch (e) {
+      print('Error fetching data: $e');
       setState(() {
         errorMessage = 'Error loading data: $e';
         isLoading = false;
@@ -177,12 +175,22 @@ class _BilledPageState extends State<BilledPage> {
   }
 
   void _onMonthCellClicked(String month, String year) {
-    final year = selectedYear.split('-')[0];
     final locationCode = locationCodes[selectedLocation] ?? "300300";
 
-    final dailyPattern =
-        apiPathPatterns[_dataTypes[_currentBottomNavIndex]]?['daily'] ??
-        'billed/dayWise/repMonth/repYear';
+    // Get the correct daily endpoint based on current data type
+    String dailyEndpoint;
+    switch (_dataTypes[_currentBottomNavIndex]) {
+      case 'Billed (Discharged)':
+        dailyEndpoint = 'billed/dayWise/discharged/repMonth/repYear';
+        break;
+      case 'Receipts':
+        dailyEndpoint = 'receipts/dayWise/discharged/repMonth/repYear';
+        break;
+      case 'Billed':
+      default:
+        dailyEndpoint = 'billed/dayWise/repMonth/repYear';
+        break;
+    }
 
     Navigator.push(
       context,
@@ -191,7 +199,7 @@ class _BilledPageState extends State<BilledPage> {
           selectedMonth: month,
           selectedYear: year,
           selectedLocation: selectedLocation,
-          apiEndpoint: dailyPattern,
+          apiEndpoint: dailyEndpoint,
           dataType: _dataTypes[_currentBottomNavIndex],
           locationCode: locationCode,
         ),
@@ -200,150 +208,102 @@ class _BilledPageState extends State<BilledPage> {
   }
 
   List<FinancialData> _parseApiResponse(dynamic apiData) {
-    final List<FinancialData> data = [];
+    final List<FinancialData> allData = [];
+
+    print('API Response type: ${apiData.runtimeType}');
 
     if (apiData is List && apiData.isNotEmpty) {
+      // Separate monthly data and summary data
+      final List<FinancialData> monthlyData = [];
+      final List<FinancialData> summaryData = [];
+
       for (var item in apiData) {
         if (item is Map<String, dynamic>) {
+          print('Processing item: $item');
+
           final reportMonth = item['ReportMonth']?.toString() ?? '';
           final reportPeriod = item['ReportPeriod']?.toString() ?? '';
 
+          // CORRECTED: Use the actual field names from your API response
           double credit, cash, total;
 
-          // Correct API key mapping based on data type
-          if (_dataTypes[_currentBottomNavIndex] == 'Receipts') {
-            credit = _parseAmount(item['Billed'] ?? 0);
-            cash = _parseAmount(item['Sales'] ?? 0);
-            total = _parseAmount(item['Collection'] ?? 0);
-          } else if (_dataTypes[_currentBottomNavIndex] ==
-              'Billed (Discharged)') {
-            credit = _parseAmount(item['Billed'] ?? 0);
-            cash = _parseAmount(item['Sales'] ?? 0);
-            total = _parseAmount(item['Collection'] ?? 0);
-          } else {
-            // Billed
-            credit = _parseAmount(item['Billed'] ?? 0);
-            cash = _parseAmount(item['Sales'] ?? 0);
-            total = _parseAmount(item['Collection'] ?? 0);
-          }
+          // Based on your API response, the mapping is:
+          // CREDIT = Billed
+          // CASH = Sales
+          // TOTAL = Collection
+          credit = _parseAmount(item['Billed'] ?? 0);
+          cash = _parseAmount(item['Sales'] ?? 0);
+          total = _parseAmount(item['Collection'] ?? 0);
+
+          print('Credit (Billed): $credit');
+          print('Cash (Sales): $cash');
+          print('Total (Collection): $total');
 
           String period = 'UNKNOWN';
 
-          if (reportMonth == null || reportMonth.isEmpty) {
-            if (reportPeriod.isNotEmpty) {
-              period = reportPeriod.toUpperCase();
-            }
-          } else if (reportMonth.isNotEmpty) {
+          if (reportMonth.isNotEmpty) {
             try {
               final dateTime = DateTime.parse(reportMonth);
               period = _getMonthName(dateTime.month);
             } catch (e) {
-              period = reportPeriod.isNotEmpty
-                  ? _getMonthFromReportPeriod(reportPeriod)
-                  : 'UNKNOWN';
+              print('Error parsing date: $e');
+              // If parsing fails, try to extract from reportPeriod
+              period = _getMonthFromReportPeriod(reportPeriod);
             }
+          } else if (reportPeriod.isNotEmpty) {
+            period = _getMonthFromReportPeriod(reportPeriod);
           }
 
-          if (period != 'UNKNOWN') {
-            data.add(
-              FinancialData(
-                period: period,
-                credit: _formatNumber(credit),
-                cash: _formatNumber(cash),
-                total: _formatNumber(total),
-                rawCredit: credit,
-                rawCash: cash,
-                rawTotal: total,
-                dateTime: reportMonth != ''
-                    ? DateTime.parse(reportMonth)
-                    : DateTime.now(),
-              ),
-            );
+          print('Period determined: $period');
+
+          // Skip if period is still unknown and values are 0
+          if (period == 'UNKNOWN' && credit == 0 && cash == 0 && total == 0) {
+            continue;
+          }
+
+          final financialDataItem = FinancialData(
+            period: period,
+            credit: _formatNumber(credit),
+            cash: _formatNumber(cash),
+            total: _formatNumber(total),
+            rawCredit: credit,
+            rawCash: cash,
+            rawTotal: total,
+            dateTime: reportMonth.isNotEmpty
+                ? DateTime.parse(reportMonth)
+                : DateTime.now(),
+          );
+
+          if (!_isSummaryPeriod(period)) {
+            monthlyData.add(financialDataItem);
+          } else if (_isSummaryPeriod(period)) {
+            summaryData.add(financialDataItem);
           }
         }
       }
+
+      // Sort monthly data by date
+      monthlyData.sort((a, b) => a.dateTime.compareTo(b.dateTime));
+
+      // Combine sorted months with summary rows
+      allData.addAll(monthlyData);
+      allData.addAll(summaryData);
+
+      print('Parsed ${allData.length} financial data items');
+    } else {
+      print('API data is empty or not a list');
     }
 
-    // Filter out only monthly data (exclude summary rows that might already exist)
-    final monthlyData = data
-        .where(
-          (item) => ![
-            'TOTAL',
-            'AVERAGE',
-            'PROJECTION',
-            'UNKNOWN',
-          ].contains(item.period),
-        )
-        .toList();
+    return allData;
+  }
 
-    // Calculate summary rows from real data only if we have monthly data
-    if (monthlyData.isNotEmpty) {
-      // Add TOTAL row
-      final totalCredit = monthlyData.fold(
-        0.0,
-        (sum, item) => sum + item.rawCredit,
-      );
-      final totalCash = monthlyData.fold(
-        0.0,
-        (sum, item) => sum + item.rawCash,
-      );
-      final totalAmount = monthlyData.fold(
-        0.0,
-        (sum, item) => sum + item.rawTotal,
-      );
-
-      data.add(
-        FinancialData(
-          period: 'TOTAL',
-          credit: _formatNumber(totalCredit),
-          cash: _formatNumber(totalCash),
-          total: _formatNumber(totalAmount),
-          rawCredit: totalCredit,
-          rawCash: totalCash,
-          rawTotal: totalAmount,
-          dateTime: DateTime.now(),
-        ),
-      );
-
-      // Add AVERAGE row
-      final count = monthlyData.length;
-      final avgCredit = totalCredit / count;
-      final avgCash = totalCash / count;
-      final avgTotal = totalAmount / count;
-
-      data.add(
-        FinancialData(
-          period: 'AVERAGE',
-          credit: _formatNumber(avgCredit),
-          cash: _formatNumber(avgCash),
-          total: _formatNumber(avgTotal),
-          rawCredit: avgCredit,
-          rawCash: avgCash,
-          rawTotal: avgTotal,
-          dateTime: DateTime.now(),
-        ),
-      );
-
-      // Add PROJECTION row (assuming 12 months projection)
-      final projectionCredit = totalCredit * 12 / count;
-      final projectionCash = totalCash * 12 / count;
-      final projectionTotal = totalAmount * 12 / count;
-
-      data.add(
-        FinancialData(
-          period: 'PROJECTION',
-          credit: _formatNumber(projectionCredit),
-          cash: _formatNumber(projectionCash),
-          total: _formatNumber(projectionTotal),
-          rawCredit: projectionCredit,
-          rawCash: projectionCash,
-          rawTotal: projectionTotal,
-          dateTime: DateTime.now(),
-        ),
-      );
-    }
-
-    return data;
+  bool _isSummaryPeriod(String period) {
+    return [
+      'TOTAL',
+      'AVERAGE',
+      'PROJECTION',
+      'GRAND TOTAL',
+    ].contains(period.toUpperCase());
   }
 
   String _getMonthFromReportPeriod(String reportPeriod) {
@@ -368,12 +328,30 @@ class _BilledPageState extends State<BilledPage> {
       }
     }
 
-    return reportPeriod.split(' ').first.toUpperCase();
+    // Try to extract month from various formats
+    final cleanedPeriod = reportPeriod.toUpperCase().trim();
+    for (var month in monthMap.values) {
+      if (cleanedPeriod.contains(month)) {
+        return month;
+      }
+    }
+
+    // Check if it's a summary row
+    if (_isSummaryPeriod(cleanedPeriod)) {
+      return cleanedPeriod;
+    }
+
+    return 'UNKNOWN';
   }
 
   double _parseAmount(dynamic amount) {
+    if (amount == null) return 0.0;
+
     if (amount is String) {
-      return double.tryParse(amount.replaceAll(',', '')) ?? 0.0;
+      // Remove any commas and non-numeric characters except decimal point
+      final cleaned = amount.replaceAll(RegExp(r'[^\d.]'), '');
+      final parsed = double.tryParse(cleaned) ?? 0.0;
+      return parsed;
     } else if (amount is int) {
       return amount.toDouble();
     } else if (amount is double) {
@@ -383,7 +361,9 @@ class _BilledPageState extends State<BilledPage> {
   }
 
   String _formatNumber(double amount) {
-    // Return full amount without symbols like Cr, L, K
+    // Format without Cr/L/K symbols, just plain numbers with commas
+    if (amount == 0) return '0';
+
     return amount
         .toStringAsFixed(0)
         .replaceAllMapped(
@@ -812,9 +792,6 @@ class _BilledPageState extends State<BilledPage> {
   }
 
   Widget _buildHorizontalView() {
-    // Remove duplicate summary rows
-    final filteredData = _removeDuplicateSummaryRows(financialData);
-
     return RotatedBox(
       quarterTurns: 1,
       child: Scaffold(
@@ -823,7 +800,6 @@ class _BilledPageState extends State<BilledPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              // Header Section for Horizontal View
               Container(
                 padding: const EdgeInsets.all(16),
                 margin: const EdgeInsets.all(12),
@@ -858,7 +834,6 @@ class _BilledPageState extends State<BilledPage> {
                   ],
                 ),
               ),
-              // Table for Horizontal View
               Expanded(
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 12),
@@ -869,7 +844,6 @@ class _BilledPageState extends State<BilledPage> {
                   ),
                   child: Column(
                     children: [
-                      // Table Header - BLACK AND BOLD
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -885,53 +859,53 @@ class _BilledPageState extends State<BilledPage> {
                         child: Row(
                           children: [
                             SizedBox(
-                              width: 120, // Increased width
+                              width: 120,
                               child: const Center(
                                 child: Text(
                                   'MONTH',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
                                     fontSize: 12,
-                                    color: Colors.black, // Black color
+                                    color: Colors.black,
                                   ),
                                 ),
                               ),
                             ),
                             SizedBox(
-                              width: 140, // Increased width
+                              width: 140,
                               child: const Center(
                                 child: Text(
                                   'CREDIT',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
                                     fontSize: 12,
-                                    color: Colors.black, // Black color
+                                    color: Colors.black,
                                   ),
                                 ),
                               ),
                             ),
                             SizedBox(
-                              width: 140, // Increased width
+                              width: 140,
                               child: const Center(
                                 child: Text(
                                   'CASH',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
                                     fontSize: 12,
-                                    color: Colors.black, // Black color
+                                    color: Colors.black,
                                   ),
                                 ),
                               ),
                             ),
                             SizedBox(
-                              width: 140, // Increased width
+                              width: 140,
                               child: const Center(
                                 child: Text(
                                   'TOTAL',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
                                     fontSize: 12,
-                                    color: Colors.black, // Black color
+                                    color: Colors.black,
                                   ),
                                 ),
                               ),
@@ -939,12 +913,11 @@ class _BilledPageState extends State<BilledPage> {
                           ],
                         ),
                       ),
-                      // Table Data
                       Expanded(
                         child: ListView.builder(
-                          itemCount: filteredData.length,
+                          itemCount: financialData.length,
                           itemBuilder: (context, index) {
-                            final data = filteredData[index];
+                            final data = financialData[index];
                             final isSummaryRow = [
                               'TOTAL',
                               'AVERAGE',
@@ -983,7 +956,7 @@ class _BilledPageState extends State<BilledPage> {
                               child: Row(
                                 children: [
                                   SizedBox(
-                                    width: 120, // Increased width
+                                    width: 120,
                                     child: Center(
                                       child: isMonthCell
                                           ? TextButton(
@@ -1015,19 +988,13 @@ class _BilledPageState extends State<BilledPage> {
                                               style: TextStyle(
                                                 fontWeight: FontWeight.w900,
                                                 fontSize: 11,
-                                                color: isSummaryRow
-                                                    ? Colors
-                                                          .blue
-                                                          .shade800 // Sky blue for summary
-                                                    : Colors
-                                                          .blue
-                                                          .shade800, // Sky blue for month column
+                                                color: Colors.blue.shade800,
                                               ),
                                             ),
                                     ),
                                   ),
                                   SizedBox(
-                                    width: 140, // Increased width
+                                    width: 140,
                                     child: Center(
                                       child: Text(
                                         data.credit,
@@ -1035,16 +1002,14 @@ class _BilledPageState extends State<BilledPage> {
                                           fontWeight: FontWeight.w900,
                                           fontSize: 11,
                                           color: isSummaryRow
-                                              ? Colors
-                                                    .blue
-                                                    .shade800 // Sky blue for summary
+                                              ? Colors.blue.shade800
                                               : Colors.deepPurple.shade800,
                                         ),
                                       ),
                                     ),
                                   ),
                                   SizedBox(
-                                    width: 140, // Increased width
+                                    width: 140,
                                     child: Center(
                                       child: Text(
                                         data.cash,
@@ -1052,16 +1017,14 @@ class _BilledPageState extends State<BilledPage> {
                                           fontWeight: FontWeight.w900,
                                           fontSize: 11,
                                           color: isSummaryRow
-                                              ? Colors
-                                                    .blue
-                                                    .shade800 // Sky blue for summary
+                                              ? Colors.blue.shade800
                                               : Colors.deepPurple.shade700,
                                         ),
                                       ),
                                     ),
                                   ),
                                   SizedBox(
-                                    width: 140, // Increased width
+                                    width: 140,
                                     child: Center(
                                       child: Text(
                                         data.total,
@@ -1069,9 +1032,7 @@ class _BilledPageState extends State<BilledPage> {
                                           fontWeight: FontWeight.w900,
                                           fontSize: 11,
                                           color: isSummaryRow
-                                              ? Colors
-                                                    .blue
-                                                    .shade800 // Sky blue for summary
+                                              ? Colors.blue.shade800
                                               : Colors.deepPurple.shade900,
                                         ),
                                       ),
@@ -1095,12 +1056,8 @@ class _BilledPageState extends State<BilledPage> {
   }
 
   Widget _buildModernVerticalView() {
-    // Remove duplicate summary rows
-    final filteredData = _removeDuplicateSummaryRows(financialData);
-
     return Column(
       children: [
-        // Modern Header
         Container(
           margin: const EdgeInsets.all(16),
           padding: const EdgeInsets.all(20),
@@ -1151,8 +1108,6 @@ class _BilledPageState extends State<BilledPage> {
             ],
           ),
         ),
-
-        // Modern Table
         Expanded(
           child: Container(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
@@ -1167,14 +1122,14 @@ class _BilledPageState extends State<BilledPage> {
                 ),
               ],
             ),
-            child: _buildModernVerticalTable(filteredData),
+            child: _buildModernVerticalTable(),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildModernVerticalTable(List<FinancialData> filteredData) {
+  Widget _buildModernVerticalTable() {
     return LayoutBuilder(
       builder: (context, constraints) {
         final monthColumnWidth = constraints.maxWidth * 0.3;
@@ -1182,7 +1137,6 @@ class _BilledPageState extends State<BilledPage> {
 
         return Row(
           children: [
-            // Month Column
             Container(
               width: monthColumnWidth,
               decoration: BoxDecoration(
@@ -1192,7 +1146,6 @@ class _BilledPageState extends State<BilledPage> {
               ),
               child: Column(
                 children: [
-                  // Month Header - BLACK AND BOLD
                   Container(
                     height: 50,
                     decoration: BoxDecoration(
@@ -1207,17 +1160,16 @@ class _BilledPageState extends State<BilledPage> {
                       style: TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 12,
-                        color: Colors.black, // Black color
+                        color: Colors.black,
                         letterSpacing: 0.5,
                       ),
                     ),
                   ),
-                  // Month Data
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _monthScrollController,
                       child: Column(
-                        children: filteredData.asMap().entries.map((entry) {
+                        children: financialData.asMap().entries.map((entry) {
                           final data = entry.value;
                           final isSummaryRow = [
                             'TOTAL',
@@ -1272,35 +1224,21 @@ class _BilledPageState extends State<BilledPage> {
                                         data.period,
                                         style: TextStyle(
                                           fontWeight: FontWeight.w900,
-                                          color: Colors
-                                              .blue
-                                              .shade800, // Sky blue for month column
+                                          color: Colors.blue.shade800,
                                           fontSize: isSummaryRow ? 11 : 10,
                                           letterSpacing: 0.3,
                                           decoration: TextDecoration.underline,
                                         ),
-                                        textAlign: TextAlign.center,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
                                       ),
                                     )
                                   : Text(
                                       data.period,
                                       style: TextStyle(
                                         fontWeight: FontWeight.w900,
-                                        color: isSummaryRow
-                                            ? Colors
-                                                  .blue
-                                                  .shade800 // Sky blue for summary
-                                            : Colors
-                                                  .blue
-                                                  .shade800, // Sky blue for month column
+                                        color: Colors.blue.shade800,
                                         fontSize: isSummaryRow ? 11 : 10,
                                         letterSpacing: 0.3,
                                       ),
-                                      textAlign: TextAlign.center,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
                                     ),
                             ),
                           );
@@ -1311,12 +1249,9 @@ class _BilledPageState extends State<BilledPage> {
                 ],
               ),
             ),
-
-            // Data Columns
             Expanded(
               child: Column(
                 children: [
-                  // Data Headers - BLACK AND BOLD
                   Container(
                     height: 50,
                     decoration: BoxDecoration(
@@ -1333,13 +1268,11 @@ class _BilledPageState extends State<BilledPage> {
                       ],
                     ),
                   ),
-
-                  // Data Rows
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _dataScrollController,
                       child: Column(
-                        children: filteredData.asMap().entries.map((entry) {
+                        children: financialData.asMap().entries.map((entry) {
                           final data = entry.value;
                           final isSummaryRow = [
                             'TOTAL',
@@ -1408,7 +1341,7 @@ class _BilledPageState extends State<BilledPage> {
         style: TextStyle(
           fontWeight: FontWeight.w900,
           fontSize: 12,
-          color: Colors.black, // Black color
+          color: Colors.black,
           letterSpacing: 0.5,
         ),
       ),
@@ -1428,17 +1361,10 @@ class _BilledPageState extends State<BilledPage> {
         text,
         style: TextStyle(
           fontWeight: FontWeight.w900,
-          color: isSummary
-              ? Colors
-                    .blue
-                    .shade800 // Sky blue for summary rows
-              : textColor,
+          color: isSummary ? Colors.blue.shade800 : textColor,
           fontSize: 10,
           letterSpacing: 0.1,
         ),
-        textAlign: TextAlign.center,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
       ),
     );
   }
@@ -1527,9 +1453,6 @@ class _BilledPageState extends State<BilledPage> {
                         ? Colors.deepPurple
                         : Colors.grey.shade700,
                   ),
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
@@ -1537,25 +1460,6 @@ class _BilledPageState extends State<BilledPage> {
         ),
       ),
     );
-  }
-
-  // Helper method to remove duplicate summary rows
-  List<FinancialData> _removeDuplicateSummaryRows(List<FinancialData> data) {
-    final List<FinancialData> filteredData = [];
-    final Set<String> seenSummaryRows = {};
-
-    for (final item in data) {
-      if (['TOTAL', 'AVERAGE', 'PROJECTION'].contains(item.period)) {
-        if (!seenSummaryRows.contains(item.period)) {
-          seenSummaryRows.add(item.period);
-          filteredData.add(item);
-        }
-      } else {
-        filteredData.add(item);
-      }
-    }
-
-    return filteredData;
   }
 }
 
@@ -1610,12 +1514,10 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
       vsync: this,
       duration: const Duration(milliseconds: 300),
     );
-
     _expandAnimation = CurvedAnimation(
       parent: _controller,
       curve: Curves.easeOutCubic,
     );
-
     _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
@@ -1627,7 +1529,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
   @override
   void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
     super.didUpdateWidget(oldWidget);
-
     if (widget.selectedValue != oldWidget.selectedValue) {
       _selected = widget.selectedValue;
     }
@@ -1654,12 +1555,9 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     final overlay = Overlay.of(context);
     final renderBox = context.findRenderObject() as RenderBox;
     final size = renderBox.size;
-    final offset = renderBox.localToGlobal(Offset.zero);
 
     _overlayEntry = OverlayEntry(
       builder: (context) => Positioned(
-        left: offset.dx,
-        top: offset.dy + size.height + 4,
         width: size.width,
         child: CompositedTransformFollower(
           link: _layerLink,

@@ -1,4 +1,4 @@
-// ignore_for_file: unnecessary_null_comparison
+// ignore_for_file: deprecated_member_use, unnecessary_null_comparison
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -41,21 +41,13 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
   final ScrollController _dateScrollController = ScrollController();
   final ScrollController _dataScrollController = ScrollController();
 
-  // Define column widths - increased for horizontal view
-  static const double dateColumnWidth = 120; // Increased from 110
-  static const double walkInColumnWidth = 90; // Increased from 80
-  static const double opColumnWidth = 90; // Increased from 80
-  static const double ipColumnWidth = 110; // Increased from 100
-  static const double daycareColumnWidth = 100; // Increased from 90
-  static const double totalColumnWidth = 110; // Increased from 100
-
-  static const double totalTableWidth =
-      dateColumnWidth +
-      walkInColumnWidth +
-      opColumnWidth +
-      ipColumnWidth +
-      daycareColumnWidth +
-      totalColumnWidth;
+  // Define column widths
+  static const double dateColumnWidth = 100;
+  static const double walkInColumnWidth = 80;
+  static const double opColumnWidth = 80;
+  static const double ipColumnWidth = 90;
+  static const double daycareColumnWidth = 90;
+  static const double totalColumnWidth = 90;
 
   @override
   void initState() {
@@ -69,7 +61,6 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Setup scroll synchronization after build
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _setupScrollSync();
     });
@@ -101,7 +92,6 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
     super.dispose();
   }
 
-  // Function to convert location name to API format
   String _formatLocationForApi(String location) {
     return location.toLowerCase().replaceAll(' ', '%20');
   }
@@ -114,20 +104,6 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
 
     try {
       final formattedLocation = _formatLocationForApi(widget.selectedLocation);
-
-      // final url = Uri.parse(
-      //   'http://111.93.118.27/KmhInternalsApi/skyranger/v1/statics/pharmacy/daywise/${widget.selectedMonth}/${widget.selectedYear}/$formattedLocation/${widget.locationCode}',
-      // );
-
-      // print('API URL: $url');
-
-      // final response = await http.get(
-      //   url,
-      //   headers: {
-      //     'Authorization': 'Bearer your_token_here',
-      //     'Content-Type': 'application/json',
-      //   },
-      // );
 
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
@@ -156,7 +132,6 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
       apiResponces resp = apiResponce;
 
       if (resp.statusCode == 200) {
-        // final List<dynamic> responseData = json.decode(response.body);
         final List<Map<String, String>> parsedData = _parseApiResponse(
           resp.responce,
         );
@@ -220,12 +195,17 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
       return '-';
     }
 
-    return '₹${numericAmount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
+    // Remove currency symbol and just show numbers with commas
+    return numericAmount
+        .toStringAsFixed(0)
+        .replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (Match m) => '${m[1]},',
+        );
   }
 
   @override
   Widget build(BuildContext context) {
-    print("0000000000000000000000000000000000000000000${widget.locationCode}");
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -234,7 +214,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
         centerTitle: true,
         elevation: 3,
         title: Text(
-          'Pharmacy - ${widget.selectedLocation} ',
+          'Pharmacy - ${widget.selectedLocation}',
           style: const TextStyle(
             fontWeight: FontWeight.bold,
             fontSize: 14,
@@ -329,7 +309,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
               Text(
                 widget.selectedYear,
                 style: const TextStyle(
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.w900,
                   color: Colors.white,
                 ),
@@ -337,7 +317,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
               Text(
                 widget.locationRawData,
                 style: const TextStyle(
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.w500,
                   color: Colors.white,
                 ),
@@ -364,8 +344,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
   Widget _buildVerticalTable() {
     return LayoutBuilder(
       builder: (context, constraints) {
-        // Calculate responsive column widths to fit screen
-        final dateColumnWidth = constraints.maxWidth * 0.28;
+        final dateColumnWidth = constraints.maxWidth * 0.25;
         final dataColumnWidth = (constraints.maxWidth - dateColumnWidth) / 5;
 
         return Row(
@@ -394,7 +373,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                       'DATE',
                       style: TextStyle(
                         fontWeight: FontWeight.w900,
-                        fontSize: 12,
+                        fontSize: 11,
                         color: Colors.white,
                       ),
                     ),
@@ -422,14 +401,19 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 ),
                               ),
                             ),
-                            child: Text(
-                              data['date']!,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: Colors.black87,
-                                fontSize: 11,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
                               ),
-                              textAlign: TextAlign.center,
+                              child: Text(
+                                data['date']!,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900, // Dark bold
+                                  color: Colors.black87,
+                                  fontSize: 10, // Reduced size
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
                             ),
                           );
                         }).toList(),
@@ -516,9 +500,6 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
   }
 
   Widget _buildHorizontalView() {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final screenHeight = MediaQuery.of(context).size.height;
-
     return RotatedBox(
       quarterTurns: 1,
       child: Scaffold(
@@ -546,7 +527,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                     Text(
                       widget.selectedYear,
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: 14,
                         fontWeight: FontWeight.w900,
                         color: Colors.white,
                       ),
@@ -554,7 +535,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                     Text(
                       widget.locationRawData,
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: 14,
                         fontWeight: FontWeight.w500,
                         color: Colors.white,
                       ),
@@ -600,7 +581,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                   'DATE',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
-                                    fontSize: 12,
+                                    fontSize: 11,
                                     color: Colors.white,
                                   ),
                                 ),
@@ -613,7 +594,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                   'WALK-IN',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
-                                    fontSize: 12,
+                                    fontSize: 11,
                                     color: Colors.white,
                                   ),
                                 ),
@@ -626,7 +607,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                   'OP',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
-                                    fontSize: 12,
+                                    fontSize: 11,
                                     color: Colors.white,
                                   ),
                                 ),
@@ -639,7 +620,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                   'IP',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
-                                    fontSize: 12,
+                                    fontSize: 11,
                                     color: Colors.white,
                                   ),
                                 ),
@@ -652,7 +633,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                   'DAYCARE',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
-                                    fontSize: 12,
+                                    fontSize: 11,
                                     color: Colors.white,
                                   ),
                                 ),
@@ -665,7 +646,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                   'TOTAL',
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
-                                    fontSize: 12,
+                                    fontSize: 11,
                                     color: Colors.white,
                                   ),
                                 ),
@@ -706,8 +687,9 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                       child: Text(
                                         data['date']!,
                                         style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 11,
+                                          fontWeight:
+                                              FontWeight.w900, // Dark bold
+                                          fontSize: 10, // Reduced size
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -720,7 +702,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                         data['walkIn']!,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w600,
-                                          fontSize: 11,
+                                          fontSize: 10, // Reduced size
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -733,7 +715,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                         data['op']!,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w600,
-                                          fontSize: 11,
+                                          fontSize: 10, // Reduced size
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -746,7 +728,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                         data['ip']!,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w600,
-                                          fontSize: 11,
+                                          fontSize: 10, // Reduced size
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -759,7 +741,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                         data['daycare']!,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w600,
-                                          fontSize: 11,
+                                          fontSize: 10, // Reduced size
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -772,7 +754,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                         data['total']!,
                                         style: const TextStyle(
                                           fontWeight: FontWeight.w600,
-                                          fontSize: 11,
+                                          fontSize: 10, // Reduced size
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -803,7 +785,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
           text,
           style: const TextStyle(
             fontWeight: FontWeight.w900,
-            fontSize: 11,
+            fontSize: 10, // Reduced size
             color: Colors.white,
           ),
         ),
@@ -820,7 +802,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
           style: const TextStyle(
             fontWeight: FontWeight.w600,
             color: Colors.black87,
-            fontSize: 11,
+            fontSize: 10, // Reduced size
           ),
           textAlign: TextAlign.center,
         ),

@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
+import 'package:kmh_my_app/core/constants/app_constants.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../../core/services/api_services.dart';
 
 // ---------- MODEL CLASS ----------
 class AgeWiseOsData {
@@ -42,58 +46,72 @@ class AgeWiseOsData {
   }
 
   String formatCurrency(double value) {
+    // Remove currency symbol and format with commas
     final formatter = NumberFormat('#,##,###.##', 'en_IN');
     return formatter.format(value);
   }
 }
 
 // ---------- API SERVICE ----------
-class ApiService {
+class ApiServices {
   static Future<List<AgeWiseOsData>> getAgeWiseOsData(
     String locationCode,
   ) async {
     try {
-      // Mock data based on your API response
-      await Future.delayed(const Duration(seconds: 1));
+      final prefs = await SharedPreferences.getInstance();
+      String userJsonData = prefs.getString('loginData') ?? "{}";
+      Map<String, dynamic> userData = jsonDecode(userJsonData);
+      String userId =
+          prefs.getString('firstId') ??
+          ((userData != null) ? userData['LoginId'] : '');
+      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
 
-      final mockData = [
-        {
-          "CompanyType": "Corporate",
-          "Below30": 9954954.0,
-          "Below60": 7560155.0,
-          "Below90": 4945233.0,
-          "Below120": 2490267.0,
-          "Above120": 6580570.0,
-          "TotalOs": 31531179.0,
-          "OnAccount": 11192525.0,
-          "NetOs": 20338654.0,
-        },
-        {
-          "CompanyType": "Insurance",
-          "Below30": 66546642.0,
-          "Below60": 11309126.0,
-          "Below90": 7112385.0,
-          "Below120": 4424252.0,
-          "Above120": 12370297.0,
-          "TotalOs": 101762702.0,
-          "OnAccount": 24902883.0,
-          "NetOs": 76859819.0,
-        },
-        {
-          "CompanyType": "Total",
-          "Below30": 76501596.0,
-          "Below60": 18869281.0,
-          "Below90": 12057618.0,
-          "Below120": 6914519.0,
-          "Above120": 18950867.0,
-          "TotalOs": 133293881.0,
-          "OnAccount": 36095408.0,
-          "NetOs": 97198473.0,
-        },
-      ];
+      Map<String, String> _queryParams = {"locationid": locationCode};
+      Map<String, String> _headers = {
+        'AppAuthToken': AppConstants.appAuthToken,
+        'AuthToken': authToken,
+        'registeredBy': userId,
+      };
 
-      return mockData.map((e) => AgeWiseOsData.fromJson(e)).toList();
+      final apiResponse = await ApiService().get(
+        ApiEndpoints.ageWiseOS,
+        queryParams: _queryParams,
+        headers: _headers,
+      );
+
+      print("API Response: ${apiResponse.responce}");
+      print("API Status Code: ${apiResponse.statusCode}");
+
+      if (apiResponse.statusCode == 200) {
+        // FIXED: The response is already parsed, no need for json.decode
+        final List<dynamic> responseData = apiResponse.responce;
+
+        print("Response data type: ${responseData.runtimeType}");
+        print("Response data length: ${responseData.length}");
+
+        if (responseData.isEmpty) {
+          throw Exception('No data received from API');
+        }
+
+        // Convert each item in the list to AgeWiseOsData
+        List<AgeWiseOsData> ageWiseData = [];
+        for (var item in responseData) {
+          if (item is Map<String, dynamic>) {
+            ageWiseData.add(AgeWiseOsData.fromJson(item));
+          } else {
+            print("Unexpected item type: ${item.runtimeType}");
+          }
+        }
+
+        print("Parsed data count: ${ageWiseData.length}");
+        return ageWiseData;
+      } else {
+        throw Exception(
+          'Failed to load data: ${apiResponse.statusCode} - ${apiResponse.responce}',
+        );
+      }
     } catch (e) {
+      print("Error in getAgeWiseOsData: $e");
       throw Exception("Error fetching data: $e");
     }
   }
@@ -1131,11 +1149,17 @@ class AgeWiseOsTable extends StatefulWidget {
 
 class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   late Future<List<AgeWiseOsData>> _futureData;
+
+  // Filter variables
   String selectedLocation = "Pallikaranai";
+
+  // Location mapping - Only Pallikaranai and Siruseri
   final Map<String, String> locationCodes = {
     "Pallikaranai": "300300",
     "Siruseri": "900900",
   };
+
+  // Banner data
   AgeWiseOsData? _corporateData;
   AgeWiseOsData? _insuranceData;
   AgeWiseOsData? _totalData;
@@ -1149,7 +1173,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
   void _loadData() {
     setState(() {
-      _futureData = ApiService.getAgeWiseOsData(
+      _futureData = ApiServices.getAgeWiseOsData(
         locationCodes[selectedLocation]!,
       );
       _showBanner = false;
@@ -1188,6 +1212,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    // Title
                     const Text(
                       'Filter Location',
                       style: TextStyle(
@@ -1197,13 +1222,18 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                       ),
                     ),
                     const SizedBox(height: 20),
+
+                    // Location Dropdown Only
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         AnimatedFancyDropdown(
                           key: locationDropdownKey,
                           selectedValue: tempSelectedLocation,
-                          items: const ["Pallikaranai", "Siruseri"],
+                          items: const [
+                            "Pallikaranai",
+                            "Siruseri",
+                          ], // Only two locations
                           onChanged: (value) {
                             setState(() => tempSelectedLocation = value);
                           },
@@ -1214,7 +1244,10 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         ),
                       ],
                     ),
+
                     const Spacer(),
+
+                    // Buttons
                     Row(
                       children: [
                         Expanded(
@@ -1243,10 +1276,12 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         Expanded(
                           child: ElevatedButton(
                             onPressed: () {
+                              // Update the main state with selected location
                               setState(() {
                                 selectedLocation = tempSelectedLocation;
                               });
                               Navigator.of(context).pop();
+                              // Fetch new data when filter is applied
                               _refreshData();
                             },
                             style: ElevatedButton.styleFrom(
@@ -1300,30 +1335,38 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         centerTitle: true,
         elevation: 2,
         actions: [
+          // Filter Button
           Material(
             color: Colors.transparent,
             child: InkWell(
               onTap: () => _showFilterDialog(context),
               borderRadius: BorderRadius.circular(100),
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.deepPurple.withOpacity(0.08),
-                      blurRadius: 4,
-                      offset: const Offset(0, 1),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      shape: BoxShape.circle,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.deepPurple.withOpacity(0.08),
+                          blurRadius: 4,
+                          offset: const Offset(0, 1),
+                        ),
+                      ],
+                      border: Border.all(
+                        color: Colors.deepPurple.withOpacity(0.3),
+                      ),
                     ),
-                  ],
-                  border: Border.all(color: Colors.deepPurple.withOpacity(0.3)),
-                ),
-                child: Icon(
-                  Icons.filter_list_rounded,
-                  size: 20,
-                  color: Colors.deepPurple,
-                ),
+                    child: Icon(
+                      Icons.filter_list_rounded,
+                      size: 20,
+                      color: Colors.deepPurple,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -1332,6 +1375,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
       ),
       body: Column(
         children: [
+          // Header with Location
           Container(
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -1429,6 +1473,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
                 final data = snapshot.data!;
 
+                // Find data for each company type
                 final corporateData = data.firstWhere(
                   (e) => e.companyType == 'Corporate',
                   orElse: () => AgeWiseOsData(
@@ -1474,6 +1519,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   ),
                 );
 
+                // Store data for banner
                 WidgetsBinding.instance.addPostFrameCallback((_) {
                   if (!_showBanner) {
                     setState(() {
@@ -1494,6 +1540,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             ),
           ),
 
+          // Add the banner at the bottom
           if (_showBanner &&
               _corporateData != null &&
               _insuranceData != null &&
@@ -1508,9 +1555,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     );
   }
 
-  // ... (Keep your existing _buildFixedColumnTable, _buildHeaderCell, _buildDataCell methods)
-  // ... (Keep your existing AnimatedFancyDropdown class)
-
+  // ---------- BUILD FIXED COLUMN TABLE ----------
   Widget _buildFixedColumnTable(
     AgeWiseOsData corporate,
     AgeWiseOsData insurance,
@@ -1527,9 +1572,12 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
       ['Net OS', corporate.netOs, insurance.netOs, total.netOs],
     ];
 
+    // ✅ INCREASED WIDTHS for better display
     final double screenWidth = MediaQuery.of(context).size.width;
-    final double ageColumnWidth = screenWidth * 0.35;
-    final double dataColumnWidth = screenWidth * 0.35;
+    final double ageColumnWidth =
+        screenWidth * 0.35; // 35% of screen width for Age column
+    final double dataColumnWidth =
+        screenWidth * 0.35; // 35% of screen width for data columns
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -1537,6 +1585,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // ✅ FIXED AGE COLUMN (Increased width - NOT SCROLLABLE)
             Container(
               width: ageColumnWidth,
               decoration: BoxDecoration(
@@ -1547,6 +1596,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Header for Age column
                   Container(
                     width: ageColumnWidth,
                     padding: const EdgeInsets.symmetric(
@@ -1567,6 +1617,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                       ),
                     ),
                   ),
+                  // Age rows
                   ...rows.map(
                     (row) => Container(
                       width: ageColumnWidth,
@@ -1598,11 +1649,13 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 ],
               ),
             ),
+
+            // ✅ SCROLLABLE DATA COLUMNS (Corporate, Insurance, Total)
             Expanded(
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: SizedBox(
-                  width: dataColumnWidth * 3,
+                  width: dataColumnWidth * 3, // Total width for 3 columns
                   child: Table(
                     border: TableBorder.all(
                       color: Colors.grey.shade300,
@@ -1610,6 +1663,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                     ),
                     defaultColumnWidth: FixedColumnWidth(dataColumnWidth),
                     children: [
+                      // Header Row
                       TableRow(
                         decoration: BoxDecoration(color: Colors.blue.shade100),
                         children: [
@@ -1618,6 +1672,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                           _buildHeaderCell('Total', width: dataColumnWidth),
                         ],
                       ),
+                      // Data Rows
                       ...rows.map(
                         (row) => TableRow(
                           decoration: BoxDecoration(
@@ -1657,6 +1712,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     );
   }
 
+  // ---------- CELL WIDGETS ----------
   Widget _buildHeaderCell(String text, {double width = 150}) {
     return Container(
       width: width,
@@ -1689,7 +1745,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         border: Border.all(color: Colors.grey.shade300),
       ),
       child: Text(
-        text.isEmpty ? '0' : text,
+        text.isEmpty ? '0' : text, // Show '0' if empty
         textAlign: TextAlign.right,
         style: TextStyle(
           fontSize: 15,
@@ -1772,7 +1828,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     }
   }
 
-  // ... (Keep all your existing AnimatedFancyDropdown methods)
   void _handleTap() {
     setState(() {
       _isExpanded = !_isExpanded;
@@ -1780,6 +1835,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
         _showOverlay();
         _controller.forward();
         widget.onExpand();
+        // Close other dropdowns
         for (var key in widget.otherDropdownKeys) {
           key.currentState?.collapse();
         }
@@ -1800,6 +1856,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
       builder: (context) => GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () {
+          // Close dropdown when tapping outside
           collapse();
         },
         child: Container(
@@ -1808,6 +1865,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
           height: MediaQuery.of(context).size.height,
           child: Stack(
             children: [
+              // Dropdown content positioned using CompositedTransformFollower
               Positioned(
                 left: 0,
                 top: 0,
@@ -1872,14 +1930,17 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     final dropdownHeight = visibleItems * itemHeight;
 
     return GestureDetector(
-      onTap: () {},
+      onTap: () {}, // Prevent closing when tapping on dropdown content
       child: SizeTransition(
         sizeFactor: _expandAnimation,
         axisAlignment: -1.0,
         child: FadeTransition(
           opacity: _opacityAnimation,
           child: Container(
-            width: MediaQuery.of(context).size.width * 0.8 - 32,
+            // ✅ FIXED: Changed from 40% to 100% of parent container width
+            width:
+                MediaQuery.of(context).size.width * 0.8 -
+                32, // Account for dialog padding
             height: dropdownHeight,
             decoration: BoxDecoration(
               color: Colors.white,
@@ -1888,7 +1949,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                 BoxShadow(
                   color: Colors.black12,
                   blurRadius: 6,
-                  offset: Offset(0, 3),
+                  offset: const Offset(0, 3),
                 ),
               ],
             ),
@@ -1957,6 +2018,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          // Dropdown box
           GestureDetector(
             onTap: _handleTap,
             child: AnimatedContainer(
@@ -2003,6 +2065,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
             ),
           ),
 
+          // Error text
           if (widget.errorText != null) ...[
             const SizedBox(height: 3),
             Padding(
