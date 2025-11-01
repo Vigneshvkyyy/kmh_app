@@ -47,3 +47,6 @@ class MyApp extends StatelessWidget {
 // flutter build apk --target-platform android-arm64
 //adb pair 192.168.137.140:41551
 //adb connect 192.168.137.140:5555
+//adb tcpip 5555
+//adb devices
+//adb connect 192.168.137.140:5555

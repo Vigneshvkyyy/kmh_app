@@ -121,7 +121,7 @@ class _BilledPageState extends State<BilledPage> {
 
       Map<String, String> _queryParams = {
         "repYear": year,
-        "repMonth": "0", // 0 for all months
+        "repMonth": "10", // 0 for all months
         "locationid": locationCode,
       };
       Map<String, String> _headers = {
