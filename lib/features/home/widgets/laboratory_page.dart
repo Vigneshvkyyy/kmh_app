@@ -8,7 +8,7 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
-import 'package:kmh_my_app/features/home/widgets/imaging_page.dart';
+import 'package:kmh_my_app/features/home/widgets/imaging_next_page.dart';
 import 'dart:ui' as ui;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -27,7 +27,7 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
   String selectedYear = "2025";
   String selectedMonth = "";
   String selectedMonthName = "";
-  List<LaboratoryData> laboratoryData = [];
+  List<ImagingData> imagingData = [];
   bool isLoading = true;
   String errorMessage = '';
 
@@ -37,10 +37,9 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
   String _tempSelectedMonth = "";
   String _tempSelectedMonthName = "";
 
-  final Map<String, String> locationCodes = {
+  final Map<String, String> branchLocationMap = {
     "Pallikaranai": "300300",
-    "Adyar": "200300",
-    "Siruseri": "900900",
+    "Medavakkam": "500500",
   };
 
   final List<Map<String, String>> months = [
@@ -69,8 +68,9 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
   @override
   void initState() {
     super.initState();
-    years = List.generate(12, (i) => '${2025 - i}');
-    selectedYear = years[selectedIndex];
+    // Generate years from 2025 down to 2014
+    years = List.generate(12, (i) => '${DateTime.now().year - i + 1}');
+    selectedYear = DateFormat('yyyy').format(DateTime.now());
     selectedMonth = currentMonth;
     selectedMonthName = currentMonthName;
 
@@ -80,11 +80,11 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
     _tempSelectedMonth = selectedMonth;
     _tempSelectedMonthName = selectedMonthName;
 
-    _fetchLaboratoryData();
+    _fetchImagingData();
   }
 
-  // API method for Laboratory Statistics
-  Future<void> _fetchLaboratoryData() async {
+  // Real API method for Imaging Statistics
+  Future<void> _fetchImagingData() async {
     setState(() {
       isLoading = true;
       errorMessage = '';
@@ -93,198 +93,195 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
     try {
       final year = selectedYear;
       final month = selectedMonth;
-      final locationCode = locationCodes[selectedLocation] ?? "300300";
+      final locationCode = branchLocationMap[selectedLocation] ?? "300300";
 
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
       String userId =
           prefs.getString('firstId') ??
-          ((userData != null) ? userData['LoginId'] : '');
-      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
+          (userData.isNotEmpty ? userData['LoginId'] : '');
+      String authToken = userData.isNotEmpty ? userData['UserAuthToken'] : '';
 
-      Map<String, String> _queryParams = {
+      Map<String, String> queryParams = {
         "mm": month,
         "yy": year,
         "locationid": locationCode,
       };
-      Map<String, String> _headers = {
+      Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
         'registeredBy': userId,
       };
 
-      final apiResponce = await ApiService().get(
+      final apiResponse = await ApiService().get(
         ApiEndpoints.laboratory,
-        queryParams: _queryParams,
-        headers: _headers,
+        queryParams: queryParams,
+        headers: headers,
       );
 
-      apiResponces resp = apiResponce;
+      print("API Response Status: ${apiResponse.statusCode}");
+      print("API Response Data: ${apiResponse.responce}");
 
-      // Handle the API response
-      if (resp.statusCode == 200) {
-        final responseData = resp.responce ?? [];
-        print("Laboratory API Response: $responseData");
+      if (apiResponse.statusCode == 200) {
+        final List<dynamic> responseData = apiResponse.responce is List
+            ? apiResponse.responce
+            : [];
+        print("Parsed response length: ${responseData.length}");
 
-        final List<LaboratoryData> parsedData = _parseApiResponse(responseData);
+        final List<ImagingData> parsedData = _parseApiResponse(responseData);
 
         setState(() {
-          laboratoryData = parsedData;
+          imagingData = parsedData;
           isLoading = false;
         });
+
+        print("Final imaging data length: ${imagingData.length}");
       } else {
-        throw Exception('Failed to load data: ${resp.statusCode}');
+        throw Exception(
+          'Failed to load data: ${apiResponse.statusCode} - ${apiResponse.responce}',
+        );
       }
     } catch (e) {
-      // For demo purposes, using sample data
       print('API Error: $e');
-      _loadSampleData();
+      setState(() {
+        isLoading = false;
+        errorMessage = 'Failed to load data. Please try again. Error: $e';
+        imagingData = [];
+      });
     }
   }
 
-  // Sample data method for demonstration
-  void _loadSampleData() {
-    final sampleData = [
-      LaboratoryData(
-        day: "01",
-        routineCount: "156",
-        routineAmount: "₹1,45,680",
-        specialCount: "34",
-        specialAmount: "₹89,500",
-        profileCount: "28",
-        profileAmount: "₹67,200",
-        emergencyCount: "12",
-        emergencyAmount: "₹24,800",
-        otCount: "8",
-        otAmount: "₹18,400",
-        isSummary: false,
-      ),
-      LaboratoryData(
-        day: "02",
-        routineCount: "142",
-        routineAmount: "₹1,32,450",
-        specialCount: "29",
-        specialAmount: "₹76,800",
-        profileCount: "31",
-        profileAmount: "₹74,300",
-        emergencyCount: "15",
-        emergencyAmount: "₹31,200",
-        otCount: "6",
-        otAmount: "₹13,800",
-        isSummary: false,
-      ),
-      LaboratoryData(
-        day: "03",
-        routineCount: "168",
-        routineAmount: "₹1,58,900",
-        specialCount: "41",
-        specialAmount: "₹1,08,600",
-        profileCount: "35",
-        profileAmount: "₹84,000",
-        emergencyCount: "9",
-        emergencyAmount: "₹18,600",
-        otCount: "11",
-        otAmount: "₹25,300",
-        isSummary: false,
-      ),
-      LaboratoryData(
-        day: "04",
-        routineCount: "134",
-        routineAmount: "₹1,25,200",
-        specialCount: "26",
-        specialAmount: "₹68,400",
-        profileCount: "22",
-        profileAmount: "₹52,800",
-        emergencyCount: "18",
-        emergencyAmount: "₹37,200",
-        otCount: "7",
-        otAmount: "₹16,100",
-        isSummary: false,
-      ),
-      LaboratoryData(
-        day: "05",
-        routineCount: "178",
-        routineAmount: "₹1,67,800",
-        specialCount: "38",
-        specialAmount: "₹99,900",
-        profileCount: "40",
-        profileAmount: "₹96,000",
-        emergencyCount: "14",
-        emergencyAmount: "₹28,900",
-        otCount: "9",
-        otAmount: "₹20,700",
-        isSummary: false,
-      ),
-      LaboratoryData(
-        day: "TOT",
-        routineCount: "4,856",
-        routineAmount: "₹45,67,890",
-        specialCount: "1,134",
-        specialAmount: "₹29,87,600",
-        profileCount: "892",
-        profileAmount: "₹21,40,800",
-        emergencyCount: "428",
-        emergencyAmount: "₹8,84,500",
-        otCount: "245",
-        otAmount: "₹5,63,500",
+  List<ImagingData> _parseApiResponse(List<dynamic> apiData) {
+    final List<ImagingData> data = [];
+    print("Parsing API data, items count: ${apiData.length}");
+
+    for (var item in apiData) {
+      try {
+        // Parse the date - handle both "RepDate" format and extract day
+        String repDate = '';
+        if (item['RepDate'] != null) {
+          final String fullDate = item['RepDate'].toString();
+          // Extract just the day part from "2025-11-01"
+          if (fullDate.contains('-')) {
+            final parts = fullDate.split('-');
+            if (parts.length >= 3) {
+              repDate = parts[2]; // Get the day part
+            }
+          } else {
+            repDate = fullDate;
+          }
+        }
+
+        // Skip if we couldn't parse a valid day
+        if (repDate.isEmpty || !RegExp(r'^\d{1,2}$').hasMatch(repDate)) {
+          print("Skipping item with invalid date: ${item['RepDate']}");
+          continue;
+        }
+
+        data.add(
+          ImagingData(
+            repDate: repDate,
+            daycareCount: item['DaycareCount']?.toString() ?? '0',
+            daycareAmount: _formatCurrency(
+              _parseAmount(item['DaycareAmount'] ?? 0),
+            ),
+            ipCount: item['IPCount']?.toString() ?? '0',
+            ipAmount: _formatCurrency(_parseAmount(item['IPAmount'] ?? 0)),
+            opCount: item['OPCount']?.toString() ?? '0',
+            opAmount: _formatCurrency(_parseAmount(item['OPAmount'] ?? 0)),
+            totalCount: item['TotalCount']?.toString() ?? '0',
+            totalAmount: _formatCurrency(
+              _parseAmount(item['TotalAmount'] ?? 0),
+            ),
+            isSummary: false,
+          ),
+        );
+
+        print("Added data for date: $repDate");
+      } catch (e) {
+        print('Error parsing item: $e, item: $item');
+        continue;
+      }
+    }
+
+    // Sort by date (numerically)
+    data.sort((a, b) => int.parse(a.repDate).compareTo(int.parse(b.repDate)));
+
+    // Add summary rows if we have data
+    if (data.isNotEmpty) {
+      data.addAll(_calculateSummaryRows(data));
+    }
+
+    print("Final parsed data count: ${data.length}");
+    return data;
+  }
+
+  List<ImagingData> _calculateSummaryRows(List<ImagingData> dailyData) {
+    int totalDaycareCount = 0;
+    double totalDaycareAmount = 0;
+    int totalIpCount = 0;
+    double totalIpAmount = 0;
+    int totalOpCount = 0;
+    double totalOpAmount = 0;
+    int totalAllCount = 0;
+    double totalAllAmount = 0;
+
+    for (var data in dailyData) {
+      if (data.isSummary) continue; // Skip existing summary rows
+
+      totalDaycareCount += int.tryParse(data.daycareCount) ?? 0;
+      totalDaycareAmount += _parseAmountFromFormatted(data.daycareAmount);
+      totalIpCount += int.tryParse(data.ipCount) ?? 0;
+      totalIpAmount += _parseAmountFromFormatted(data.ipAmount);
+      totalOpCount += int.tryParse(data.opCount) ?? 0;
+      totalOpAmount += _parseAmountFromFormatted(data.opAmount);
+      totalAllCount += int.tryParse(data.totalCount) ?? 0;
+      totalAllAmount += _parseAmountFromFormatted(data.totalAmount);
+    }
+
+    final int daysCount = dailyData.where((d) => !d.isSummary).length;
+
+    return [
+      // Total row
+      ImagingData(
+        repDate: "TOT",
+        daycareCount: totalDaycareCount.toString(),
+        daycareAmount: _formatCurrency(totalDaycareAmount),
+        ipCount: totalIpCount.toString(),
+        ipAmount: _formatCurrency(totalIpAmount),
+        opCount: totalOpCount.toString(),
+        opAmount: _formatCurrency(totalOpAmount),
+        totalCount: totalAllCount.toString(),
+        totalAmount: _formatCurrency(totalAllAmount),
         isSummary: true,
       ),
-      LaboratoryData(
-        day: "AVG",
-        routineCount: "157",
-        routineAmount: "₹1,47,350",
-        specialCount: "37",
-        specialAmount: "₹96,375",
-        profileCount: "29",
-        profileAmount: "₹69,058",
-        emergencyCount: "14",
-        emergencyAmount: "₹28,532",
-        otCount: "8",
-        otAmount: "₹18,177",
+      // Average row
+      ImagingData(
+        repDate: "AVG",
+        daycareCount: daysCount > 0
+            ? (totalDaycareCount ~/ daysCount).toString()
+            : "0",
+        daycareAmount: _formatCurrency(
+          daysCount > 0 ? totalDaycareAmount / daysCount : 0,
+        ),
+        ipCount: daysCount > 0 ? (totalIpCount ~/ daysCount).toString() : "0",
+        ipAmount: _formatCurrency(
+          daysCount > 0 ? totalIpAmount / daysCount : 0,
+        ),
+        opCount: daysCount > 0 ? (totalOpCount ~/ daysCount).toString() : "0",
+        opAmount: _formatCurrency(
+          daysCount > 0 ? totalOpAmount / daysCount : 0,
+        ),
+        totalCount: daysCount > 0
+            ? (totalAllCount ~/ daysCount).toString()
+            : "0",
+        totalAmount: _formatCurrency(
+          daysCount > 0 ? totalAllAmount / daysCount : 0,
+        ),
         isSummary: true,
       ),
     ];
-
-    setState(() {
-      laboratoryData = sampleData;
-      isLoading = false;
-    });
-  }
-
-  List<LaboratoryData> _parseApiResponse(List<dynamic> apiData) {
-    final List<LaboratoryData> data = [];
-
-    for (var item in apiData) {
-      // Parse your API response here and convert to LaboratoryData
-      // Adjust according to your actual API structure
-      data.add(
-        LaboratoryData(
-          day: item['Day']?.toString() ?? '',
-          routineCount: item['RoutineCount']?.toString() ?? '0',
-          routineAmount: _formatCurrency(
-            _parseAmount(item['RoutineAmount'] ?? 0),
-          ),
-          specialCount: item['SpecialCount']?.toString() ?? '0',
-          specialAmount: _formatCurrency(
-            _parseAmount(item['SpecialAmount'] ?? 0),
-          ),
-          profileCount: item['ProfileCount']?.toString() ?? '0',
-          profileAmount: _formatCurrency(
-            _parseAmount(item['ProfileAmount'] ?? 0),
-          ),
-          emergencyCount: item['EmergencyCount']?.toString() ?? '0',
-          emergencyAmount: _formatCurrency(
-            _parseAmount(item['EmergencyAmount'] ?? 0),
-          ),
-          otCount: item['OTCount']?.toString() ?? '0',
-          otAmount: _formatCurrency(_parseAmount(item['OTAmount'] ?? 0)),
-          isSummary: item['Day']?.toString().contains('TOTAL') ?? false,
-        ),
-      );
-    }
-
-    return data;
   }
 
   double _parseAmount(dynamic amount) {
@@ -298,181 +295,23 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
     return 0.0;
   }
 
-  String _formatCurrency(double amount) {
-    if (amount == 0) return '-';
-    return '₹${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
+  double _parseAmountFromFormatted(String formattedAmount) {
+    if (formattedAmount == '-' || formattedAmount.isEmpty) return 0.0;
+    final cleanAmount = formattedAmount.replaceAll('₹', '').replaceAll(',', '');
+    return double.tryParse(cleanAmount) ?? 0.0;
   }
 
-  void _showMonthPickerDialog(BuildContext context) {
-    String tempMonth = _tempSelectedMonth;
-    String tempMonthName = _tempSelectedMonthName;
-
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) {
-          return Dialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.6,
-                minHeight: 400,
-                minWidth: MediaQuery.of(context).size.width * 0.8,
-                maxWidth: MediaQuery.of(context).size.width * 0.8,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Select Month',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.deepPurple.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'Year: $_tempSelectedYear',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.deepPurple,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    Expanded(
-                      child: GridView.builder(
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              crossAxisSpacing: 8,
-                              mainAxisSpacing: 8,
-                              childAspectRatio: 1.5,
-                            ),
-                        itemCount: months.length,
-                        itemBuilder: (context, index) {
-                          final monthData = months[index];
-                          final isSelected = tempMonth == monthData["number"];
-
-                          return GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                tempMonth = monthData["number"]!;
-                                tempMonthName = monthData["name"]!;
-                              });
-
-                              // Update the temp variables immediately when month is selected
-                              _tempSelectedMonth = tempMonth;
-                              _tempSelectedMonthName = tempMonthName;
-
-                              Navigator.of(context).pop();
-                            },
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? Colors.deepPurple
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? Colors.deepPurple
-                                      : Colors.grey.shade300,
-                                  width: isSelected ? 2 : 1,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.1),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Center(
-                                child: Text(
-                                  monthData["name"]!,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: isSelected
-                                        ? Colors.white
-                                        : Colors.black87,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.deepPurple,
-                          side: BorderSide(color: Colors.deepPurple.shade200),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                        child: const Text(
-                          'Close',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
+  String _formatCurrency(double amount) {
+    if (amount == 0) return '-';
+    return '${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
   }
 
   void _showFilterDialog(BuildContext context) {
-    // Initialize temp variables with current selected values
-    _tempSelectedLocation = selectedLocation;
-    _tempSelectedYear = selectedYear;
-    _tempSelectedMonth = selectedMonth;
-    _tempSelectedMonthName = selectedMonthName;
-
-    final GlobalKey<AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
-    final GlobalKey<AnimatedFancyDropdownState> locationDropdownKey =
-        GlobalKey();
-
     showDialog(
       context: context,
       barrierDismissible: true,
       builder: (context) => StatefulBuilder(
-        builder: (context, setState) {
+        builder: (context, setDialogState) {
           return Dialog(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
@@ -480,8 +319,7 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
             child: Container(
               width: MediaQuery.of(context).size.width * 0.9,
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.7,
-                minHeight: 320,
+                maxHeight: MediaQuery.of(context).size.height * 0.6,
               ),
               child: Padding(
                 padding: const EdgeInsets.all(20),
@@ -512,21 +350,36 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        SizedBox(
+                        Container(
+                          height: 50, // Fixed height
                           width: double.infinity,
-                          child: AnimatedFancyDropdown(
-                            key: locationDropdownKey,
-                            selectedValue: _tempSelectedLocation,
-                            items: const ["Pallikaranai", "Adyar", "Siruseri"],
-                            onChanged: (value) {
-                              setState(() => _tempSelectedLocation = value);
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedLocation,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: branchLocationMap.keys.map((
+                              String location,
+                            ) {
+                              return DropdownMenuItem<String>(
+                                value: location,
+                                child: Text(
+                                  location,
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                setDialogState(() {
+                                  _tempSelectedLocation = newValue;
+                                });
+                              }
                             },
-                            isExpanded: false,
-                            onExpand: () {
-                              yearDropdownKey.currentState?.collapse();
-                            },
-                            otherDropdownKeys: [yearDropdownKey],
-                            maxDropdownHeight: 120,
                           ),
                         ),
                       ],
@@ -546,30 +399,41 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        SizedBox(
+                        Container(
+                          height: 50, // Fixed height
                           width: double.infinity,
-                          child: AnimatedFancyDropdown(
-                            key: yearDropdownKey,
-                            selectedValue: _tempSelectedYear,
-                            items: years,
-                            onChanged: (value) {
-                              setState(() {
-                                _tempSelectedYear = value;
-                              });
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedYear,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: years.map((String year) {
+                              return DropdownMenuItem<String>(
+                                value: year,
+                                child: Text(
+                                  year,
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                setDialogState(() {
+                                  _tempSelectedYear = newValue;
+                                });
+                              }
                             },
-                            isExpanded: false,
-                            onExpand: () {
-                              locationDropdownKey.currentState?.collapse();
-                            },
-                            otherDropdownKeys: [locationDropdownKey],
-                            maxDropdownHeight: 120,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
 
-                    // Month Selection
+                    // Month Dropdown
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -582,49 +446,49 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        GestureDetector(
-                          onTap: () {
-                            _showMonthPickerDialog(context);
-                          },
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: Colors.grey.shade400,
-                                width: 1,
+                        Container(
+                          height: 50, // Fixed height
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedMonth.isEmpty
+                                ? null
+                                : _tempSelectedMonth,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            hint: const Text(
+                              'Select Month',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Colors.grey,
                               ),
-                              color: Colors.white,
                             ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    _tempSelectedMonthName.isEmpty
-                                        ? 'Select Month'
-                                        : _tempSelectedMonthName,
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 14,
-                                      fontWeight: _tempSelectedMonthName.isEmpty
-                                          ? FontWeight.normal
-                                          : FontWeight.w600,
-                                      color: _tempSelectedMonthName.isEmpty
-                                          ? Colors.grey
-                                          : Colors.black87,
-                                    ),
-                                  ),
+                            items: months.map((Map<String, String> month) {
+                              return DropdownMenuItem<String>(
+                                value: month["number"],
+                                child: Text(
+                                  month["name"]!,
+                                  style: const TextStyle(fontSize: 14),
                                 ),
-                                Icon(
-                                  Icons.calendar_month,
-                                  size: 20,
-                                  color: Colors.grey.shade600,
-                                ),
-                              ],
-                            ),
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                final selectedMonthData = months.firstWhere(
+                                  (month) => month["number"] == newValue,
+                                  orElse: () => {"name": "", "number": ""},
+                                );
+                                setDialogState(() {
+                                  _tempSelectedMonth = newValue;
+                                  _tempSelectedMonthName =
+                                      selectedMonthData["name"]!;
+                                });
+                              }
+                            },
                           ),
                         ),
                       ],
@@ -642,7 +506,6 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
                               foregroundColor: Colors.deepPurple,
                               side: BorderSide(
                                 color: Colors.deepPurple.shade400,
-                                width: 1.5,
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
@@ -662,16 +525,27 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
                         Expanded(
                           child: ElevatedButton(
                             onPressed: () {
-                              // Update the main state variables with temp values
+                              if (_tempSelectedMonth.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Please select a month'),
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                                return;
+                              }
+
                               setState(() {
                                 selectedLocation = _tempSelectedLocation;
                                 selectedYear = _tempSelectedYear;
                                 selectedMonth = _tempSelectedMonth;
                                 selectedMonthName = _tempSelectedMonthName;
                               });
-                              Navigator.of(context).pop();
-                              // Fetch new data with updated filters
-                              _fetchLaboratoryData();
+
+                              Navigator.of(
+                                context,
+                              ).pop(); // Close filter dialog
+                              _fetchImagingData(); // Fetch new data
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.deepPurple,
@@ -680,8 +554,6 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              elevation: 3,
-                              shadowColor: Colors.deepPurple.withOpacity(0.2),
                             ),
                             child: const Text(
                               'Apply',
@@ -744,32 +616,25 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
             child: InkWell(
               onTap: () => _showFilterDialog(context),
               borderRadius: BorderRadius.circular(100),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.deepPurple.withOpacity(0.08),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-                      border: Border.all(
-                        color: Colors.deepPurple.withOpacity(0.3),
-                      ),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.deepPurple.withOpacity(0.08),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
                     ),
-                    child: Icon(
-                      Icons.filter_list_rounded,
-                      size: 20,
-                      color: Colors.deepPurple,
-                    ),
-                  ),
-                ],
+                  ],
+                  border: Border.all(color: Colors.deepPurple.withOpacity(0.3)),
+                ),
+                child: Icon(
+                  Icons.filter_list_rounded,
+                  size: 20,
+                  color: Colors.deepPurple,
+                ),
               ),
             ),
           ),
@@ -807,7 +672,7 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
                     ),
                     const SizedBox(height: 12),
                     ElevatedButton(
-                      onPressed: _fetchLaboratoryData,
+                      onPressed: _fetchImagingData,
                       style: ElevatedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 16,
@@ -822,69 +687,92 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
                   ],
                 ),
               )
-            : laboratoryData.isEmpty
+            : imagingData.isEmpty
             ? const Center(
-                child: Text(
-                  'No data available',
-                  style: TextStyle(fontSize: 14, color: Colors.grey),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.data_usage, size: 48, color: Colors.grey),
+                    SizedBox(height: 12),
+                    Text(
+                      'No data available for selected period',
+                      style: TextStyle(fontSize: 14, color: Colors.grey),
+                    ),
+                  ],
                 ),
               )
             : isHorizontalView
-            ? SizedBox(
-                key: ValueKey(
-                  "horizontal_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
-                ),
-                width: screenSize.width,
-                height: screenSize.height,
-                child: RotatedBox(
-                  quarterTurns: 1,
-                  child: SizedBox(
-                    width: screenSize.height,
-                    height: screenSize.width,
-                    child: LaboratoryStyleTable(
-                      laboratoryData: laboratoryData,
-                      selectedYear: selectedYear,
-                      selectedLocation: selectedLocation,
-                      currentMonthName: selectedMonthName,
-                      isHorizontalView: true,
-                      screenSize: screenSize,
-                    ),
-                  ),
-                ),
-              )
-            : LaboratoryStyleTable(
-                key: ValueKey(
-                  "vertical_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
-                ),
-                laboratoryData: laboratoryData,
-                selectedYear: selectedYear,
-                selectedLocation: selectedLocation,
-                currentMonthName: selectedMonthName,
-                isHorizontalView: false,
-                screenSize: screenSize,
-              ),
+            ? _buildHorizontalView(screenSize)
+            : _buildVerticalView(screenSize),
       ),
+    );
+  }
+
+  Widget _buildHorizontalView(Size screenSize) {
+    return SizedBox(
+      key: ValueKey(
+        "horizontal_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
+      ),
+      width: screenSize.width,
+      height: screenSize.height,
+      child: RotatedBox(
+        quarterTurns: 1,
+        child: SizedBox(
+          width: screenSize.height,
+          height: screenSize.width,
+          child: ImagingStyleTable(
+            imagingData: imagingData,
+            selectedYear: selectedYear,
+            selectedLocation: selectedLocation,
+            currentMonthName: selectedMonthName,
+            isHorizontalView: true,
+            screenSize: screenSize,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVerticalView(Size screenSize) {
+    return ImagingStyleTable(
+      key: ValueKey(
+        "vertical_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
+      ),
+      imagingData: imagingData,
+      selectedYear: selectedYear,
+      selectedLocation: selectedLocation,
+      currentMonthName: selectedMonthName,
+      isHorizontalView: false,
+      screenSize: screenSize,
     );
   }
 }
 
-class LaboratoryStyleTable extends StatelessWidget {
-  final List<LaboratoryData> laboratoryData;
+class ImagingStyleTable extends StatelessWidget {
+  final List<ImagingData> imagingData;
   final String selectedYear;
   final String selectedLocation;
   final String currentMonthName;
   final bool isHorizontalView;
   final Size screenSize;
 
-  const LaboratoryStyleTable({
+  const ImagingStyleTable({
     super.key,
-    required this.laboratoryData,
+    required this.imagingData,
     required this.selectedYear,
     required this.selectedLocation,
     required this.currentMonthName,
     required this.isHorizontalView,
     required this.screenSize,
   });
+
+  void _onModalityTap(String modality, BuildContext context) {
+    // Navigate to detailed page for the modality
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const ImagingListScreen()),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -904,20 +792,28 @@ class LaboratoryStyleTable extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  '$selectedYear - $currentMonthName',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                Expanded(
+                  child: Text(
+                    '$currentMonthName $selectedYear',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                Text(
-                  selectedLocation,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    selectedLocation,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                    textAlign: TextAlign.right,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -926,14 +822,15 @@ class LaboratoryStyleTable extends StatelessWidget {
 
           const SizedBox(height: 8),
 
-          // Note
+          // Note - Updated with red color and smaller font
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8.0),
             child: Text(
-              '*All laboratory investigations included',
+              '*MHC investigations excluded, Others includes(Cardiology, Dental, Ent, Neuro< Pulmonology)',
               style: TextStyle(
-                fontSize: 10,
-                color: Colors.grey.shade600,
+                fontSize: 9, // Reduced from 10 to 9
+                color: Colors.red.shade900, // Changed to red
+                fontWeight: FontWeight.bold, // Made bold
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -956,7 +853,7 @@ class LaboratoryStyleTable extends StatelessWidget {
                   ),
                 ],
               ),
-              child: _buildTable(),
+              child: _buildTable(context),
             ),
           ),
         ],
@@ -964,57 +861,64 @@ class LaboratoryStyleTable extends StatelessWidget {
     );
   }
 
-  Widget _buildTable() {
+  Widget _buildTable(BuildContext context) {
     if (isHorizontalView) {
-      return _buildHorizontalTable();
+      return _buildHorizontalTable(context);
     } else {
-      return _buildVerticalTable();
+      return _buildVerticalTable(context);
     }
   }
 
-  Widget _buildHorizontalTable() {
-    final double dayColumnWidth = 60.0;
-    final double testTypeColumnWidth = _calculateTestTypeColumnWidth();
-    final double totalWidth = dayColumnWidth + (testTypeColumnWidth * 5);
+  Widget _buildHorizontalTable(BuildContext context) {
+    final double dayColumnWidth = 55.0; // Further reduced width
+    final double modalityColumnWidth = 120.0; // Slightly wider for 4 columns
+    final double totalWidth = dayColumnWidth + (modalityColumnWidth * 4);
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: totalWidth,
-            child: _buildHorizontalHeader(dayColumnWidth, testTypeColumnWidth),
-          ),
-          SizedBox(
-            width: totalWidth,
-            child: Column(
-              children: laboratoryData.map((data) {
-                return _buildHorizontalDataRow(
-                  data,
-                  dayColumnWidth,
-                  testTypeColumnWidth,
-                );
-              }).toList(),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            physics: const BouncingScrollPhysics(),
+            child: SizedBox(
+              width: totalWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHorizontalHeader(dayColumnWidth, modalityColumnWidth),
+                  ...imagingData.map((data) {
+                    return _buildHorizontalDataRow(
+                      data,
+                      dayColumnWidth,
+                      modalityColumnWidth,
+                      context,
+                    );
+                  }),
+                ],
+              ),
             ),
           ),
-        ],
-      ),
+        );
+      },
     );
   }
 
   Widget _buildHorizontalHeader(
     double dayColumnWidth,
-    double testTypeColumnWidth,
+    double modalityColumnWidth,
   ) {
     return Container(
       child: Row(
         children: [
-          // Day Column
+          // Date Column
           Container(
             width: dayColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 3, // Further reduced padding
+              vertical: 8, // Further reduced padding
+            ),
             decoration: BoxDecoration(
               color: Colors.grey.shade300,
               borderRadius: const BorderRadius.only(
@@ -1022,23 +926,25 @@ class LaboratoryStyleTable extends StatelessWidget {
               ),
             ),
             child: const Text(
-              'DAY',
+              'Date',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: Colors.black,
-                fontSize: 11,
+                fontSize: 9, // Further reduced font size
               ),
             ),
           ),
-          // Test Type Columns
-          _buildHorizontalTestTypeHeader('ROUTINE', testTypeColumnWidth),
-          _buildHorizontalTestTypeHeader('SPECIAL', testTypeColumnWidth),
-          _buildHorizontalTestTypeHeader('PROFILE', testTypeColumnWidth),
-          _buildHorizontalTestTypeHeader('EMERGENCY', testTypeColumnWidth),
+          // Modality Columns - Now only 4 columns
+          _buildHorizontalModalityHeader('DAYCARE', modalityColumnWidth),
+          _buildHorizontalModalityHeader('IP', modalityColumnWidth),
+          _buildHorizontalModalityHeader('OP', modalityColumnWidth),
           Container(
-            width: testTypeColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            width: modalityColumnWidth,
+            padding: const EdgeInsets.symmetric(
+              horizontal: 3, // Further reduced padding
+              vertical: 8, // Further reduced padding
+            ),
             decoration: BoxDecoration(
               color: Colors.grey.shade300,
               borderRadius: const BorderRadius.only(
@@ -1046,12 +952,12 @@ class LaboratoryStyleTable extends StatelessWidget {
               ),
             ),
             child: const Text(
-              'OT',
+              'TOT',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: Colors.black,
-                fontSize: 11,
+                fontSize: 9, // Further reduced font size
               ),
             ),
           ),
@@ -1060,10 +966,13 @@ class LaboratoryStyleTable extends StatelessWidget {
     );
   }
 
-  Widget _buildHorizontalTestTypeHeader(String title, double width) {
+  Widget _buildHorizontalModalityHeader(String title, double width) {
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 3, // Further reduced padding
+        vertical: 6, // Further reduced padding
+      ),
       decoration: BoxDecoration(color: Colors.grey.shade300),
       child: Column(
         children: [
@@ -1073,10 +982,10 @@ class LaboratoryStyleTable extends StatelessWidget {
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               color: Colors.black,
-              fontSize: 11,
+              fontSize: 9, // Further reduced font size
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 1), // Further reduced spacing
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: const [
@@ -1085,7 +994,7 @@ class LaboratoryStyleTable extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
-                  fontSize: 9,
+                  fontSize: 8, // Further reduced font size
                 ),
               ),
               Text(
@@ -1093,7 +1002,7 @@ class LaboratoryStyleTable extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
-                  fontSize: 9,
+                  fontSize: 8, // Further reduced font size
                 ),
               ),
             ],
@@ -1104,149 +1013,203 @@ class LaboratoryStyleTable extends StatelessWidget {
   }
 
   Widget _buildHorizontalDataRow(
-    LaboratoryData data,
+    ImagingData data,
     double dayColumnWidth,
-    double testTypeColumnWidth,
+    double modalityColumnWidth,
+    BuildContext context,
   ) {
     final isSummary = data.isSummary;
-    final bool isEvenRow = laboratoryData.indexOf(data) % 2 == 0;
+    final bool isEvenRow = imagingData.indexOf(data) % 2 == 0;
     final Color rowColor = isEvenRow ? Colors.white : Colors.grey.shade100;
+    final bool isClickable =
+        !isSummary && data.repDate != "TOT" && data.repDate != "AVG";
 
     return Container(
       color: isSummary ? Colors.blue.shade50 : rowColor,
       child: Row(
         children: [
-          // Day Cell
+          // Date Cell - Fixed to have same background color
           Container(
             width: dayColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 3, // Further reduced padding
+              vertical: 8, // Further reduced padding
+            ),
+            decoration: BoxDecoration(
+              color: isSummary ? Colors.blue.shade50 : rowColor,
+            ),
             child: Text(
-              data.day,
+              data.repDate,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
+                fontWeight: FontWeight.bold,
                 color: isSummary ? Colors.blue.shade800 : Colors.blue.shade700,
-                fontSize: 11,
+                fontSize: 9, // Further reduced font size
               ),
             ),
           ),
-          // Test Type Cells
-          _buildHorizontalTestTypeCell(
-            data.routineCount,
-            data.routineAmount,
-            testTypeColumnWidth,
+          // Modality Cells - Only CNT columns are clickable for non-summary rows
+          _buildHorizontalModalityCell(
+            data.daycareCount,
+            data.daycareAmount,
+            modalityColumnWidth,
             isSummary,
+            isClickable ? () => _onModalityTap('DAYCARE', context) : null,
+            rowColor,
           ),
-          _buildHorizontalTestTypeCell(
-            data.specialCount,
-            data.specialAmount,
-            testTypeColumnWidth,
+          _buildHorizontalModalityCell(
+            data.ipCount,
+            data.ipAmount,
+            modalityColumnWidth,
             isSummary,
+            isClickable ? () => _onModalityTap('IP', context) : null,
+            rowColor,
           ),
-          _buildHorizontalTestTypeCell(
-            data.profileCount,
-            data.profileAmount,
-            testTypeColumnWidth,
+          _buildHorizontalModalityCell(
+            data.opCount,
+            data.opAmount,
+            modalityColumnWidth,
             isSummary,
+            isClickable ? () => _onModalityTap('OP', context) : null,
+            rowColor,
           ),
-          _buildHorizontalTestTypeCell(
-            data.emergencyCount,
-            data.emergencyAmount,
-            testTypeColumnWidth,
+          _buildHorizontalModalityCell(
+            data.totalCount,
+            data.totalAmount,
+            modalityColumnWidth,
             isSummary,
-          ),
-          _buildHorizontalTestTypeCell(
-            data.otCount,
-            data.otAmount,
-            testTypeColumnWidth,
-            isSummary,
+            null, // Total column never clickable
+            rowColor,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildHorizontalTestTypeCell(
+  Widget _buildHorizontalModalityCell(
     String count,
     String amount,
     double width,
     bool isSummary,
+    VoidCallback? onTap,
+    Color rowColor,
   ) {
-    return Container(
-      width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          SizedBox(
-            width: width * 0.4,
-            child: Text(
-              count,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                color: isSummary
-                    ? Colors.blue.shade800
-                    : Colors.deepPurple.shade800,
-                fontSize: 10,
+    final isClickable = onTap != null;
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: width,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 3, // Further reduced padding
+          vertical: 6, // Further reduced padding
+        ),
+        decoration: BoxDecoration(
+          color: isSummary ? Colors.blue.shade50 : rowColor,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            // CNT column - clickable
+            GestureDetector(
+              onTap: onTap,
+              child: Container(
+                width: width * 0.4,
+                padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
+                decoration: BoxDecoration(
+                  color: isClickable
+                      ? Colors.yellow.withOpacity(0.2)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(3), // Reduced
+                ),
+                child: Text(
+                  count,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isSummary
+                        ? Colors.blue.shade800
+                        : Colors.deepPurple.shade800,
+                    fontSize: 8, // Further reduced font size
+                  ),
+                ),
               ),
             ),
-          ),
-          SizedBox(
-            width: width * 0.6,
-            child: Text(
-              amount,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                color: isSummary
-                    ? Colors.blue.shade800
-                    : Colors.deepPurple.shade800,
-                fontSize: 10,
+            // AMT column - never clickable
+            Container(
+              width: width * 0.6,
+              padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
+              child: Text(
+                amount,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: isSummary
+                      ? Colors.blue.shade800
+                      : Colors.deepPurple.shade800,
+                  fontSize: 8, // Further reduced font size
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildVerticalTable() {
-    final double dayColumnWidth = 60.0;
-    final double testTypeColumnWidth = _calculateTestTypeColumnWidth();
+  Widget _buildVerticalTable(BuildContext context) {
+    final double dayColumnWidth = 55.0; // Further reduced width
+    final double modalityColumnWidth = 120.0; // Slightly wider for 4 columns
+    final double totalTableWidth = dayColumnWidth + (modalityColumnWidth * 4);
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Day Column
-        _buildDayColumn(dayColumnWidth),
-        Expanded(
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
           child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
+            scrollDirection: Axis.vertical,
             physics: const BouncingScrollPhysics(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Headers
-                Container(
-                  height: 50,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: const BorderRadius.only(
-                      topRight: Radius.circular(8),
+            child: SizedBox(
+              width: totalTableWidth,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Date Column
+                  _buildDayColumn(dayColumnWidth),
+                  // Modality Columns
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Headers
+                        Container(
+                          height: 45, // Further reduced height
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade300,
+                            borderRadius: const BorderRadius.only(
+                              topRight: Radius.circular(8),
+                            ),
+                          ),
+                          child: _buildModalityHeaders(modalityColumnWidth),
+                        ),
+                        // Data Rows
+                        ...imagingData.map(
+                          (data) => _buildModalityDataRow(
+                            data,
+                            modalityColumnWidth,
+                            context,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                  child: _buildTestTypeHeaders(testTypeColumnWidth),
-                ),
-                // Data Rows
-                ...laboratoryData.map(
-                  (data) => _buildTestTypeDataRow(data, testTypeColumnWidth),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
-      ],
+        );
+      },
     );
   }
 
@@ -1258,8 +1221,11 @@ class LaboratoryStyleTable extends StatelessWidget {
           // Header
           Container(
             width: width,
-            height: 50,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 12),
+            height: 45, // Further reduced height
+            padding: const EdgeInsets.symmetric(
+              horizontal: 3, // Further reduced padding
+              vertical: 8, // Further reduced padding
+            ),
             decoration: BoxDecoration(
               color: Colors.grey.shade300,
               borderRadius: const BorderRadius.only(
@@ -1267,27 +1233,27 @@ class LaboratoryStyleTable extends StatelessWidget {
               ),
             ),
             child: const Text(
-              'DAY',
+              'Date',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: Colors.black,
-                fontSize: 11,
+                fontSize: 9, // Further reduced font size
               ),
             ),
           ),
           // Data Cells
-          ...laboratoryData.map((data) {
+          ...imagingData.map((data) {
             final isSummary = data.isSummary;
-            final bool isEvenRow = laboratoryData.indexOf(data) % 2 == 0;
+            final bool isEvenRow = imagingData.indexOf(data) % 2 == 0;
             final Color rowColor = isEvenRow
                 ? Colors.white
                 : Colors.grey.shade100;
             final bool isLastRow =
-                laboratoryData.indexOf(data) == laboratoryData.length - 1;
+                imagingData.indexOf(data) == imagingData.length - 1;
 
             return Container(
-              height: 50,
+              height: 45, // Further reduced height
               width: width,
               decoration: BoxDecoration(
                 color: isSummary ? Colors.blue.shade50 : rowColor,
@@ -1299,14 +1265,14 @@ class LaboratoryStyleTable extends StatelessWidget {
               ),
               child: Center(
                 child: Text(
-                  data.day,
+                  data.repDate,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
+                    fontWeight: FontWeight.bold,
                     color: isSummary
                         ? Colors.blue.shade800
                         : Colors.blue.shade700,
-                    fontSize: 11,
+                    fontSize: 9, // Further reduced font size
                   ),
                 ),
               ),
@@ -1317,23 +1283,26 @@ class LaboratoryStyleTable extends StatelessWidget {
     );
   }
 
-  Widget _buildTestTypeHeaders(double testTypeColumnWidth) {
+  Widget _buildModalityHeaders(double modalityColumnWidth) {
     return Row(
       children: [
-        _buildTestTypeHeaderCell('ROUTINE', testTypeColumnWidth),
-        _buildTestTypeHeaderCell('SPECIAL', testTypeColumnWidth),
-        _buildTestTypeHeaderCell('PROFILE', testTypeColumnWidth),
-        _buildTestTypeHeaderCell('EMERGENCY', testTypeColumnWidth),
-        _buildTestTypeHeaderCell('OT', testTypeColumnWidth),
+        _buildModalityHeaderCell('DAYCARE', modalityColumnWidth),
+        _buildModalityHeaderCell('IP', modalityColumnWidth),
+        _buildModalityHeaderCell('OP', modalityColumnWidth),
+        _buildModalityHeaderCell('TOT', modalityColumnWidth),
       ],
     );
   }
 
-  Widget _buildTestTypeHeaderCell(String title, double width) {
+  Widget _buildModalityHeaderCell(String title, double width) {
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 3, // Further reduced padding
+        vertical: 6, // Further reduced padding
+      ),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center, // Center align vertically
         children: [
           Text(
             title,
@@ -1341,10 +1310,10 @@ class LaboratoryStyleTable extends StatelessWidget {
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               color: Colors.black,
-              fontSize: 11,
+              fontSize: 9, // Further reduced font size
             ),
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 1), // Further reduced spacing
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: const [
@@ -1353,7 +1322,7 @@ class LaboratoryStyleTable extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
-                  fontSize: 9,
+                  fontSize: 8, // Further reduced font size
                 ),
               ),
               Text(
@@ -1361,7 +1330,7 @@ class LaboratoryStyleTable extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
-                  fontSize: 9,
+                  fontSize: 8, // Further reduced font size
                 ),
               ),
             ],
@@ -1371,72 +1340,84 @@ class LaboratoryStyleTable extends StatelessWidget {
     );
   }
 
-  Widget _buildTestTypeDataRow(
-    LaboratoryData data,
-    double testTypeColumnWidth,
+  Widget _buildModalityDataRow(
+    ImagingData data,
+    double modalityColumnWidth,
+    BuildContext context,
   ) {
     final isSummary = data.isSummary;
-    final bool isEvenRow = laboratoryData.indexOf(data) % 2 == 0;
+    final bool isEvenRow = imagingData.indexOf(data) % 2 == 0;
     final Color rowColor = isEvenRow ? Colors.white : Colors.grey.shade100;
-    final bool isLastRow =
-        laboratoryData.indexOf(data) == laboratoryData.length - 1;
+    final bool isLastRow = imagingData.indexOf(data) == imagingData.length - 1;
+    final bool isClickable =
+        !isSummary && data.repDate != "TOT" && data.repDate != "AVG";
 
     return Container(
-      height: 50,
+      height: 45, // Further reduced height
       color: isSummary ? Colors.blue.shade50 : rowColor,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch, // Ensure full height
         children: [
-          _buildTestTypeDataCell(
-            data.routineCount,
-            data.routineAmount,
-            testTypeColumnWidth,
+          _buildModalityDataCell(
+            data.daycareCount,
+            data.daycareAmount,
+            modalityColumnWidth,
             isSummary,
             isLastRow,
+            isClickable ? () => _onModalityTap('DAYCARE', context) : null,
+            rowColor,
           ),
-          _buildTestTypeDataCell(
-            data.specialCount,
-            data.specialAmount,
-            testTypeColumnWidth,
+          _buildModalityDataCell(
+            data.ipCount,
+            data.ipAmount,
+            modalityColumnWidth,
             isSummary,
             isLastRow,
+            isClickable ? () => _onModalityTap('IP', context) : null,
+            rowColor,
           ),
-          _buildTestTypeDataCell(
-            data.profileCount,
-            data.profileAmount,
-            testTypeColumnWidth,
+          _buildModalityDataCell(
+            data.opCount,
+            data.opAmount,
+            modalityColumnWidth,
             isSummary,
             isLastRow,
+            isClickable ? () => _onModalityTap('OP', context) : null,
+            rowColor,
           ),
-          _buildTestTypeDataCell(
-            data.emergencyCount,
-            data.emergencyAmount,
-            testTypeColumnWidth,
+          _buildModalityDataCell(
+            data.totalCount,
+            data.totalAmount,
+            modalityColumnWidth,
             isSummary,
             isLastRow,
-          ),
-          _buildTestTypeDataCell(
-            data.otCount,
-            data.otAmount,
-            testTypeColumnWidth,
-            isSummary,
-            isLastRow,
+            null, // Total column never clickable
+            rowColor,
           ),
         ],
       ),
     );
   }
 
-  Widget _buildTestTypeDataCell(
+  Widget _buildModalityDataCell(
     String count,
     String amount,
     double width,
     bool isSummary,
     bool isLastRow,
+    VoidCallback? onTap,
+    Color rowColor,
   ) {
+    final isClickable = onTap != null;
+
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 3, // Further reduced padding
+        vertical: 6, // Further reduced padding
+      ),
       decoration: BoxDecoration(
+        color: isSummary ? Colors.blue.shade50 : rowColor,
         border: Border(
           right: BorderSide(color: Colors.grey.shade300, width: 1),
           bottom: isLastRow
@@ -1446,32 +1427,47 @@ class LaboratoryStyleTable extends StatelessWidget {
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
+        crossAxisAlignment:
+            CrossAxisAlignment.center, // Center align vertically
         children: [
-          SizedBox(
-            width: width * 0.4,
-            child: Text(
-              count,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                color: isSummary
-                    ? Colors.blue.shade800
-                    : Colors.deepPurple.shade800,
-                fontSize: 10,
+          // CNT column - clickable
+          GestureDetector(
+            onTap: onTap,
+            child: Container(
+              width: width * 0.4,
+              padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
+              decoration: BoxDecoration(
+                color: isClickable
+                    ? Colors.yellow.withOpacity(0.2)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(3), // Reduced
+              ),
+              child: Text(
+                count,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: isSummary
+                      ? Colors.blue.shade800
+                      : Colors.deepPurple.shade800,
+                  fontSize: 8, // Further reduced font size
+                ),
               ),
             ),
           ),
-          SizedBox(
+          // AMT column - never clickable
+          Container(
             width: width * 0.6,
+            padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
             child: Text(
               amount,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
+                fontWeight: FontWeight.bold,
                 color: isSummary
                     ? Colors.blue.shade800
                     : Colors.deepPurple.shade800,
-                fontSize: 10,
+                fontSize: 8, // Further reduced font size
               ),
             ),
           ),
@@ -1479,41 +1475,30 @@ class LaboratoryStyleTable extends StatelessWidget {
       ),
     );
   }
-
-  double _calculateTestTypeColumnWidth() {
-    return isHorizontalView ? 120.0 : 100.0;
-  }
 }
 
-class LaboratoryData {
-  final String day;
-  final String routineCount;
-  final String routineAmount;
-  final String specialCount;
-  final String specialAmount;
-  final String profileCount;
-  final String profileAmount;
-  final String emergencyCount;
-  final String emergencyAmount;
-  final String otCount;
-  final String otAmount;
+class ImagingData {
+  final String repDate;
+  final String daycareCount;
+  final String daycareAmount;
+  final String ipCount;
+  final String ipAmount;
+  final String opCount;
+  final String opAmount;
+  final String totalCount;
+  final String totalAmount;
   final bool isSummary;
 
-  const LaboratoryData({
-    required this.day,
-    required this.routineCount,
-    required this.routineAmount,
-    required this.specialCount,
-    required this.specialAmount,
-    required this.profileCount,
-    required this.profileAmount,
-    required this.emergencyCount,
-    required this.emergencyAmount,
-    required this.otCount,
-    required this.otAmount,
+  const ImagingData({
+    required this.repDate,
+    required this.daycareCount,
+    required this.daycareAmount,
+    required this.ipCount,
+    required this.ipAmount,
+    required this.opCount,
+    required this.opAmount,
+    required this.totalCount,
+    required this.totalAmount,
     this.isSummary = false,
   });
 }
-
-// Note: The AnimatedFancyDropdown class remains the same as in your Imaging page
-// Make sure to include it in the same file or import it

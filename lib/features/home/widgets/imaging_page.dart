@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
+import 'package:kmh_my_app/features/home/widgets/imaging_next_page.dart';
 import 'dart:ui' as ui;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -36,10 +37,9 @@ class _ImagingPageState extends State<ImagingPage> {
   String _tempSelectedMonth = "";
   String _tempSelectedMonthName = "";
 
-  final Map<String, String> locationCodes = {
+  final Map<String, String> branchLocationMap = {
     "Pallikaranai": "300300",
-    "Adyar": "200300",
-    "Siruseri": "900900",
+    "Medavakkam": "500500",
   };
 
   final List<Map<String, String>> months = [
@@ -68,8 +68,9 @@ class _ImagingPageState extends State<ImagingPage> {
   @override
   void initState() {
     super.initState();
-    years = List.generate(12, (i) => '${2025 - i}');
-    selectedYear = years[selectedIndex];
+    // Generate years from 2025 down to 2014
+    years = List.generate(12, (i) => '${DateTime.now().year - i + 1}');
+    selectedYear = DateFormat('yyyy').format(DateTime.now());
     selectedMonth = currentMonth;
     selectedMonthName = currentMonthName;
 
@@ -82,7 +83,7 @@ class _ImagingPageState extends State<ImagingPage> {
     _fetchImagingData();
   }
 
-  // Sample API method for Imaging Statistics
+  // Real API method for Imaging Statistics
   Future<void> _fetchImagingData() async {
     setState(() {
       isLoading = true;
@@ -92,41 +93,41 @@ class _ImagingPageState extends State<ImagingPage> {
     try {
       final year = selectedYear;
       final month = selectedMonth;
-      final locationCode = locationCodes[selectedLocation] ?? "300300";
+      final locationCode = branchLocationMap[selectedLocation] ?? "300300";
 
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
       String userId =
           prefs.getString('firstId') ??
-          ((userData != null) ? userData['LoginId'] : '');
-      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
+          (userData.isNotEmpty ? userData['LoginId'] : '');
+      String authToken = userData.isNotEmpty ? userData['UserAuthToken'] : '';
 
-      Map<String, String> _queryParams = {
+      Map<String, String> queryParams = {
         "mm": month,
         "yy": year,
         "locationid": locationCode,
       };
-      Map<String, String> _headers = {
+      Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
         'registeredBy': userId,
       };
 
-      final apiResponce = await ApiService().get(
+      final apiResponse = await ApiService().get(
         ApiEndpoints.imaging,
-        queryParams: _queryParams,
-        headers: _headers,
+        queryParams: queryParams,
+        headers: headers,
       );
 
-      apiResponces resp = apiResponce;
+      print("API Response Status: ${apiResponse.statusCode}");
+      print("API Response Data: ${apiResponse.responce}");
 
-      // Handle the API response - FIXED: Use proper response handling
-      if (resp.statusCode == 200) {
-        // FIX: Use the correct property name from your ApiService response
-        // Adjust this based on your actual ApiService implementation
-        final responseData = resp.responce ?? []; // Use the correct property
-        print("API Response Data: ${responseData}");
+      if (apiResponse.statusCode == 200) {
+        final List<dynamic> responseData = apiResponse.responce is List
+            ? apiResponse.responce
+            : [];
+        print("Parsed response length: ${responseData.length}");
 
         final List<ImagingData> parsedData = _parseApiResponse(responseData);
 
@@ -134,154 +135,179 @@ class _ImagingPageState extends State<ImagingPage> {
           imagingData = parsedData;
           isLoading = false;
         });
+
+        print("Final imaging data length: ${imagingData.length}");
       } else {
-        throw Exception('Failed to load data: ${resp.statusCode}');
+        throw Exception(
+          'Failed to load data: ${apiResponse.statusCode} - ${apiResponse.responce}',
+        );
       }
     } catch (e) {
-      // For demo purposes, using sample data
       print('API Error: $e');
-      _loadSampleData();
+      setState(() {
+        isLoading = false;
+        errorMessage = 'Failed to load data. Please try again. Error: $e';
+        imagingData = [];
+      });
     }
-  }
-
-  // Sample data method for demonstration
-  void _loadSampleData() {
-    final sampleData = [
-      ImagingData(
-        repDate: "01",
-        ctCount: "34",
-        ctAmount: "₹2,01,100",
-        usgCount: "59",
-        usgAmount: "₹1,67,688",
-        mriCount: "7",
-        mriAmount: "₹58,200",
-        xrayCount: "51",
-        xrayAmount: "₹52,847",
-        otCount: "-",
-        otAmount: "-",
-        isSummary: false,
-      ),
-      ImagingData(
-        repDate: "02",
-        ctCount: "29",
-        ctAmount: "₹1,79,100",
-        usgCount: "71",
-        usgAmount: "₹1,96,158",
-        mriCount: "11",
-        mriAmount: "₹96,000",
-        xrayCount: "67",
-        xrayAmount: "₹72,205",
-        otCount: "-",
-        otAmount: "-",
-        isSummary: false,
-      ),
-      ImagingData(
-        repDate: "03",
-        ctCount: "32",
-        ctAmount: "₹1,80,450",
-        usgCount: "52",
-        usgAmount: "₹1,49,930",
-        mriCount: "3",
-        mriAmount: "₹26,200",
-        xrayCount: "62",
-        xrayAmount: "₹63,904",
-        otCount: "3",
-        otAmount: "₹31,700",
-        isSummary: false,
-      ),
-      ImagingData(
-        repDate: "04",
-        ctCount: "42",
-        ctAmount: "₹2,44,181",
-        usgCount: "60",
-        usgAmount: "₹1,58,629",
-        mriCount: "5",
-        mriAmount: "₹45,800",
-        xrayCount: "70",
-        xrayAmount: "₹81,561",
-        otCount: "-",
-        otAmount: "-",
-        isSummary: false,
-      ),
-      ImagingData(
-        repDate: "05",
-        ctCount: "18",
-        ctAmount: "₹1,16,450",
-        usgCount: "38",
-        usgAmount: "₹59,900",
-        mriCount: "9",
-        mriAmount: "₹98,480",
-        xrayCount: "42",
-        xrayAmount: "₹26,011",
-        otCount: "-",
-        otAmount: "-",
-        isSummary: false,
-      ),
-      ImagingData(
-        repDate: "TOT",
-        ctCount: "908",
-        ctAmount: "₹55,76,650",
-        usgCount: "1861",
-        usgAmount: "₹50,12,715",
-        mriCount: "116",
-        mriAmount: "₹12,43,880",
-        xrayCount: "1709",
-        xrayAmount: "₹18,50,583",
-        otCount: "10",
-        otAmount: "₹1,05,430",
-        isSummary: true,
-      ),
-      ImagingData(
-        repDate: "AVG",
-        ctCount: "29",
-        ctAmount: "₹1,79,892",
-        usgCount: "60",
-        usgAmount: "₹1,61,700",
-        mriCount: "3",
-        mriAmount: "₹40,125",
-        xrayCount: "55",
-        xrayAmount: "₹59,696",
-        otCount: "-",
-        otAmount: "-",
-        isSummary: true,
-      ),
-    ];
-
-    setState(() {
-      imagingData = sampleData;
-      isLoading = false;
-    });
   }
 
   List<ImagingData> _parseApiResponse(List<dynamic> apiData) {
     final List<ImagingData> data = [];
+    print("Parsing API data, items count: ${apiData.length}");
 
     for (var item in apiData) {
-      // Parse your API response here and convert to ImagingData
-      // FIXED: Using RepDate instead of Day
-      data.add(
-        ImagingData(
-          repDate: item['RepDate']?.toString() ?? item['Day']?.toString() ?? '',
-          ctCount: item['CTCount']?.toString() ?? '0',
-          ctAmount: _formatCurrency(_parseAmount(item['CTAmount'] ?? 0)),
-          usgCount: item['USGCount']?.toString() ?? '0',
-          usgAmount: _formatCurrency(_parseAmount(item['USGAmount'] ?? 0)),
-          mriCount: item['MRICount']?.toString() ?? '0',
-          mriAmount: _formatCurrency(_parseAmount(item['MRIAmount'] ?? 0)),
-          xrayCount: item['XRayCount']?.toString() ?? '0',
-          xrayAmount: _formatCurrency(_parseAmount(item['XRayAmount'] ?? 0)),
-          otCount: item['OTCount']?.toString() ?? '0',
-          otAmount: _formatCurrency(_parseAmount(item['OTAmount'] ?? 0)),
-          isSummary:
-              (item['RepDate']?.toString().contains('TOT') ?? false) ||
-              (item['RepDate']?.toString().contains('AVG') ?? false) ||
-              (item['Day']?.toString().contains('TOT') ?? false) ||
-              (item['Day']?.toString().contains('AVG') ?? false),
-        ),
-      );
+      try {
+        // Parse the date - handle both "RepDate" format and extract day
+        String repDate = '';
+        if (item['RepDate'] != null) {
+          final String fullDate = item['RepDate'].toString();
+          // Extract just the day part from "2025-11-01"
+          if (fullDate.contains('-')) {
+            final parts = fullDate.split('-');
+            if (parts.length >= 3) {
+              repDate = parts[2]; // Get the day part
+            }
+          } else {
+            repDate = fullDate;
+          }
+        }
+
+        // Skip if we couldn't parse a valid day
+        if (repDate.isEmpty || !RegExp(r'^\d{1,2}$').hasMatch(repDate)) {
+          print("Skipping item with invalid date: ${item['RepDate']}");
+          continue;
+        }
+
+        data.add(
+          ImagingData(
+            repDate: repDate,
+            ctCount: item['CTCount']?.toString() ?? '0',
+            ctAmount: _formatCurrency(_parseAmount(item['CTAmount'] ?? 0)),
+            usgCount: item['USGCount']?.toString() ?? '0',
+            usgAmount: _formatCurrency(_parseAmount(item['USGAmount'] ?? 0)),
+            mriCount: item['MRICount']?.toString() ?? '0',
+            mriAmount: _formatCurrency(_parseAmount(item['MRIAmount'] ?? 0)),
+            xrayCount: item['XRayCount']?.toString() ?? '0',
+            xrayAmount: _formatCurrency(_parseAmount(item['XRayAmount'] ?? 0)),
+            othersCount: item['ImageCount']?.toString() ?? '0',
+            othersAmount: _formatCurrency(
+              _parseAmount(item['ImageAmount'] ?? 0),
+            ),
+            totalCount: item['TotalCount']?.toString() ?? '0',
+            totalAmount: _formatCurrency(
+              _parseAmount(item['TotalAmount'] ?? 0),
+            ),
+            isSummary: false,
+          ),
+        );
+
+        print("Added data for date: $repDate");
+      } catch (e) {
+        print('Error parsing item: $e, item: $item');
+        continue;
+      }
     }
 
+    // Sort by date (numerically)
+    data.sort((a, b) => int.parse(a.repDate).compareTo(int.parse(b.repDate)));
+
+    // Add summary rows if we have data
+    if (data.isNotEmpty) {
+      data.addAll(_calculateSummaryRows(data));
+    }
+
+    print("Final parsed data count: ${data.length}");
     return data;
+  }
+
+  List<ImagingData> _calculateSummaryRows(List<ImagingData> dailyData) {
+    int totalCtCount = 0;
+    double totalCtAmount = 0;
+    int totalUsgCount = 0;
+    double totalUsgAmount = 0;
+    int totalMriCount = 0;
+    double totalMriAmount = 0;
+    int totalXrayCount = 0;
+    double totalXrayAmount = 0;
+    int totalOthersCount = 0;
+    double totalOthersAmount = 0;
+    int totalAllCount = 0;
+    double totalAllAmount = 0;
+
+    for (var data in dailyData) {
+      if (data.isSummary) continue; // Skip existing summary rows
+
+      totalCtCount += int.tryParse(data.ctCount) ?? 0;
+      totalCtAmount += _parseAmountFromFormatted(data.ctAmount);
+      totalUsgCount += int.tryParse(data.usgCount) ?? 0;
+      totalUsgAmount += _parseAmountFromFormatted(data.usgAmount);
+      totalMriCount += int.tryParse(data.mriCount) ?? 0;
+      totalMriAmount += _parseAmountFromFormatted(data.mriAmount);
+      totalXrayCount += int.tryParse(data.xrayCount) ?? 0;
+      totalXrayAmount += _parseAmountFromFormatted(data.xrayAmount);
+      totalOthersCount += int.tryParse(data.othersCount) ?? 0;
+      totalOthersAmount += _parseAmountFromFormatted(data.othersAmount);
+      totalAllCount += int.tryParse(data.totalCount) ?? 0;
+      totalAllAmount += _parseAmountFromFormatted(data.totalAmount);
+    }
+
+    final int daysCount = dailyData.where((d) => !d.isSummary).length;
+
+    return [
+      // Total row
+      ImagingData(
+        repDate: "TOT",
+        ctCount: totalCtCount.toString(),
+        ctAmount: _formatCurrency(totalCtAmount),
+        usgCount: totalUsgCount.toString(),
+        usgAmount: _formatCurrency(totalUsgAmount),
+        mriCount: totalMriCount.toString(),
+        mriAmount: _formatCurrency(totalMriAmount),
+        xrayCount: totalXrayCount.toString(),
+        xrayAmount: _formatCurrency(totalXrayAmount),
+        othersCount: totalOthersCount.toString(),
+        othersAmount: _formatCurrency(totalOthersAmount),
+        totalCount: totalAllCount.toString(),
+        totalAmount: _formatCurrency(totalAllAmount),
+        isSummary: true,
+      ),
+      // Average row
+      ImagingData(
+        repDate: "AVG",
+        ctCount: daysCount > 0 ? (totalCtCount ~/ daysCount).toString() : "0",
+        ctAmount: _formatCurrency(
+          daysCount > 0 ? totalCtAmount / daysCount : 0,
+        ),
+        usgCount: daysCount > 0 ? (totalUsgCount ~/ daysCount).toString() : "0",
+        usgAmount: _formatCurrency(
+          daysCount > 0 ? totalUsgAmount / daysCount : 0,
+        ),
+        mriCount: daysCount > 0 ? (totalMriCount ~/ daysCount).toString() : "0",
+        mriAmount: _formatCurrency(
+          daysCount > 0 ? totalMriAmount / daysCount : 0,
+        ),
+        xrayCount: daysCount > 0
+            ? (totalXrayCount ~/ daysCount).toString()
+            : "0",
+        xrayAmount: _formatCurrency(
+          daysCount > 0 ? totalXrayAmount / daysCount : 0,
+        ),
+        othersCount: daysCount > 0
+            ? (totalOthersCount ~/ daysCount).toString()
+            : "0",
+        othersAmount: _formatCurrency(
+          daysCount > 0 ? totalOthersAmount / daysCount : 0,
+        ),
+        totalCount: daysCount > 0
+            ? (totalAllCount ~/ daysCount).toString()
+            : "0",
+        totalAmount: _formatCurrency(
+          daysCount > 0 ? totalAllAmount / daysCount : 0,
+        ),
+        isSummary: true,
+      ),
+    ];
   }
 
   double _parseAmount(dynamic amount) {
@@ -295,180 +321,18 @@ class _ImagingPageState extends State<ImagingPage> {
     return 0.0;
   }
 
-  String _formatCurrency(double amount) {
-    if (amount == 0) return '-';
-    return '₹${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
+  double _parseAmountFromFormatted(String formattedAmount) {
+    if (formattedAmount == '-' || formattedAmount.isEmpty) return 0.0;
+    final cleanAmount = formattedAmount.replaceAll('₹', '').replaceAll(',', '');
+    return double.tryParse(cleanAmount) ?? 0.0;
   }
 
-  void _showMonthPickerDialog(BuildContext context) {
-    String tempMonth = _tempSelectedMonth;
-    String tempMonthName = _tempSelectedMonthName;
-
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          return Dialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.6,
-                minHeight: 400,
-                minWidth: MediaQuery.of(context).size.width * 0.8,
-                maxWidth: MediaQuery.of(context).size.width * 0.8,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Select Month',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.deepPurple.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'Year: $_tempSelectedYear',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.deepPurple,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    Expanded(
-                      child: GridView.builder(
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              crossAxisSpacing: 8,
-                              mainAxisSpacing: 8,
-                              childAspectRatio: 1.5,
-                            ),
-                        itemCount: months.length,
-                        itemBuilder: (context, index) {
-                          final monthData = months[index];
-                          final isSelected = tempMonth == monthData["number"];
-
-                          return GestureDetector(
-                            onTap: () {
-                              setDialogState(() {
-                                tempMonth = monthData["number"]!;
-                                tempMonthName = monthData["name"]!;
-                              });
-
-                              // Update the temp variables immediately when month is selected
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                setState(() {
-                                  _tempSelectedMonth = tempMonth;
-                                  _tempSelectedMonthName = tempMonthName;
-                                });
-                              });
-
-                              Navigator.of(context).pop();
-                            },
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? Colors.deepPurple
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? Colors.deepPurple
-                                      : Colors.grey.shade300,
-                                  width: isSelected ? 2 : 1,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.1),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Center(
-                                child: Text(
-                                  monthData["name"]!,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: isSelected
-                                        ? Colors.white
-                                        : Colors.black87,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.deepPurple,
-                          side: BorderSide(color: Colors.deepPurple.shade200),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                        child: const Text(
-                          'Close',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
+  String _formatCurrency(double amount) {
+    if (amount == 0) return '-';
+    return '${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
   }
 
   void _showFilterDialog(BuildContext context) {
-    // Initialize temp variables with current selected values
-    _tempSelectedLocation = selectedLocation;
-    _tempSelectedYear = selectedYear;
-    _tempSelectedMonth = selectedMonth;
-    _tempSelectedMonthName = selectedMonthName;
-
-    final GlobalKey<AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
-    final GlobalKey<AnimatedFancyDropdownState> locationDropdownKey =
-        GlobalKey();
-
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -481,8 +345,7 @@ class _ImagingPageState extends State<ImagingPage> {
             child: Container(
               width: MediaQuery.of(context).size.width * 0.9,
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.7,
-                minHeight: 320,
+                maxHeight: MediaQuery.of(context).size.height * 0.6,
               ),
               child: Padding(
                 padding: const EdgeInsets.all(20),
@@ -513,23 +376,36 @@ class _ImagingPageState extends State<ImagingPage> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        SizedBox(
+                        Container(
+                          height: 50, // Fixed height
                           width: double.infinity,
-                          child: AnimatedFancyDropdown(
-                            key: locationDropdownKey,
-                            selectedValue: _tempSelectedLocation,
-                            items: const ["Pallikaranai", "Adyar", "Siruseri"],
-                            onChanged: (value) {
-                              setDialogState(
-                                () => _tempSelectedLocation = value,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedLocation,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: branchLocationMap.keys.map((
+                              String location,
+                            ) {
+                              return DropdownMenuItem<String>(
+                                value: location,
+                                child: Text(
+                                  location,
+                                  style: const TextStyle(fontSize: 14),
+                                ),
                               );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                setDialogState(() {
+                                  _tempSelectedLocation = newValue;
+                                });
+                              }
                             },
-                            isExpanded: false,
-                            onExpand: () {
-                              yearDropdownKey.currentState?.collapse();
-                            },
-                            otherDropdownKeys: [yearDropdownKey],
-                            maxDropdownHeight: 120,
                           ),
                         ),
                       ],
@@ -549,30 +425,41 @@ class _ImagingPageState extends State<ImagingPage> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        SizedBox(
+                        Container(
+                          height: 50, // Fixed height
                           width: double.infinity,
-                          child: AnimatedFancyDropdown(
-                            key: yearDropdownKey,
-                            selectedValue: _tempSelectedYear,
-                            items: years,
-                            onChanged: (value) {
-                              setDialogState(() {
-                                _tempSelectedYear = value;
-                              });
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedYear,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: years.map((String year) {
+                              return DropdownMenuItem<String>(
+                                value: year,
+                                child: Text(
+                                  year,
+                                  style: const TextStyle(fontSize: 14),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                setDialogState(() {
+                                  _tempSelectedYear = newValue;
+                                });
+                              }
                             },
-                            isExpanded: false,
-                            onExpand: () {
-                              locationDropdownKey.currentState?.collapse();
-                            },
-                            otherDropdownKeys: [locationDropdownKey],
-                            maxDropdownHeight: 120,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
 
-                    // Month Selection
+                    // Month Dropdown
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -585,49 +472,49 @@ class _ImagingPageState extends State<ImagingPage> {
                           ),
                         ),
                         const SizedBox(height: 8),
-                        GestureDetector(
-                          onTap: () {
-                            _showMonthPickerDialog(context);
-                          },
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: Colors.grey.shade400,
-                                width: 1,
+                        Container(
+                          height: 50, // Fixed height
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedMonth.isEmpty
+                                ? null
+                                : _tempSelectedMonth,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            hint: const Text(
+                              'Select Month',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Colors.grey,
                               ),
-                              color: Colors.white,
                             ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    _tempSelectedMonthName.isEmpty
-                                        ? 'Select Month'
-                                        : _tempSelectedMonthName,
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 14,
-                                      fontWeight: _tempSelectedMonthName.isEmpty
-                                          ? FontWeight.normal
-                                          : FontWeight.w600,
-                                      color: _tempSelectedMonthName.isEmpty
-                                          ? Colors.grey
-                                          : Colors.black87,
-                                    ),
-                                  ),
+                            items: months.map((Map<String, String> month) {
+                              return DropdownMenuItem<String>(
+                                value: month["number"],
+                                child: Text(
+                                  month["name"]!,
+                                  style: const TextStyle(fontSize: 14),
                                 ),
-                                Icon(
-                                  Icons.calendar_month,
-                                  size: 20,
-                                  color: Colors.grey.shade600,
-                                ),
-                              ],
-                            ),
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                final selectedMonthData = months.firstWhere(
+                                  (month) => month["number"] == newValue,
+                                  orElse: () => {"name": "", "number": ""},
+                                );
+                                setDialogState(() {
+                                  _tempSelectedMonth = newValue;
+                                  _tempSelectedMonthName =
+                                      selectedMonthData["name"]!;
+                                });
+                              }
+                            },
                           ),
                         ),
                       ],
@@ -645,7 +532,6 @@ class _ImagingPageState extends State<ImagingPage> {
                               foregroundColor: Colors.deepPurple,
                               side: BorderSide(
                                 color: Colors.deepPurple.shade400,
-                                width: 1.5,
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
@@ -665,16 +551,27 @@ class _ImagingPageState extends State<ImagingPage> {
                         Expanded(
                           child: ElevatedButton(
                             onPressed: () {
-                              // Update the main state variables with temp values
+                              if (_tempSelectedMonth.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Please select a month'),
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                                return;
+                              }
+
                               setState(() {
                                 selectedLocation = _tempSelectedLocation;
                                 selectedYear = _tempSelectedYear;
                                 selectedMonth = _tempSelectedMonth;
                                 selectedMonthName = _tempSelectedMonthName;
                               });
-                              Navigator.of(context).pop();
-                              // Fetch new data with updated filters
-                              _fetchImagingData();
+
+                              Navigator.of(
+                                context,
+                              ).pop(); // Close filter dialog
+                              _fetchImagingData(); // Fetch new data
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: Colors.deepPurple,
@@ -683,8 +580,6 @@ class _ImagingPageState extends State<ImagingPage> {
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
-                              elevation: 3,
-                              shadowColor: Colors.deepPurple.withOpacity(0.2),
                             ),
                             child: const Text(
                               'Apply',
@@ -747,32 +642,25 @@ class _ImagingPageState extends State<ImagingPage> {
             child: InkWell(
               onTap: () => _showFilterDialog(context),
               borderRadius: BorderRadius.circular(100),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.deepPurple.withOpacity(0.08),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-                      border: Border.all(
-                        color: Colors.deepPurple.withOpacity(0.3),
-                      ),
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.deepPurple.withOpacity(0.08),
+                      blurRadius: 4,
+                      offset: const Offset(0, 1),
                     ),
-                    child: Icon(
-                      Icons.filter_list_rounded,
-                      size: 20,
-                      color: Colors.deepPurple,
-                    ),
-                  ),
-                ],
+                  ],
+                  border: Border.all(color: Colors.deepPurple.withOpacity(0.3)),
+                ),
+                child: Icon(
+                  Icons.filter_list_rounded,
+                  size: 20,
+                  color: Colors.deepPurple,
+                ),
               ),
             ),
           ),
@@ -827,46 +715,61 @@ class _ImagingPageState extends State<ImagingPage> {
               )
             : imagingData.isEmpty
             ? const Center(
-                child: Text(
-                  'No data available',
-                  style: TextStyle(fontSize: 14, color: Colors.grey),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.data_usage, size: 48, color: Colors.grey),
+                    SizedBox(height: 12),
+                    Text(
+                      'No data available for selected period',
+                      style: TextStyle(fontSize: 14, color: Colors.grey),
+                    ),
+                  ],
                 ),
               )
             : isHorizontalView
-            ? SizedBox(
-                key: ValueKey(
-                  "horizontal_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
-                ),
-                width: screenSize.width,
-                height: screenSize.height,
-                child: RotatedBox(
-                  quarterTurns: 1,
-                  child: SizedBox(
-                    width: screenSize.height,
-                    height: screenSize.width,
-                    child: ImagingStyleTable(
-                      imagingData: imagingData,
-                      selectedYear: selectedYear,
-                      selectedLocation: selectedLocation,
-                      currentMonthName: selectedMonthName,
-                      isHorizontalView: true,
-                      screenSize: screenSize,
-                    ),
-                  ),
-                ),
-              )
-            : ImagingStyleTable(
-                key: ValueKey(
-                  "vertical_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
-                ),
-                imagingData: imagingData,
-                selectedYear: selectedYear,
-                selectedLocation: selectedLocation,
-                currentMonthName: selectedMonthName,
-                isHorizontalView: false,
-                screenSize: screenSize,
-              ),
+            ? _buildHorizontalView(screenSize)
+            : _buildVerticalView(screenSize),
       ),
+    );
+  }
+
+  Widget _buildHorizontalView(Size screenSize) {
+    return SizedBox(
+      key: ValueKey(
+        "horizontal_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
+      ),
+      width: screenSize.width,
+      height: screenSize.height,
+      child: RotatedBox(
+        quarterTurns: 1,
+        child: SizedBox(
+          width: screenSize.height,
+          height: screenSize.width,
+          child: ImagingStyleTable(
+            imagingData: imagingData,
+            selectedYear: selectedYear,
+            selectedLocation: selectedLocation,
+            currentMonthName: selectedMonthName,
+            isHorizontalView: true,
+            screenSize: screenSize,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVerticalView(Size screenSize) {
+    return ImagingStyleTable(
+      key: ValueKey(
+        "vertical_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
+      ),
+      imagingData: imagingData,
+      selectedYear: selectedYear,
+      selectedLocation: selectedLocation,
+      currentMonthName: selectedMonthName,
+      isHorizontalView: false,
+      screenSize: screenSize,
     );
   }
 }
@@ -889,6 +792,14 @@ class ImagingStyleTable extends StatelessWidget {
     required this.screenSize,
   });
 
+  void _onModalityTap(String modality, BuildContext context) {
+    // Navigate to detailed page for the modality
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (context) => const ImagingListScreen()),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Padding(
@@ -907,20 +818,28 @@ class ImagingStyleTable extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  '$selectedYear - $currentMonthName',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                Expanded(
+                  child: Text(
+                    '$currentMonthName $selectedYear',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
-                Text(
-                  selectedLocation,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    selectedLocation,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                    textAlign: TextAlign.right,
+                    overflow: TextOverflow.ellipsis,
                   ),
                 ),
               ],
@@ -929,14 +848,15 @@ class ImagingStyleTable extends StatelessWidget {
 
           const SizedBox(height: 8),
 
-          // Note
+          // Note - Updated with red color and smaller font
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8.0),
             child: Text(
               '*MHC investigations excluded',
               style: TextStyle(
-                fontSize: 10,
-                color: Colors.grey.shade600,
+                fontSize: 9, // Reduced from 10 to 9
+                color: Colors.red.shade900, // Changed to red
+                fontWeight: FontWeight.bold, // Made bold
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -959,7 +879,7 @@ class ImagingStyleTable extends StatelessWidget {
                   ),
                 ],
               ),
-              child: _buildTable(),
+              child: _buildTable(context),
             ),
           ),
         ],
@@ -967,38 +887,47 @@ class ImagingStyleTable extends StatelessWidget {
     );
   }
 
-  Widget _buildTable() {
+  Widget _buildTable(BuildContext context) {
     if (isHorizontalView) {
-      return _buildHorizontalTable();
+      return _buildHorizontalTable(context);
     } else {
-      return _buildVerticalTable();
+      return _buildVerticalTable(context);
     }
   }
 
-  Widget _buildHorizontalTable() {
-    final double dayColumnWidth = 80.0; // Increased width
-    final double modalityColumnWidth = _calculateModalityColumnWidth();
-    final double totalWidth = dayColumnWidth + (modalityColumnWidth * 5);
+  Widget _buildHorizontalTable(BuildContext context) {
+    final double dayColumnWidth = 55.0; // Further reduced width
+    final double modalityColumnWidth = 115.0; // Further reduced width
+    final double totalWidth = dayColumnWidth + (modalityColumnWidth * 6);
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: SizedBox(
-        width: totalWidth,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildHorizontalHeader(dayColumnWidth, modalityColumnWidth),
-            ...imagingData.map((data) {
-              return _buildHorizontalDataRow(
-                data,
-                dayColumnWidth,
-                modalityColumnWidth,
-              );
-            }).toList(),
-          ],
-        ),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            physics: const BouncingScrollPhysics(),
+            child: SizedBox(
+              width: totalWidth,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHorizontalHeader(dayColumnWidth, modalityColumnWidth),
+                  ...imagingData.map((data) {
+                    return _buildHorizontalDataRow(
+                      data,
+                      dayColumnWidth,
+                      modalityColumnWidth,
+                      context,
+                    );
+                  }),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1009,10 +938,13 @@ class ImagingStyleTable extends StatelessWidget {
     return Container(
       child: Row(
         children: [
-          // Day Column
+          // Date Column
           Container(
             width: dayColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 3, // Further reduced padding
+              vertical: 8, // Further reduced padding
+            ),
             decoration: BoxDecoration(
               color: Colors.grey.shade300,
               borderRadius: const BorderRadius.only(
@@ -1020,12 +952,12 @@ class ImagingStyleTable extends StatelessWidget {
               ),
             ),
             child: const Text(
-              'OCT',
+              'Date',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: Colors.black,
-                fontSize: 12,
+                fontSize: 9, // Further reduced font size
               ),
             ),
           ),
@@ -1034,9 +966,13 @@ class ImagingStyleTable extends StatelessWidget {
           _buildHorizontalModalityHeader('USG', modalityColumnWidth),
           _buildHorizontalModalityHeader('MRI', modalityColumnWidth),
           _buildHorizontalModalityHeader('X-Ray', modalityColumnWidth),
+          _buildHorizontalModalityHeader('OTHERS', modalityColumnWidth),
           Container(
             width: modalityColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 3, // Further reduced padding
+              vertical: 8, // Further reduced padding
+            ),
             decoration: BoxDecoration(
               color: Colors.grey.shade300,
               borderRadius: const BorderRadius.only(
@@ -1044,12 +980,12 @@ class ImagingStyleTable extends StatelessWidget {
               ),
             ),
             child: const Text(
-              'OT',
+              'TOT',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: Colors.black,
-                fontSize: 12,
+                fontSize: 9, // Further reduced font size
               ),
             ),
           ),
@@ -1061,7 +997,10 @@ class ImagingStyleTable extends StatelessWidget {
   Widget _buildHorizontalModalityHeader(String title, double width) {
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 3, // Further reduced padding
+        vertical: 6, // Further reduced padding
+      ),
       decoration: BoxDecoration(color: Colors.grey.shade300),
       child: Column(
         children: [
@@ -1071,10 +1010,10 @@ class ImagingStyleTable extends StatelessWidget {
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               color: Colors.black,
-              fontSize: 12,
+              fontSize: 9, // Further reduced font size
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 1), // Further reduced spacing
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: const [
@@ -1083,7 +1022,7 @@ class ImagingStyleTable extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
-                  fontSize: 10,
+                  fontSize: 8, // Further reduced font size
                 ),
               ),
               Text(
@@ -1091,7 +1030,7 @@ class ImagingStyleTable extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
-                  fontSize: 10,
+                  fontSize: 8, // Further reduced font size
                 ),
               ),
             ],
@@ -1105,59 +1044,86 @@ class ImagingStyleTable extends StatelessWidget {
     ImagingData data,
     double dayColumnWidth,
     double modalityColumnWidth,
+    BuildContext context,
   ) {
     final isSummary = data.isSummary;
     final bool isEvenRow = imagingData.indexOf(data) % 2 == 0;
     final Color rowColor = isEvenRow ? Colors.white : Colors.grey.shade100;
+    final bool isClickable =
+        !isSummary && data.repDate != "TOT" && data.repDate != "AVG";
 
     return Container(
       color: isSummary ? Colors.blue.shade50 : rowColor,
       child: Row(
         children: [
-          // Day Cell - FIXED: Using repDate instead of day
+          // Date Cell - Fixed to have same background color
           Container(
             width: dayColumnWidth,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            padding: const EdgeInsets.symmetric(
+              horizontal: 3, // Further reduced padding
+              vertical: 8, // Further reduced padding
+            ),
+            decoration: BoxDecoration(
+              color: isSummary ? Colors.blue.shade50 : rowColor,
+            ),
             child: Text(
               data.repDate,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
+                fontWeight: FontWeight.bold,
                 color: isSummary ? Colors.blue.shade800 : Colors.blue.shade700,
-                fontSize: 11,
+                fontSize: 9, // Further reduced font size
               ),
             ),
           ),
-          // Modality Cells
+          // Modality Cells - Only CNT columns are clickable for non-summary rows
           _buildHorizontalModalityCell(
             data.ctCount,
             data.ctAmount,
             modalityColumnWidth,
             isSummary,
+            isClickable ? () => _onModalityTap('CT', context) : null,
+            rowColor,
           ),
           _buildHorizontalModalityCell(
             data.usgCount,
             data.usgAmount,
             modalityColumnWidth,
             isSummary,
+            isClickable ? () => _onModalityTap('USG', context) : null,
+            rowColor,
           ),
           _buildHorizontalModalityCell(
             data.mriCount,
             data.mriAmount,
             modalityColumnWidth,
             isSummary,
+            isClickable ? () => _onModalityTap('MRI', context) : null,
+            rowColor,
           ),
           _buildHorizontalModalityCell(
             data.xrayCount,
             data.xrayAmount,
             modalityColumnWidth,
             isSummary,
+            isClickable ? () => _onModalityTap('X-Ray', context) : null,
+            rowColor,
           ),
           _buildHorizontalModalityCell(
-            data.otCount,
-            data.otAmount,
+            data.othersCount,
+            data.othersAmount,
             modalityColumnWidth,
             isSummary,
+            isClickable ? () => _onModalityTap('OTHERS', context) : null,
+            rowColor,
+          ),
+          _buildHorizontalModalityCell(
+            data.totalCount,
+            data.totalAmount,
+            modalityColumnWidth,
+            isSummary,
+            null, // Total column never clickable
+            rowColor,
           ),
         ],
       ),
@@ -1169,87 +1135,125 @@ class ImagingStyleTable extends StatelessWidget {
     String amount,
     double width,
     bool isSummary,
+    VoidCallback? onTap,
+    Color rowColor,
   ) {
-    return Container(
-      width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          SizedBox(
-            width: width * 0.4,
-            child: Text(
-              count,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                color: isSummary
-                    ? Colors.blue.shade800
-                    : Colors.deepPurple.shade800,
-                fontSize: 11,
-              ),
-            ),
-          ),
-          SizedBox(
-            width: width * 0.6,
-            child: Text(
-              amount,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                color: isSummary
-                    ? Colors.blue.shade800
-                    : Colors.deepPurple.shade800,
-                fontSize: 11,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+    final isClickable = onTap != null;
 
-  Widget _buildVerticalTable() {
-    final double dayColumnWidth = 80.0; // Increased width
-    final double modalityColumnWidth = _calculateModalityColumnWidth();
-    final double totalTableWidth = dayColumnWidth + (modalityColumnWidth * 5);
-
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
-      child: SizedBox(
-        width: totalTableWidth,
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: width,
+        padding: const EdgeInsets.symmetric(
+          horizontal: 3, // Further reduced padding
+          vertical: 6, // Further reduced padding
+        ),
+        decoration: BoxDecoration(
+          color: isSummary ? Colors.blue.shade50 : rowColor,
+        ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            // Day Column
-            _buildDayColumn(dayColumnWidth),
-            // Modality Columns
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Headers
-                  Container(
-                    height: 55,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: const BorderRadius.only(
-                        topRight: Radius.circular(8),
-                      ),
-                    ),
-                    child: _buildModalityHeaders(modalityColumnWidth),
+            // CNT column - clickable
+            GestureDetector(
+              onTap: onTap,
+              child: Container(
+                width: width * 0.4,
+                padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
+                decoration: BoxDecoration(
+                  color: isClickable
+                      ? Colors.yellow.withOpacity(0.2)
+                      : Colors.transparent,
+                  borderRadius: BorderRadius.circular(3), // Reduced
+                ),
+                child: Text(
+                  count,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isSummary
+                        ? Colors.blue.shade800
+                        : Colors.deepPurple.shade800,
+                    fontSize: 8, // Further reduced font size
                   ),
-                  // Data Rows
-                  ...imagingData.map(
-                    (data) => _buildModalityDataRow(data, modalityColumnWidth),
-                  ),
-                ],
+                ),
+              ),
+            ),
+            // AMT column - never clickable
+            Container(
+              width: width * 0.6,
+              padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
+              child: Text(
+                amount,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: isSummary
+                      ? Colors.blue.shade800
+                      : Colors.deepPurple.shade800,
+                  fontSize: 8, // Further reduced font size
+                ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildVerticalTable(BuildContext context) {
+    final double dayColumnWidth = 55.0; // Further reduced width
+    final double modalityColumnWidth = 115.0; // Further reduced width
+    final double totalTableWidth = dayColumnWidth + (modalityColumnWidth * 6);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: SingleChildScrollView(
+            scrollDirection: Axis.vertical,
+            physics: const BouncingScrollPhysics(),
+            child: SizedBox(
+              width: totalTableWidth,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Date Column
+                  _buildDayColumn(dayColumnWidth),
+                  // Modality Columns
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Headers
+                        Container(
+                          height: 45, // Further reduced height
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade300,
+                            borderRadius: const BorderRadius.only(
+                              topRight: Radius.circular(8),
+                            ),
+                          ),
+                          child: _buildModalityHeaders(modalityColumnWidth),
+                        ),
+                        // Data Rows
+                        ...imagingData.map(
+                          (data) => _buildModalityDataRow(
+                            data,
+                            modalityColumnWidth,
+                            context,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -1261,8 +1265,11 @@ class ImagingStyleTable extends StatelessWidget {
           // Header
           Container(
             width: width,
-            height: 55,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            height: 45, // Further reduced height
+            padding: const EdgeInsets.symmetric(
+              horizontal: 3, // Further reduced padding
+              vertical: 8, // Further reduced padding
+            ),
             decoration: BoxDecoration(
               color: Colors.grey.shade300,
               borderRadius: const BorderRadius.only(
@@ -1270,16 +1277,16 @@ class ImagingStyleTable extends StatelessWidget {
               ),
             ),
             child: const Text(
-              'OCT',
+              'Date',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontWeight: FontWeight.bold,
                 color: Colors.black,
-                fontSize: 12,
+                fontSize: 9, // Further reduced font size
               ),
             ),
           ),
-          // Data Cells - FIXED: Using repDate instead of day
+          // Data Cells
           ...imagingData.map((data) {
             final isSummary = data.isSummary;
             final bool isEvenRow = imagingData.indexOf(data) % 2 == 0;
@@ -1290,7 +1297,7 @@ class ImagingStyleTable extends StatelessWidget {
                 imagingData.indexOf(data) == imagingData.length - 1;
 
             return Container(
-              height: 55,
+              height: 45, // Further reduced height
               width: width,
               decoration: BoxDecoration(
                 color: isSummary ? Colors.blue.shade50 : rowColor,
@@ -1305,11 +1312,11 @@ class ImagingStyleTable extends StatelessWidget {
                   data.repDate,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
+                    fontWeight: FontWeight.bold,
                     color: isSummary
                         ? Colors.blue.shade800
                         : Colors.blue.shade700,
-                    fontSize: 11,
+                    fontSize: 9, // Further reduced font size
                   ),
                 ),
               ),
@@ -1327,7 +1334,8 @@ class ImagingStyleTable extends StatelessWidget {
         _buildModalityHeaderCell('USG', modalityColumnWidth),
         _buildModalityHeaderCell('MRI', modalityColumnWidth),
         _buildModalityHeaderCell('X-Ray', modalityColumnWidth),
-        _buildModalityHeaderCell('OT', modalityColumnWidth),
+        _buildModalityHeaderCell('OTHERS', modalityColumnWidth),
+        _buildModalityHeaderCell('TOT', modalityColumnWidth),
       ],
     );
   }
@@ -1335,8 +1343,12 @@ class ImagingStyleTable extends StatelessWidget {
   Widget _buildModalityHeaderCell(String title, double width) {
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 3, // Further reduced padding
+        vertical: 6, // Further reduced padding
+      ),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center, // Center align vertically
         children: [
           Text(
             title,
@@ -1344,10 +1356,10 @@ class ImagingStyleTable extends StatelessWidget {
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               color: Colors.black,
-              fontSize: 12,
+              fontSize: 9, // Further reduced font size
             ),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 1), // Further reduced spacing
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: const [
@@ -1356,7 +1368,7 @@ class ImagingStyleTable extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
-                  fontSize: 10,
+                  fontSize: 8, // Further reduced font size
                 ),
               ),
               Text(
@@ -1364,7 +1376,7 @@ class ImagingStyleTable extends StatelessWidget {
                 style: TextStyle(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
-                  fontSize: 10,
+                  fontSize: 8, // Further reduced font size
                 ),
               ),
             ],
@@ -1374,16 +1386,23 @@ class ImagingStyleTable extends StatelessWidget {
     );
   }
 
-  Widget _buildModalityDataRow(ImagingData data, double modalityColumnWidth) {
+  Widget _buildModalityDataRow(
+    ImagingData data,
+    double modalityColumnWidth,
+    BuildContext context,
+  ) {
     final isSummary = data.isSummary;
     final bool isEvenRow = imagingData.indexOf(data) % 2 == 0;
     final Color rowColor = isEvenRow ? Colors.white : Colors.grey.shade100;
     final bool isLastRow = imagingData.indexOf(data) == imagingData.length - 1;
+    final bool isClickable =
+        !isSummary && data.repDate != "TOT" && data.repDate != "AVG";
 
     return Container(
-      height: 55,
+      height: 45, // Further reduced height
       color: isSummary ? Colors.blue.shade50 : rowColor,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch, // Ensure full height
         children: [
           _buildModalityDataCell(
             data.ctCount,
@@ -1391,6 +1410,8 @@ class ImagingStyleTable extends StatelessWidget {
             modalityColumnWidth,
             isSummary,
             isLastRow,
+            isClickable ? () => _onModalityTap('CT', context) : null,
+            rowColor,
           ),
           _buildModalityDataCell(
             data.usgCount,
@@ -1398,6 +1419,8 @@ class ImagingStyleTable extends StatelessWidget {
             modalityColumnWidth,
             isSummary,
             isLastRow,
+            isClickable ? () => _onModalityTap('USG', context) : null,
+            rowColor,
           ),
           _buildModalityDataCell(
             data.mriCount,
@@ -1405,6 +1428,8 @@ class ImagingStyleTable extends StatelessWidget {
             modalityColumnWidth,
             isSummary,
             isLastRow,
+            isClickable ? () => _onModalityTap('MRI', context) : null,
+            rowColor,
           ),
           _buildModalityDataCell(
             data.xrayCount,
@@ -1412,13 +1437,26 @@ class ImagingStyleTable extends StatelessWidget {
             modalityColumnWidth,
             isSummary,
             isLastRow,
+            isClickable ? () => _onModalityTap('X-Ray', context) : null,
+            rowColor,
           ),
           _buildModalityDataCell(
-            data.otCount,
-            data.otAmount,
+            data.othersCount,
+            data.othersAmount,
             modalityColumnWidth,
             isSummary,
             isLastRow,
+            isClickable ? () => _onModalityTap('OTHERS', context) : null,
+            rowColor,
+          ),
+          _buildModalityDataCell(
+            data.totalCount,
+            data.totalAmount,
+            modalityColumnWidth,
+            isSummary,
+            isLastRow,
+            null, // Total column never clickable
+            rowColor,
           ),
         ],
       ),
@@ -1431,11 +1469,19 @@ class ImagingStyleTable extends StatelessWidget {
     double width,
     bool isSummary,
     bool isLastRow,
+    VoidCallback? onTap,
+    Color rowColor,
   ) {
+    final isClickable = onTap != null;
+
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+      padding: const EdgeInsets.symmetric(
+        horizontal: 3, // Further reduced padding
+        vertical: 6, // Further reduced padding
+      ),
       decoration: BoxDecoration(
+        color: isSummary ? Colors.blue.shade50 : rowColor,
         border: Border(
           right: BorderSide(color: Colors.grey.shade300, width: 1),
           bottom: isLastRow
@@ -1445,42 +1491,53 @@ class ImagingStyleTable extends StatelessWidget {
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
+        crossAxisAlignment:
+            CrossAxisAlignment.center, // Center align vertically
         children: [
-          SizedBox(
-            width: width * 0.4,
-            child: Text(
-              count,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-                color: isSummary
-                    ? Colors.blue.shade800
-                    : Colors.deepPurple.shade800,
-                fontSize: 11,
+          // CNT column - clickable
+          GestureDetector(
+            onTap: onTap,
+            child: Container(
+              width: width * 0.4,
+              padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
+              decoration: BoxDecoration(
+                color: isClickable
+                    ? Colors.yellow.withOpacity(0.2)
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(3), // Reduced
+              ),
+              child: Text(
+                count,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: isSummary
+                      ? Colors.blue.shade800
+                      : Colors.deepPurple.shade800,
+                  fontSize: 8, // Further reduced font size
+                ),
               ),
             ),
           ),
-          SizedBox(
+          // AMT column - never clickable
+          Container(
             width: width * 0.6,
+            padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
             child: Text(
               amount,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
+                fontWeight: FontWeight.bold,
                 color: isSummary
                     ? Colors.blue.shade800
                     : Colors.deepPurple.shade800,
-                fontSize: 11,
+                fontSize: 8, // Further reduced font size
               ),
             ),
           ),
         ],
       ),
     );
-  }
-
-  double _calculateModalityColumnWidth() {
-    return isHorizontalView ? 150.0 : 130.0; // Increased widths
   }
 }
 
@@ -1494,8 +1551,10 @@ class ImagingData {
   final String mriAmount;
   final String xrayCount;
   final String xrayAmount;
-  final String otCount;
-  final String otAmount;
+  final String othersCount;
+  final String othersAmount;
+  final String totalCount;
+  final String totalAmount;
   final bool isSummary;
 
   const ImagingData({
@@ -1508,319 +1567,10 @@ class ImagingData {
     required this.mriAmount,
     required this.xrayCount,
     required this.xrayAmount,
-    required this.otCount,
-    required this.otAmount,
+    required this.othersCount,
+    required this.othersAmount,
+    required this.totalCount,
+    required this.totalAmount,
     this.isSummary = false,
   });
-}
-
-// AnimatedFancyDropdown Widget
-class AnimatedFancyDropdown extends StatefulWidget {
-  final String? selectedValue;
-  final List<String> items;
-  final Function(String) onChanged;
-  final String? errorText;
-  final bool isExpanded;
-  final VoidCallback onExpand;
-  final List<GlobalKey<AnimatedFancyDropdownState>> otherDropdownKeys;
-  final double maxDropdownHeight;
-
-  const AnimatedFancyDropdown({
-    super.key,
-    required this.selectedValue,
-    required this.items,
-    required this.onChanged,
-    required this.isExpanded,
-    required this.onExpand,
-    this.errorText,
-    this.otherDropdownKeys = const [],
-    this.maxDropdownHeight = 150,
-  });
-
-  @override
-  State<AnimatedFancyDropdown> createState() => AnimatedFancyDropdownState();
-}
-
-class AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _expandAnimation;
-  late Animation<double> _opacityAnimation;
-
-  String? _selected;
-  bool _isExpanded = false;
-  OverlayEntry? _overlayEntry;
-  final LayerLink _layerLink = LayerLink();
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = widget.selectedValue;
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 250),
-    );
-
-    _expandAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
-
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
-      ),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
-    super.didUpdateWidget(oldWidget);
-
-    if (widget.selectedValue != oldWidget.selectedValue) {
-      _selected = widget.selectedValue;
-    }
-  }
-
-  void _handleTap() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-      if (_isExpanded) {
-        _showOverlay();
-        _controller.forward();
-        widget.onExpand();
-        for (var key in widget.otherDropdownKeys) {
-          key.currentState?.collapse();
-        }
-      } else {
-        _removeOverlay();
-        _controller.reverse();
-      }
-    });
-  }
-
-  void _showOverlay() {
-    final overlay = Overlay.of(context);
-    final renderBox = context.findRenderObject() as RenderBox;
-    final size = renderBox.size;
-    final offset = renderBox.localToGlobal(Offset.zero);
-
-    _overlayEntry = OverlayEntry(
-      builder: (context) => GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () {
-          collapse();
-        },
-        child: Container(
-          color: Colors.transparent,
-          width: MediaQuery.of(context).size.width,
-          height: MediaQuery.of(context).size.height,
-          child: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                child: CompositedTransformFollower(
-                  link: _layerLink,
-                  showWhenUnlinked: false,
-                  offset: Offset(0, size.height + 3),
-                  child: Material(
-                    elevation: 6,
-                    borderRadius: BorderRadius.circular(12),
-                    child: _buildDropdownItems(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    overlay.insert(_overlayEntry!);
-  }
-
-  void _removeOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
-
-  void collapse() {
-    if (_isExpanded) {
-      setState(() {
-        _isExpanded = false;
-        _removeOverlay();
-        _controller.reverse();
-      });
-    }
-  }
-
-  void _select(String val) {
-    setState(() {
-      _selected = val;
-      _isExpanded = false;
-      _removeOverlay();
-      _controller.reverse();
-    });
-    widget.onChanged(val);
-  }
-
-  @override
-  void dispose() {
-    _removeOverlay();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _buildDropdownItems() {
-    final itemHeight = 32.0;
-    final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
-    final visibleItems = widget.items.length > maxVisibleItems
-        ? maxVisibleItems
-        : widget.items.length;
-    final dropdownHeight = visibleItems * itemHeight;
-
-    return GestureDetector(
-      onTap: () {},
-      child: SizeTransition(
-        sizeFactor: _expandAnimation,
-        axisAlignment: -1.0,
-        child: FadeTransition(
-          opacity: _opacityAnimation,
-          child: Container(
-            width: MediaQuery.of(context).size.width * 0.7,
-            height: dropdownHeight,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black12,
-                  blurRadius: 6,
-                  offset: Offset(0, 3),
-                ),
-              ],
-            ),
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: true),
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  children: widget.items.map((item) {
-                    final isSelected = item == _selected;
-                    return Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => _select(item),
-                        child: Container(
-                          height: itemHeight,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item,
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 12,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: isSelected
-                                        ? Colors.deepPurple
-                                        : Colors.black87,
-                                  ),
-                                ),
-                              ),
-                              if (isSelected)
-                                Icon(
-                                  Icons.check,
-                                  size: 16,
-                                  color: Colors.deepPurple,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasValue = _selected != null && _selected!.isNotEmpty;
-
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: _handleTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade400,
-                  width: _isExpanded ? 1.5 : 1,
-                ),
-                color: Colors.white,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selected ?? 'Select...',
-                      style: GoogleFonts.poppins(
-                        fontSize: 14,
-                        fontWeight: hasValue
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                        color: hasValue ? Colors.black87 : Colors.grey,
-                      ),
-                    ),
-                  ),
-                  AnimatedRotation(
-                    duration: const Duration(milliseconds: 250),
-                    turns: _isExpanded ? 0.5 : 0,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 20,
-                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          if (widget.errorText != null) ...[
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.only(left: 16),
-              child: Text(
-                widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 11, color: Colors.red),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }

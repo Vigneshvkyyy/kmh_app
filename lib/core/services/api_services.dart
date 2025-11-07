@@ -90,7 +90,7 @@ class ApiService {
   Future<dynamic> _handleResponse(HttpClientResponse response) async {
     final statusCode = response.statusCode;
     final body = await response.transform(utf8.decoder).join();
-    apiResponces responces = new apiResponces();
+    apiResponces responces = apiResponces();
     if (statusCode == 200) {
       try {
         responces.statusCode = statusCode;

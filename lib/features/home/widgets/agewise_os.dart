@@ -66,8 +66,8 @@ class ApiServices {
           ((userData != null) ? userData['LoginId'] : '');
       String authToken = (userData != null) ? userData['UserAuthToken'] : '';
 
-      Map<String, String> _queryParams = {"locationid": locationCode};
-      Map<String, String> _headers = {
+      Map<String, String> queryParams = {"locationid": locationCode};
+      Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
         'registeredBy': userId,
@@ -75,8 +75,8 @@ class ApiServices {
 
       final apiResponse = await ApiService().get(
         ApiEndpoints.ageWiseOS,
-        queryParams: _queryParams,
-        headers: _headers,
+        queryParams: queryParams,
+        headers: headers,
       );
 
       print("API Response: ${apiResponse.responce}");
@@ -1949,7 +1949,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                 BoxShadow(
                   color: Colors.black12,
                   blurRadius: 6,
-                  offset: const Offset(0, 3),
+                  offset: Offset(0, 3),
                 ),
               ],
             ),

@@ -86,7 +86,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
     selectedLocation = widget.selectedLocation;
     selectedDataType = widget.dataType;
 
-    _printDebugInfo();
+    // _printDebugInfo();
     _fetchDailyData();
   }
 
@@ -97,19 +97,19 @@ class _BilledNextPageState extends State<BilledNextPage> {
     }
   }
 
-  void _printDebugInfo() {
-    print('=== INITIAL DEBUG INFORMATION ===');
-    print('Widget Data Type: ${widget.dataType}');
-    print('Widget Location: ${widget.selectedLocation}');
-    print('Widget Month: ${widget.selectedMonth}');
-    print('Widget Year: ${widget.selectedYear}');
-    print('Widget Location Code: ${widget.locationCode}');
-    print('Widget API Endpoint: ${widget.apiEndpoint}');
-    print('Selected Data Type: $selectedDataType');
-    print('Selected Location: $selectedLocation');
-    print('Selected Year: $selectedYear');
-    print('================================\n');
-  }
+  // void _printDebugInfo() {
+  //   print('=== INITIAL DEBUG INFORMATION ===');
+  //   print('Widget Data Type: ${widget.dataType}');
+  //   print('Widget Location: ${widget.selectedLocation}');
+  //   print('Widget Month: ${widget.selectedMonth}');
+  //   print('Widget Year: ${widget.selectedYear}');
+  //   print('Widget Location Code: ${widget.locationCode}');
+  //   print('Widget API Endpoint: ${widget.apiEndpoint}');
+  //   print('Selected Data Type: $selectedDataType');
+  //   print('Selected Location: $selectedLocation');
+  //   print('Selected Year: $selectedYear');
+  //   print('================================\n');
+  // }
 
   @override
   void didChangeDependencies() {
@@ -376,26 +376,26 @@ class _BilledNextPageState extends State<BilledNextPage> {
       String authToken = (userData != null) ? userData['UserAuthToken'] : '';
 
       // Prepare query parameters and headers
-      Map<String, String> _queryParams = {
+      Map<String, String> queryParams = {
         "repYear": year,
         "repMonth": widget.selectedMonth,
         "locationid": locationCode,
       };
 
-      Map<String, String> _headers = {
+      Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
         'registeredBy': userId,
       };
 
-      print('Query Params: $_queryParams');
-      print('Headers: $_headers');
+      print('Query Params: $queryParams');
+      print('Headers: $headers');
 
       // Make API call using ApiService
       final apiResponse = await ApiService().get(
         apiEndpoint,
-        queryParams: _queryParams,
-        headers: _headers,
+        queryParams: queryParams,
+        headers: headers,
       );
 
       print('\n=== API RESPONSE DETAILS ===');
@@ -1379,7 +1379,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '$selectedYear', // Updated to show year and month
+                selectedYear, // Updated to show year and month
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,

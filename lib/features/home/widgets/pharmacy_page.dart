@@ -103,12 +103,12 @@ class _PharmacyPageState extends State<PharmacyPage> {
           ((userData != null) ? userData['LoginId'] : '');
       String authToken = (userData != null) ? userData['UserAuthToken'] : '';
 
-      Map<String, String> _queryParams = {
+      Map<String, String> queryParams = {
         "mm": month,
         "yy": year,
         "locationid": locationCode,
       };
-      Map<String, String> _headers = {
+      Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
         'registeredBy': userId,
@@ -116,8 +116,8 @@ class _PharmacyPageState extends State<PharmacyPage> {
 
       final apiResponce = await ApiService().get(
         ApiEndpoints.pharmacy,
-        queryParams: _queryParams,
-        headers: _headers,
+        queryParams: queryParams,
+        headers: headers,
       );
 
       apiResponces resp = apiResponce;

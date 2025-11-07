@@ -152,20 +152,20 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
           ((userData != null) ? userData['LoginId'] : '');
       String authToken = (userData != null) ? userData['UserAuthToken'] : '';
 
-      Map<String, String> _queryParams = {
+      Map<String, String> queryParams = {
         "mm": monthNumber,
         "yy": year,
         "locationid": endpoint,
       };
-      Map<String, String> _headers = {
+      Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
         'registeredBy': userId,
       };
       final apiResponce = await ApiService().get(
         ApiEndpoints.dailysisDayWise,
-        queryParams: _queryParams,
-        headers: _headers,
+        queryParams: queryParams,
+        headers: headers,
       );
       apiResponces resp = apiResponce;
 

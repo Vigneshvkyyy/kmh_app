@@ -113,21 +113,21 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
           ((userData != null) ? userData['LoginId'] : '');
       String authToken = (userData != null) ? userData['UserAuthToken'] : '';
 
-      Map<String, String> _queryParams = {
+      Map<String, String> queryParams = {
         "mm": widget.selectedMonth,
         "yy": widget.selectedYear,
         "location": widget.selectedLocation,
         "locationid": widget.locationCode,
       };
-      Map<String, String> _headers = {
+      Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
         'registeredBy': userId,
       };
       final apiResponce = await ApiService().get(
         ApiEndpoints.pharmacyDayWise,
-        queryParams: _queryParams,
-        headers: _headers,
+        queryParams: queryParams,
+        headers: headers,
       );
       apiResponces resp = apiResponce;
 

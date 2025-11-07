@@ -119,24 +119,24 @@ class _BilledPageState extends State<BilledPage> {
           ? userData['UserAuthToken']?.toString() ?? ''
           : '';
 
-      Map<String, String> _queryParams = {
+      Map<String, String> queryParams = {
         "repYear": year,
         "repMonth": "10", // 0 for all months
         "locationid": locationCode,
       };
-      Map<String, String> _headers = {
+      Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
         'registeredBy': userId,
       };
 
       print('Fetching data from: $endpoint');
-      print('Query params: $_queryParams');
+      print('Query params: $queryParams');
 
       final apiResponse = await ApiService().get(
         endpoint,
-        queryParams: _queryParams,
-        headers: _headers,
+        queryParams: queryParams,
+        headers: headers,
       );
 
       if (apiResponse.statusCode == 200) {

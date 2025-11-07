@@ -51,7 +51,7 @@ class _DialysisPageState extends State<DialysisPage> {
     try {
       final year = selectedYear;
       final locationCode = locationCodes[selectedLocation] ?? "300300";
-      
+
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
@@ -60,19 +60,19 @@ class _DialysisPageState extends State<DialysisPage> {
           ((userData != null) ? userData['LoginId'] : '');
       String authToken = (userData != null) ? userData['UserAuthToken'] : '';
 
-      Map<String, String> _queryParams = {
+      Map<String, String> queryParams = {
         "yy": year,
         "locationid": locationCode,
       };
-      Map<String, String> _headers = {
+      Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
         'registeredBy': userId,
       };
       final apiResponce = await ApiService().get(
         ApiEndpoints.dailysisMonthWise,
-        queryParams: _queryParams,
-        headers: _headers,
+        queryParams: queryParams,
+        headers: headers,
       );
       apiResponces resp = apiResponce;
       if (resp.statusCode == 200) {
