@@ -65,9 +65,14 @@ class _ImagingPageState extends State<ImagingPage> {
     return DateFormat('MMMM').format(DateTime.now());
   }
 
+  // Add this to track if the widget is mounted
+  bool _isMounted = false;
+
   @override
   void initState() {
     super.initState();
+    _isMounted = true;
+
     // Generate years from 2025 down to 2014
     years = List.generate(12, (i) => '${DateTime.now().year - i + 1}');
     selectedYear = DateFormat('yyyy').format(DateTime.now());
@@ -83,9 +88,22 @@ class _ImagingPageState extends State<ImagingPage> {
     _fetchImagingData();
   }
 
+  @override
+  void dispose() {
+    _isMounted = false;
+    super.dispose();
+  }
+
+  // Safe setState method to prevent calling setState after dispose
+  void _safeSetState(VoidCallback fn) {
+    if (_isMounted) {
+      setState(fn);
+    }
+  }
+
   // Real API method for Imaging Statistics
   Future<void> _fetchImagingData() async {
-    setState(() {
+    _safeSetState(() {
       isLoading = true;
       errorMessage = '';
     });
@@ -100,8 +118,10 @@ class _ImagingPageState extends State<ImagingPage> {
       Map<String, dynamic> userData = jsonDecode(userJsonData);
       String userId =
           prefs.getString('firstId') ??
-          (userData.isNotEmpty ? userData['LoginId'] : '');
-      String authToken = userData.isNotEmpty ? userData['UserAuthToken'] : '';
+          (userData.isNotEmpty ? userData['LoginId']?.toString() ?? '' : '');
+      String authToken = userData.isNotEmpty
+          ? userData['UserAuthToken']?.toString() ?? ''
+          : '';
 
       Map<String, String> queryParams = {
         "mm": month,
@@ -131,7 +151,7 @@ class _ImagingPageState extends State<ImagingPage> {
 
         final List<ImagingData> parsedData = _parseApiResponse(responseData);
 
-        setState(() {
+        _safeSetState(() {
           imagingData = parsedData;
           isLoading = false;
         });
@@ -144,7 +164,7 @@ class _ImagingPageState extends State<ImagingPage> {
       }
     } catch (e) {
       print('API Error: $e');
-      setState(() {
+      _safeSetState(() {
         isLoading = false;
         errorMessage = 'Failed to load data. Please try again. Error: $e';
         imagingData = [];
@@ -160,6 +180,7 @@ class _ImagingPageState extends State<ImagingPage> {
       try {
         // Parse the date - handle both "RepDate" format and extract day
         String repDate = '';
+
         if (item['RepDate'] != null) {
           final String fullDate = item['RepDate'].toString();
           // Extract just the day part from "2025-11-01"
@@ -561,7 +582,7 @@ class _ImagingPageState extends State<ImagingPage> {
                                 return;
                               }
 
-                              setState(() {
+                              _safeSetState(() {
                                 selectedLocation = _tempSelectedLocation;
                                 selectedYear = _tempSelectedYear;
                                 selectedMonth = _tempSelectedMonth;
@@ -632,7 +653,7 @@ class _ImagingPageState extends State<ImagingPage> {
               size: 20,
             ),
             onPressed: () {
-              setState(() {
+              _safeSetState(() {
                 isHorizontalView = !isHorizontalView;
               });
             },
@@ -793,7 +814,6 @@ class ImagingStyleTable extends StatelessWidget {
   });
 
   void _onModalityTap(String modality, BuildContext context) {
-    // Navigate to detailed page for the modality
     Navigator.push(
       context,
       MaterialPageRoute(builder: (context) => const ImagingListScreen()),
@@ -823,7 +843,7 @@ class ImagingStyleTable extends StatelessWidget {
                     '$currentMonthName $selectedYear',
                     style: const TextStyle(
                       fontSize: 14,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w900,
                       color: Colors.white,
                     ),
                     overflow: TextOverflow.ellipsis,
@@ -835,7 +855,7 @@ class ImagingStyleTable extends StatelessWidget {
                     selectedLocation,
                     style: const TextStyle(
                       fontSize: 14,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w900,
                       color: Colors.white,
                     ),
                     textAlign: TextAlign.right,
@@ -848,15 +868,15 @@ class ImagingStyleTable extends StatelessWidget {
 
           const SizedBox(height: 8),
 
-          // Note - Updated with red color and smaller font
+          // Note
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8.0),
             child: Text(
               '*MHC investigations excluded',
               style: TextStyle(
-                fontSize: 9, // Reduced from 10 to 9
-                color: Colors.red.shade900, // Changed to red
-                fontWeight: FontWeight.bold, // Made bold
+                fontSize: 9,
+                color: Colors.red.shade900,
+                fontWeight: FontWeight.w900,
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -896,38 +916,33 @@ class ImagingStyleTable extends StatelessWidget {
   }
 
   Widget _buildHorizontalTable(BuildContext context) {
-    final double dayColumnWidth = 55.0; // Further reduced width
-    final double modalityColumnWidth = 115.0; // Further reduced width
-    final double totalWidth = dayColumnWidth + (modalityColumnWidth * 6);
+    // Use full screen width for horizontal view
+    final double availableWidth = screenSize.width;
+    final double dayColumnWidth = 70.0;
+    final double remainingWidth = availableWidth - dayColumnWidth;
+    final double modalityColumnWidth = remainingWidth / 6;
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.vertical,
-            physics: const BouncingScrollPhysics(),
-            child: SizedBox(
-              width: totalWidth,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildHorizontalHeader(dayColumnWidth, modalityColumnWidth),
-                  ...imagingData.map((data) {
-                    return _buildHorizontalDataRow(
-                      data,
-                      dayColumnWidth,
-                      modalityColumnWidth,
-                      context,
-                    );
-                  }),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: SizedBox(
+        width: availableWidth, // Use full available width
+        child: Column(
+          children: [
+            // Fixed Header
+            _buildHorizontalHeader(dayColumnWidth, modalityColumnWidth),
+            // Data Rows
+            ...imagingData.map((data) {
+              return _buildHorizontalDataRow(
+                data,
+                dayColumnWidth,
+                modalityColumnWidth,
+                context,
+              );
+            }),
+          ],
+        ),
+      ),
     );
   }
 
@@ -936,28 +951,26 @@ class ImagingStyleTable extends StatelessWidget {
     double modalityColumnWidth,
   ) {
     return Container(
+      decoration: BoxDecoration(
+        color: Colors.grey.shade300,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(8),
+          topRight: Radius.circular(8),
+        ),
+      ),
       child: Row(
         children: [
           // Date Column
           Container(
             width: dayColumnWidth,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 3, // Further reduced padding
-              vertical: 8, // Further reduced padding
-            ),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(8),
-              ),
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             child: const Text(
               'Date',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w900,
                 color: Colors.black,
-                fontSize: 9, // Further reduced font size
+                fontSize: 11,
               ),
             ),
           ),
@@ -969,23 +982,14 @@ class ImagingStyleTable extends StatelessWidget {
           _buildHorizontalModalityHeader('OTHERS', modalityColumnWidth),
           Container(
             width: modalityColumnWidth,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 3, // Further reduced padding
-              vertical: 8, // Further reduced padding
-            ),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: const BorderRadius.only(
-                topRight: Radius.circular(8),
-              ),
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             child: const Text(
               'TOT',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w900,
                 color: Colors.black,
-                fontSize: 9, // Further reduced font size
+                fontSize: 11,
               ),
             ),
           ),
@@ -997,40 +1001,36 @@ class ImagingStyleTable extends StatelessWidget {
   Widget _buildHorizontalModalityHeader(String title, double width) {
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 3, // Further reduced padding
-        vertical: 6, // Further reduced padding
-      ),
-      decoration: BoxDecoration(color: Colors.grey.shade300),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
       child: Column(
         children: [
           Text(
             title,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w900,
               color: Colors.black,
-              fontSize: 9, // Further reduced font size
+              fontSize: 10,
             ),
           ),
-          const SizedBox(height: 1), // Further reduced spacing
+          const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: const [
               Text(
                 'CNT',
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w900,
                   color: Colors.black,
-                  fontSize: 8, // Further reduced font size
+                  fontSize: 9,
                 ),
               ),
               Text(
                 'AMT',
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w900,
                   color: Colors.black,
-                  fontSize: 8, // Further reduced font size
+                  fontSize: 9,
                 ),
               ),
             ],
@@ -1056,34 +1056,27 @@ class ImagingStyleTable extends StatelessWidget {
       color: isSummary ? Colors.blue.shade50 : rowColor,
       child: Row(
         children: [
-          // Date Cell - Fixed to have same background color
+          // Date Cell
           Container(
             width: dayColumnWidth,
-            padding: const EdgeInsets.symmetric(
-              horizontal: 3, // Further reduced padding
-              vertical: 8, // Further reduced padding
-            ),
-            decoration: BoxDecoration(
-              color: isSummary ? Colors.blue.shade50 : rowColor,
-            ),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             child: Text(
               data.repDate,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w900,
                 color: isSummary ? Colors.blue.shade800 : Colors.blue.shade700,
-                fontSize: 9, // Further reduced font size
+                fontSize: 11,
               ),
             ),
           ),
-          // Modality Cells - Only CNT columns are clickable for non-summary rows
+          // Modality Cells
           _buildHorizontalModalityCell(
             data.ctCount,
             data.ctAmount,
             modalityColumnWidth,
             isSummary,
             isClickable ? () => _onModalityTap('CT', context) : null,
-            rowColor,
           ),
           _buildHorizontalModalityCell(
             data.usgCount,
@@ -1091,7 +1084,6 @@ class ImagingStyleTable extends StatelessWidget {
             modalityColumnWidth,
             isSummary,
             isClickable ? () => _onModalityTap('USG', context) : null,
-            rowColor,
           ),
           _buildHorizontalModalityCell(
             data.mriCount,
@@ -1099,7 +1091,6 @@ class ImagingStyleTable extends StatelessWidget {
             modalityColumnWidth,
             isSummary,
             isClickable ? () => _onModalityTap('MRI', context) : null,
-            rowColor,
           ),
           _buildHorizontalModalityCell(
             data.xrayCount,
@@ -1107,7 +1098,6 @@ class ImagingStyleTable extends StatelessWidget {
             modalityColumnWidth,
             isSummary,
             isClickable ? () => _onModalityTap('X-Ray', context) : null,
-            rowColor,
           ),
           _buildHorizontalModalityCell(
             data.othersCount,
@@ -1115,15 +1105,13 @@ class ImagingStyleTable extends StatelessWidget {
             modalityColumnWidth,
             isSummary,
             isClickable ? () => _onModalityTap('OTHERS', context) : null,
-            rowColor,
           ),
           _buildHorizontalModalityCell(
             data.totalCount,
             data.totalAmount,
             modalityColumnWidth,
             isSummary,
-            null, // Total column never clickable
-            rowColor,
+            null,
           ),
         ],
       ),
@@ -1136,7 +1124,6 @@ class ImagingStyleTable extends StatelessWidget {
     double width,
     bool isSummary,
     VoidCallback? onTap,
-    Color rowColor,
   ) {
     final isClickable = onTap != null;
 
@@ -1144,54 +1131,48 @@ class ImagingStyleTable extends StatelessWidget {
       onTap: onTap,
       child: Container(
         width: width,
-        padding: const EdgeInsets.symmetric(
-          horizontal: 3, // Further reduced padding
-          vertical: 6, // Further reduced padding
-        ),
-        decoration: BoxDecoration(
-          color: isSummary ? Colors.blue.shade50 : rowColor,
-        ),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            // CNT column - clickable
+            // CNT column
             GestureDetector(
               onTap: onTap,
               child: Container(
                 width: width * 0.4,
-                padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
+                padding: const EdgeInsets.symmetric(vertical: 6),
                 decoration: BoxDecoration(
                   color: isClickable
                       ? Colors.yellow.withOpacity(0.2)
                       : Colors.transparent,
-                  borderRadius: BorderRadius.circular(3), // Reduced
+                  borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
                   count,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w900,
                     color: isSummary
                         ? Colors.blue.shade800
                         : Colors.deepPurple.shade800,
-                    fontSize: 8, // Further reduced font size
+                    fontSize: 10,
                   ),
                 ),
               ),
             ),
-            // AMT column - never clickable
+            // AMT column
             Container(
               width: width * 0.6,
-              padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
+              padding: const EdgeInsets.symmetric(vertical: 6),
               child: Text(
                 amount,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w900,
                   color: isSummary
                       ? Colors.blue.shade800
                       : Colors.deepPurple.shade800,
-                  fontSize: 8, // Further reduced font size
+                  fontSize: 10,
                 ),
               ),
             ),
@@ -1202,74 +1183,63 @@ class ImagingStyleTable extends StatelessWidget {
   }
 
   Widget _buildVerticalTable(BuildContext context) {
-    final double dayColumnWidth = 55.0; // Further reduced width
-    final double modalityColumnWidth = 115.0; // Further reduced width
-    final double totalTableWidth = dayColumnWidth + (modalityColumnWidth * 6);
+    final double dateColumnWidth = 60.0;
+    final double modalityColumnWidth = 130.0;
+    final double totalWidth = dateColumnWidth + (modalityColumnWidth * 6);
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          physics: const BouncingScrollPhysics(),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Fixed Date Column
+        Container(
+          decoration: BoxDecoration(
+            border: Border(
+              right: BorderSide(color: Colors.grey.shade300, width: 1),
+            ),
+          ),
+          child: _buildDateColumn(dateColumnWidth),
+        ),
+        // Scrollable Modality Columns
+        Expanded(
           child: SingleChildScrollView(
-            scrollDirection: Axis.vertical,
+            scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
             child: SizedBox(
-              width: totalTableWidth,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              width: totalWidth - dateColumnWidth,
+              child: Column(
                 children: [
-                  // Date Column
-                  _buildDayColumn(dayColumnWidth),
-                  // Modality Columns
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        // Headers
-                        Container(
-                          height: 45, // Further reduced height
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade300,
-                            borderRadius: const BorderRadius.only(
-                              topRight: Radius.circular(8),
-                            ),
-                          ),
-                          child: _buildModalityHeaders(modalityColumnWidth),
-                        ),
-                        // Data Rows
-                        ...imagingData.map(
-                          (data) => _buildModalityDataRow(
-                            data,
-                            modalityColumnWidth,
-                            context,
-                          ),
-                        ),
-                      ],
+                  // Header
+                  Container(
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade300,
+                      borderRadius: const BorderRadius.only(
+                        topRight: Radius.circular(8),
+                      ),
                     ),
+                    child: _buildModalityHeaders(modalityColumnWidth),
                   ),
+                  // Data Rows
+                  _buildModalityDataRows(modalityColumnWidth, context),
                 ],
               ),
             ),
           ),
-        );
-      },
+        ),
+      ],
     );
   }
 
-  Widget _buildDayColumn(double width) {
+  Widget _buildDateColumn(double dateColumnWidth) {
     return SizedBox(
-      width: width,
+      width: dateColumnWidth,
       child: Column(
         children: [
-          // Header
+          // Date Header
           Container(
-            width: width,
-            height: 45, // Further reduced height
-            padding: const EdgeInsets.symmetric(
-              horizontal: 3, // Further reduced padding
-              vertical: 8, // Further reduced padding
-            ),
+            width: dateColumnWidth,
+            height: 60,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
               color: Colors.grey.shade300,
               borderRadius: const BorderRadius.only(
@@ -1280,43 +1250,37 @@ class ImagingStyleTable extends StatelessWidget {
               'Date',
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w900,
+                fontSize: 11,
                 color: Colors.black,
-                fontSize: 9, // Further reduced font size
               ),
             ),
           ),
-          // Data Cells
-          ...imagingData.map((data) {
+          // Date Data Rows
+          ...imagingData.asMap().entries.map((entry) {
+            final index = entry.key;
+            final data = entry.value;
             final isSummary = data.isSummary;
-            final bool isEvenRow = imagingData.indexOf(data) % 2 == 0;
-            final Color rowColor = isEvenRow
+            final bool isEvenRow = index % 2 == 0;
+            final Color backgroundColor = isEvenRow
                 ? Colors.white
-                : Colors.grey.shade100;
-            final bool isLastRow =
-                imagingData.indexOf(data) == imagingData.length - 1;
+                : Colors.grey.shade50;
+            final bool isLastRow = index == imagingData.length - 1;
 
             return Container(
-              height: 45, // Further reduced height
-              width: width,
-              decoration: BoxDecoration(
-                color: isSummary ? Colors.blue.shade50 : rowColor,
-                border: Border(
-                  bottom: isLastRow
-                      ? BorderSide.none
-                      : BorderSide(color: Colors.grey.shade300, width: 1),
-                ),
-              ),
+              height: 50,
+              width: dateColumnWidth,
+              color: isSummary ? Colors.blue.shade50 : backgroundColor,
               child: Center(
                 child: Text(
                   data.repDate,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 11,
                     color: isSummary
                         ? Colors.blue.shade800
                         : Colors.blue.shade700,
-                    fontSize: 9, // Further reduced font size
                   ),
                 ),
               ),
@@ -1330,53 +1294,61 @@ class ImagingStyleTable extends StatelessWidget {
   Widget _buildModalityHeaders(double modalityColumnWidth) {
     return Row(
       children: [
-        _buildModalityHeaderCell('CT', modalityColumnWidth),
-        _buildModalityHeaderCell('USG', modalityColumnWidth),
-        _buildModalityHeaderCell('MRI', modalityColumnWidth),
-        _buildModalityHeaderCell('X-Ray', modalityColumnWidth),
-        _buildModalityHeaderCell('OTHERS', modalityColumnWidth),
-        _buildModalityHeaderCell('TOT', modalityColumnWidth),
+        _buildModalityHeader('CT', modalityColumnWidth),
+        _buildModalityHeader('USG', modalityColumnWidth),
+        _buildModalityHeader('MRI', modalityColumnWidth),
+        _buildModalityHeader('X-Ray', modalityColumnWidth),
+        _buildModalityHeader('OTHERS', modalityColumnWidth),
+        Container(
+          width: modalityColumnWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          child: const Text(
+            'TOT',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontWeight: FontWeight.w900,
+              fontSize: 11,
+              color: Colors.black,
+            ),
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildModalityHeaderCell(String title, double width) {
+  Widget _buildModalityHeader(String title, double width) {
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 3, // Further reduced padding
-        vertical: 6, // Further reduced padding
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center, // Center align vertically
         children: [
           Text(
             title,
             textAlign: TextAlign.center,
             style: const TextStyle(
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w900,
+              fontSize: 10,
               color: Colors.black,
-              fontSize: 9, // Further reduced font size
             ),
           ),
-          const SizedBox(height: 1), // Further reduced spacing
+          const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: const [
               Text(
                 'CNT',
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 9,
                   color: Colors.black,
-                  fontSize: 8, // Further reduced font size
                 ),
               ),
               Text(
                 'AMT',
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 9,
                   color: Colors.black,
-                  fontSize: 8, // Further reduced font size
                 ),
               ),
             ],
@@ -1386,80 +1358,80 @@ class ImagingStyleTable extends StatelessWidget {
     );
   }
 
-  Widget _buildModalityDataRow(
-    ImagingData data,
+  Widget _buildModalityDataRows(
     double modalityColumnWidth,
     BuildContext context,
   ) {
-    final isSummary = data.isSummary;
-    final bool isEvenRow = imagingData.indexOf(data) % 2 == 0;
-    final Color rowColor = isEvenRow ? Colors.white : Colors.grey.shade100;
-    final bool isLastRow = imagingData.indexOf(data) == imagingData.length - 1;
-    final bool isClickable =
-        !isSummary && data.repDate != "TOT" && data.repDate != "AVG";
+    return Column(
+      children: imagingData.asMap().entries.map((entry) {
+        final index = entry.key;
+        final data = entry.value;
+        final isSummary = data.isSummary;
+        final bool isEvenRow = index % 2 == 0;
+        final Color backgroundColor = isEvenRow
+            ? Colors.white
+            : Colors.grey.shade50;
+        final bool isLastRow = index == imagingData.length - 1;
+        final bool isClickable =
+            !isSummary && data.repDate != "TOT" && data.repDate != "AVG";
 
-    return Container(
-      height: 45, // Further reduced height
-      color: isSummary ? Colors.blue.shade50 : rowColor,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch, // Ensure full height
-        children: [
-          _buildModalityDataCell(
-            data.ctCount,
-            data.ctAmount,
-            modalityColumnWidth,
-            isSummary,
-            isLastRow,
-            isClickable ? () => _onModalityTap('CT', context) : null,
-            rowColor,
+        return Container(
+          height: 50,
+          color: isSummary ? Colors.blue.shade50 : backgroundColor,
+          child: Row(
+            children: [
+              _buildModalityDataCell(
+                data.ctCount,
+                data.ctAmount,
+                modalityColumnWidth,
+                isSummary,
+                isLastRow,
+                isClickable ? () => _onModalityTap('CT', context) : null,
+              ),
+              _buildModalityDataCell(
+                data.usgCount,
+                data.usgAmount,
+                modalityColumnWidth,
+                isSummary,
+                isLastRow,
+                isClickable ? () => _onModalityTap('USG', context) : null,
+              ),
+              _buildModalityDataCell(
+                data.mriCount,
+                data.mriAmount,
+                modalityColumnWidth,
+                isSummary,
+                isLastRow,
+                isClickable ? () => _onModalityTap('MRI', context) : null,
+              ),
+              _buildModalityDataCell(
+                data.xrayCount,
+                data.xrayAmount,
+                modalityColumnWidth,
+                isSummary,
+                isLastRow,
+                isClickable ? () => _onModalityTap('X-Ray', context) : null,
+              ),
+              _buildModalityDataCell(
+                data.othersCount,
+                data.othersAmount,
+                modalityColumnWidth,
+                isSummary,
+                isLastRow,
+                isClickable ? () => _onModalityTap('OTHERS', context) : null,
+              ),
+              _buildModalityDataCell(
+                data.totalCount,
+                data.totalAmount,
+                modalityColumnWidth,
+                isSummary,
+                isLastRow,
+                null,
+              ),
+            ],
           ),
-          _buildModalityDataCell(
-            data.usgCount,
-            data.usgAmount,
-            modalityColumnWidth,
-            isSummary,
-            isLastRow,
-            isClickable ? () => _onModalityTap('USG', context) : null,
-            rowColor,
-          ),
-          _buildModalityDataCell(
-            data.mriCount,
-            data.mriAmount,
-            modalityColumnWidth,
-            isSummary,
-            isLastRow,
-            isClickable ? () => _onModalityTap('MRI', context) : null,
-            rowColor,
-          ),
-          _buildModalityDataCell(
-            data.xrayCount,
-            data.xrayAmount,
-            modalityColumnWidth,
-            isSummary,
-            isLastRow,
-            isClickable ? () => _onModalityTap('X-Ray', context) : null,
-            rowColor,
-          ),
-          _buildModalityDataCell(
-            data.othersCount,
-            data.othersAmount,
-            modalityColumnWidth,
-            isSummary,
-            isLastRow,
-            isClickable ? () => _onModalityTap('OTHERS', context) : null,
-            rowColor,
-          ),
-          _buildModalityDataCell(
-            data.totalCount,
-            data.totalAmount,
-            modalityColumnWidth,
-            isSummary,
-            isLastRow,
-            null, // Total column never clickable
-            rowColor,
-          ),
-        ],
-      ),
+        );
+      }).toList(),
     );
   }
 
@@ -1470,18 +1442,13 @@ class ImagingStyleTable extends StatelessWidget {
     bool isSummary,
     bool isLastRow,
     VoidCallback? onTap,
-    Color rowColor,
   ) {
     final isClickable = onTap != null;
 
     return Container(
       width: width,
-      padding: const EdgeInsets.symmetric(
-        horizontal: 3, // Further reduced padding
-        vertical: 6, // Further reduced padding
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
-        color: isSummary ? Colors.blue.shade50 : rowColor,
         border: Border(
           right: BorderSide(color: Colors.grey.shade300, width: 1),
           bottom: isLastRow
@@ -1491,47 +1458,45 @@ class ImagingStyleTable extends StatelessWidget {
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
-        crossAxisAlignment:
-            CrossAxisAlignment.center, // Center align vertically
         children: [
           // CNT column - clickable
           GestureDetector(
             onTap: onTap,
             child: Container(
               width: width * 0.4,
-              padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
+              padding: const EdgeInsets.symmetric(vertical: 4),
               decoration: BoxDecoration(
                 color: isClickable
                     ? Colors.yellow.withOpacity(0.2)
                     : Colors.transparent,
-                borderRadius: BorderRadius.circular(3), // Reduced
+                borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
                 count,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w900,
+                  fontSize: 10,
                   color: isSummary
                       ? Colors.blue.shade800
                       : Colors.deepPurple.shade800,
-                  fontSize: 8, // Further reduced font size
                 ),
               ),
             ),
           ),
-          // AMT column - never clickable
+          // AMT column - not clickable
           Container(
             width: width * 0.6,
-            padding: const EdgeInsets.symmetric(vertical: 3), // Reduced
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Text(
               amount,
               textAlign: TextAlign.center,
               style: TextStyle(
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w900,
+                fontSize: 10,
                 color: isSummary
                     ? Colors.blue.shade800
                     : Colors.deepPurple.shade800,
-                fontSize: 8, // Further reduced font size
               ),
             ),
           ),
