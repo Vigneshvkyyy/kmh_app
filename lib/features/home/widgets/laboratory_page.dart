@@ -2,14 +2,10 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:google_fonts/google_fonts.dart';
-import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
-import 'package:kmh_my_app/features/home/widgets/imaging_next_page.dart';
-import 'dart:ui' as ui;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class LaboratoryPage extends StatefulWidget {
@@ -768,10 +764,10 @@ class ImagingStyleTable extends StatelessWidget {
 
   void _onModalityTap(String modality, BuildContext context) {
     // Navigate to detailed page for the modality
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const ImagingListScreen()),
-    );
+    // Navigator.push(
+    //   context,
+    //   MaterialPageRoute(builder: (context) => const ImagingListScreen()),
+    // );
   }
 
   @override

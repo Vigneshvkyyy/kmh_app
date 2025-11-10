@@ -5,7 +5,6 @@ import 'package:flutter_svg/svg.dart';
 import 'package:kmh_my_app/features/home/widgets/agewise_os.dart';
 import 'package:kmh_my_app/features/home/widgets/billed_page.dart';
 import 'package:kmh_my_app/features/home/widgets/imaging_page.dart';
-import 'package:kmh_my_app/features/home/widgets/laboratory_page.dart';
 import 'package:kmh_my_app/features/home/widgets/pharmacy_page.dart';
 import 'package:kmh_my_app/features/home/widgets/dialysis_page.dart';
 import 'package:kmh_my_app/features/home/widgets/drawer_widget.dart';

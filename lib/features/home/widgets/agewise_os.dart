@@ -1,9 +1,16 @@
+// ignore_for_file: unnecessary_null_comparison, unused_field, non_constant_identifier_names, deprecated_member_use, use_build_context_synchronously, avoid_print
+
 import 'package:flutter/material.dart';
+import 'dart:async';
 import 'dart:convert';
-import 'package:http/http.dart' as http;
+import 'dart:io';
 import 'package:intl/intl.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
+import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:kmh_my_app/features/auth/pages/login.dart';
 
 import '../../../core/services/api_services.dart';
 
@@ -46,7 +53,6 @@ class AgeWiseOsData {
   }
 
   String formatCurrency(double value) {
-    // Remove currency symbol and format with commas
     final formatter = NumberFormat('#,##,###.##', 'en_IN');
     return formatter.format(value);
   }
@@ -83,7 +89,6 @@ class ApiServices {
       print("API Status Code: ${apiResponse.statusCode}");
 
       if (apiResponse.statusCode == 200) {
-        // FIXED: The response is already parsed, no need for json.decode
         final List<dynamic> responseData = apiResponse.responce;
 
         print("Response data type: ${responseData.runtimeType}");
@@ -93,7 +98,6 @@ class ApiServices {
           throw Exception('No data received from API');
         }
 
-        // Convert each item in the list to AgeWiseOsData
         List<AgeWiseOsData> ageWiseData = [];
         for (var item in responseData) {
           if (item is Map<String, dynamic>) {
@@ -136,29 +140,28 @@ class ResponsiveStockMarketBanner extends StatefulWidget {
 }
 
 class _ResponsiveStockMarketBannerState
-    extends State<ResponsiveStockMarketBanner>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  int _currentIndex = 0;
+    extends State<ResponsiveStockMarketBanner> {
+  final PageController _pageController = PageController();
+  int _currentPage = 0;
   final List<Map<String, dynamic>> _bannerItems = [];
 
   @override
   void initState() {
     super.initState();
     _initializeBannerItems();
+    _startAutoScroll();
+  }
 
-    _controller = AnimationController(
-      duration: const Duration(seconds: 30),
-      vsync: this,
-    )..repeat();
-
-    _controller.addListener(() {
-      final currentTime = _controller.value * 30;
-      final newIndex = (currentTime ~/ 5) % _bannerItems.length;
-      if (newIndex != _currentIndex && mounted) {
-        setState(() {
-          _currentIndex = newIndex;
-        });
+  void _startAutoScroll() {
+    Future.delayed(const Duration(seconds: 5), () {
+      if (mounted && _bannerItems.length > 1) {
+        final nextPage = (_currentPage + 1) % _bannerItems.length;
+        _pageController.animateToPage(
+          nextPage,
+          duration: const Duration(milliseconds: 500),
+          curve: Curves.easeInOut,
+        );
+        _startAutoScroll();
       }
     });
   }
@@ -168,7 +171,6 @@ class _ResponsiveStockMarketBannerState
     final insurance = widget.insuranceData;
     final total = widget.totalData;
 
-    // Corporate Analysis
     final corporateAmounts = [
       {'age': '0-30 Days', 'value': corporate.below30, 'key': 'below30'},
       {'age': '31-60 Days', 'value': corporate.below60, 'key': 'below60'},
@@ -176,11 +178,7 @@ class _ResponsiveStockMarketBannerState
       {'age': '91-120 Days', 'value': corporate.below120, 'key': 'below120'},
       {'age': '121+ Days', 'value': corporate.above120, 'key': 'above120'},
     ];
-    corporateAmounts.sort(
-      (a, b) => (b['value'] as double).compareTo(a['value'] as double),
-    );
 
-    // Insurance Analysis
     final insuranceAmounts = [
       {'age': '0-30 Days', 'value': insurance.below30, 'key': 'below30'},
       {'age': '31-60 Days', 'value': insurance.below60, 'key': 'below60'},
@@ -188,164 +186,83 @@ class _ResponsiveStockMarketBannerState
       {'age': '91-120 Days', 'value': insurance.below120, 'key': 'below120'},
       {'age': '121+ Days', 'value': insurance.above120, 'key': 'above120'},
     ];
+
+    final totalAmounts = [
+      {'age': '0-30 Days', 'value': total.below30, 'key': 'below30'},
+      {'age': '31-60 Days', 'value': total.below60, 'key': 'below60'},
+      {'age': '61-90 Days', 'value': total.below90, 'key': 'below90'},
+      {'age': '91-120 Days', 'value': total.below120, 'key': 'below120'},
+      {'age': '121+ Days', 'value': total.above120, 'key': 'above120'},
+    ];
+
+    corporateAmounts.sort(
+      (a, b) => (b['value'] as double).compareTo(a['value'] as double),
+    );
     insuranceAmounts.sort(
       (a, b) => (b['value'] as double).compareTo(a['value'] as double),
     );
+    totalAmounts.sort(
+      (a, b) => (b['value'] as double).compareTo(a['value'] as double),
+    );
 
-    // Add comprehensive data items
     _bannerItems.addAll([
-      // Corporate Highlights
       {
-        'type': 'corporate_highlight',
-        'title': '🏆 CORPORATE LEADER',
-        'subtitle': corporateAmounts[0]['age'] as String,
-        'value': corporateAmounts[0]['value'] as double,
-        'percentage': _calculatePercentage(
-          corporateAmounts[0]['value'] as double,
-          corporate.totalOs,
-        ),
-        'trend': 'TOP PERFORMER',
-        'color': Colors.red,
-        'icon': Icons.emoji_events,
-        'additionalData': {
-          'total': corporate.totalOs,
-          'net': corporate.netOs,
-          'onAccount': corporate.onAccount,
-        },
-      },
-      {
-        'type': 'corporate_ranking',
-        'title': '📊 CORPORATE RANKINGS',
-        'rankings': corporateAmounts.sublist(0, 3),
-        'total': corporate.totalOs,
-        'color': Colors.blue,
-        'icon': Icons.leaderboard,
-      },
-
-      // Insurance Highlights
-      {
-        'type': 'insurance_highlight',
-        'title': '🛡️ INSURANCE CHAMPION',
-        'subtitle': insuranceAmounts[0]['age'] as String,
-        'value': insuranceAmounts[0]['value'] as double,
-        'percentage': _calculatePercentage(
-          insuranceAmounts[0]['value'] as double,
-          insurance.totalOs,
-        ),
-        'trend': 'DOMINANT SECTOR',
-        'color': Colors.green,
-        'icon': Icons.trending_up,
-        'additionalData': {
-          'total': insurance.totalOs,
-          'net': insurance.netOs,
-          'onAccount': insurance.onAccount,
-        },
-      },
-      {
-        'type': 'insurance_ranking',
-        'title': '📈 INSURANCE RANKINGS',
-        'rankings': insuranceAmounts.sublist(0, 3),
-        'total': insurance.totalOs,
-        'color': Colors.purple,
-        'icon': Icons.assessment,
-      },
-
-      // Comparative Analysis
-      {
-        'type': 'comparative',
-        'title': '⚖️ COMPARATIVE ANALYSIS',
-        'corporate': corporate,
-        'insurance': insurance,
-        'color': Colors.orange,
-        'icon': Icons.compare_arrows,
-      },
-
-      // Total Summary
-      {
-        'type': 'total_summary',
+        'type': 'grand_summary',
         'title': '💰 GRAND SUMMARY',
-        'corporateTotal': corporate.totalOs,
-        'insuranceTotal': insurance.totalOs,
-        'grandTotal': total.totalOs,
+        'totalOs': total.totalOs,
         'netOs': total.netOs,
         'onAccount': total.onAccount,
         'color': Colors.deepPurple,
         'icon': Icons.account_balance,
       },
-
-      // Key Metrics
       {
-        'type': 'key_metrics',
-        'title': '📋 KEY METRICS',
-        'metrics': [
-          {
-            'label': 'Highest Single Amount',
-            'value': insurance.below30,
-            'type': 'insurance',
-            'trend': '📈',
-          },
-          {
-            'label': 'Corporate Net OS',
-            'value': corporate.netOs,
-            'type': 'corporate',
-            'trend': '💼',
-          },
-          {
-            'label': 'Insurance Net OS',
-            'value': insurance.netOs,
-            'type': 'insurance',
-            'trend': '🛡️',
-          },
-          {
-            'label': 'On Account Total',
-            'value': total.onAccount,
-            'type': 'total',
-            'trend': '💰',
-          },
-          {
-            'label': 'Corporate 0-30 Days',
-            'value': corporate.below30,
-            'type': 'corporate',
-            'trend': '🚀',
-          },
-          {
-            'label': 'Insurance 121+ Days',
-            'value': insurance.above120,
-            'type': 'insurance',
-            'trend': '⚠️',
-          },
-        ],
-        'color': Colors.teal,
+        'type': 'corporate_analysis',
+        'title': '💼 CORPORATE ANALYSIS',
+        'highest': corporateAmounts.first,
+        'lowest': corporateAmounts.last,
+        'total': corporate.totalOs,
+        'net': corporate.netOs,
+        'onAccount': corporate.onAccount,
+        'color': Colors.blue,
+        'icon': Icons.business,
+      },
+      {
+        'type': 'insurance_analysis',
+        'title': '🛡️ INSURANCE ANALYSIS',
+        'highest': insuranceAmounts.first,
+        'lowest': insuranceAmounts.last,
+        'total': insurance.totalOs,
+        'net': insurance.netOs,
+        'onAccount': insurance.onAccount,
+        'color': Colors.green,
+        'icon': Icons.security,
+      },
+      {
+        'type': 'total_analysis',
+        'title': '📊 TOTAL ANALYSIS',
+        'highest': totalAmounts.first,
+        'lowest': totalAmounts.last,
+        'total': total.totalOs,
+        'net': total.netOs,
+        'onAccount': total.onAccount,
+        'color': Colors.orange,
         'icon': Icons.analytics,
       },
-
-      // Performance Insights
       {
-        'type': 'insights',
-        'title': '💡 PERFORMANCE INSIGHTS',
-        'insights': [
-          'Insurance leads in 0-30 days bracket',
-          'Corporate strongest in 31-60 days',
-          '121+ days requires attention',
-          'Total OS: ₹${_formatCurrency(total.totalOs)}',
-        ],
-        'color': Colors.indigo,
-        'icon': Icons.lightbulb,
+        'type': 'age_performance',
+        'title': '📈 AGE-WISE PERFORMANCE',
+        'corporate': corporate,
+        'insurance': insurance,
+        'total': total,
+        'color': Colors.purple,
+        'icon': Icons.timeline,
       },
     ]);
-  }
-
-  double _calculatePercentage(double value, double total) {
-    return (value / total) * 100;
   }
 
   String _formatCurrency(double value) {
     final formatter = NumberFormat('#,##,###.##', 'en_IN');
     return formatter.format(value);
-  }
-
-  String _formatPercentage(double percentage) {
-    return '${percentage.toStringAsFixed(1)}%';
   }
 
   String _formatCompactCurrency(double value) {
@@ -358,341 +275,7 @@ class _ResponsiveStockMarketBannerState
     }
   }
 
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _buildHighlightCard(Map<String, dynamic> item, double screenWidth) {
-    final isSmallScreen = screenWidth < 400;
-
-    return Container(
-      height: isSmallScreen ? 110 : 120,
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            item['color'] as Color,
-            (item['color'] as Color).withOpacity(0.8),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: (item['color'] as Color).withOpacity(0.3),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                item['icon'] as IconData,
-                color: Colors.white,
-                size: isSmallScreen ? 16 : 18,
-              ),
-              SizedBox(width: isSmallScreen ? 6 : 8),
-              Expanded(
-                child: Text(
-                  item['title'] as String,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: isSmallScreen ? 12 : 14,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: isSmallScreen ? 4 : 6),
-          Text(
-            item['subtitle'] as String,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: isSmallScreen ? 10 : 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          SizedBox(height: isSmallScreen ? 2 : 4),
-          Text(
-            '₹ ${_formatCurrency(item['value'] as double)}',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: isSmallScreen ? 14 : 16,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-          SizedBox(height: isSmallScreen ? 2 : 4),
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  item['trend'] as String,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: isSmallScreen ? 8 : 10,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              SizedBox(width: isSmallScreen ? 4 : 6),
-              Text(
-                _formatPercentage(item['percentage'] as double),
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: isSmallScreen ? 8 : 10,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRankingCard(Map<String, dynamic> item, double screenWidth) {
-    final isSmallScreen = screenWidth < 400;
-    final rankings = item['rankings'] as List;
-
-    return Container(
-      height: isSmallScreen ? 110 : 120,
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: (item['color'] as Color).withOpacity(0.3)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                item['icon'] as IconData,
-                color: item['color'] as Color,
-                size: isSmallScreen ? 16 : 18,
-              ),
-              SizedBox(width: isSmallScreen ? 6 : 8),
-              Text(
-                item['title'] as String,
-                style: TextStyle(
-                  color: Colors.black87,
-                  fontSize: isSmallScreen ? 12 : 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: isSmallScreen ? 4 : 8),
-          Expanded(
-            child: Row(
-              children: rankings.asMap().entries.map((entry) {
-                final index = entry.key;
-                final rank = entry.value;
-                final colors = [Colors.red, Colors.orange, Colors.amber];
-
-                return Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        width: isSmallScreen ? 18 : 20,
-                        height: isSmallScreen ? 18 : 20,
-                        decoration: BoxDecoration(
-                          color: colors[index],
-                          shape: BoxShape.circle,
-                        ),
-                        child: Center(
-                          child: Text(
-                            (index + 1).toString(),
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: isSmallScreen ? 9 : 10,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        rank['age'] as String,
-                        style: TextStyle(
-                          fontSize: isSmallScreen ? 8 : 9,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        '₹ ${_formatCompactCurrency(rank['value'] as double)}',
-                        style: TextStyle(
-                          fontSize: isSmallScreen ? 9 : 10,
-                          fontWeight: FontWeight.bold,
-                          color: colors[index],
-                        ),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
-                );
-              }).toList(),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildComparativeCard(Map<String, dynamic> item, double screenWidth) {
-    final isSmallScreen = screenWidth < 400;
-    final corporate = item['corporate'] as AgeWiseOsData;
-    final insurance = item['insurance'] as AgeWiseOsData;
-
-    return Container(
-      height: isSmallScreen ? 110 : 120,
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            item['color'] as Color,
-            (item['color'] as Color).withOpacity(0.8),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: (item['color'] as Color).withOpacity(0.3),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Icon(
-                item['icon'] as IconData,
-                color: Colors.white,
-                size: isSmallScreen ? 16 : 18,
-              ),
-              SizedBox(width: isSmallScreen ? 6 : 8),
-              Text(
-                item['title'] as String,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: isSmallScreen ? 12 : 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: isSmallScreen ? 4 : 8),
-          Expanded(
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Corporate',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.9),
-                          fontSize: isSmallScreen ? 10 : 12,
-                        ),
-                      ),
-                      Text(
-                        '₹ ${_formatCompactCurrency(corporate.totalOs)}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        '${_calculatePercentage(corporate.totalOs, corporate.totalOs + insurance.totalOs).toStringAsFixed(1)}%',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.8),
-                          fontSize: isSmallScreen ? 8 : 10,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                Container(
-                  width: 1,
-                  height: 30,
-                  color: Colors.white.withOpacity(0.3),
-                ),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        'Insurance',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.9),
-                          fontSize: isSmallScreen ? 10 : 12,
-                        ),
-                      ),
-                      Text(
-                        '₹ ${_formatCompactCurrency(insurance.totalOs)}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      SizedBox(height: 2),
-                      Text(
-                        '${_calculatePercentage(insurance.totalOs, corporate.totalOs + insurance.totalOs).toStringAsFixed(1)}%',
-                        style: TextStyle(
-                          color: Colors.white.withOpacity(0.8),
-                          fontSize: isSmallScreen ? 8 : 10,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTotalSummaryCard(Map<String, dynamic> item, double screenWidth) {
+  Widget _buildGrandSummaryCard(Map<String, dynamic> item, double screenWidth) {
     final isSmallScreen = screenWidth < 400;
 
     return Container(
@@ -729,7 +312,7 @@ class _ResponsiveStockMarketBannerState
               SizedBox(width: isSmallScreen ? 6 : 8),
               Text(
                 item['title'] as String,
-                style: TextStyle(
+                style: GoogleFonts.poppins(
                   color: Colors.white,
                   fontSize: isSmallScreen ? 12 : 14,
                   fontWeight: FontWeight.bold,
@@ -737,7 +320,7 @@ class _ResponsiveStockMarketBannerState
               ),
             ],
           ),
-          SizedBox(height: isSmallScreen ? 4 : 8),
+          SizedBox(height: isSmallScreen ? 8 : 12),
           Expanded(
             child: Row(
               children: [
@@ -747,16 +330,16 @@ class _ResponsiveStockMarketBannerState
                     children: [
                       Text(
                         'Total OS',
-                        style: TextStyle(
+                        style: GoogleFonts.poppins(
                           color: Colors.white.withOpacity(0.9),
                           fontSize: isSmallScreen ? 9 : 10,
                         ),
                       ),
                       Text(
-                        '₹ ${_formatCompactCurrency(item['grandTotal'] as double)}',
-                        style: const TextStyle(
+                        '₹ ${_formatCompactCurrency(item['totalOs'] as double)}',
+                        style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: 11,
+                          fontSize: isSmallScreen ? 11 : 12,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -769,16 +352,16 @@ class _ResponsiveStockMarketBannerState
                     children: [
                       Text(
                         'Net OS',
-                        style: TextStyle(
+                        style: GoogleFonts.poppins(
                           color: Colors.white.withOpacity(0.9),
                           fontSize: isSmallScreen ? 9 : 10,
                         ),
                       ),
                       Text(
                         '₹ ${_formatCompactCurrency(item['netOs'] as double)}',
-                        style: const TextStyle(
+                        style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: 11,
+                          fontSize: isSmallScreen ? 11 : 12,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -791,16 +374,16 @@ class _ResponsiveStockMarketBannerState
                     children: [
                       Text(
                         'On Account',
-                        style: TextStyle(
+                        style: GoogleFonts.poppins(
                           color: Colors.white.withOpacity(0.9),
                           fontSize: isSmallScreen ? 9 : 10,
                         ),
                       ),
                       Text(
                         '₹ ${_formatCompactCurrency(item['onAccount'] as double)}',
-                        style: const TextStyle(
+                        style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: 11,
+                          fontSize: isSmallScreen ? 11 : 12,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -815,126 +398,14 @@ class _ResponsiveStockMarketBannerState
     );
   }
 
-  Widget _buildKeyMetricsCard(Map<String, dynamic> item, double screenWidth) {
+  Widget _buildAnalysisCard(
+    Map<String, dynamic> item,
+    double screenWidth,
+    String type,
+  ) {
     final isSmallScreen = screenWidth < 400;
-    final metrics = item['metrics'] as List;
-    final visibleMetrics = isSmallScreen ? metrics.sublist(0, 4) : metrics;
-
-    return Container(
-      height: isSmallScreen ? 110 : 120,
-      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: (item['color'] as Color).withOpacity(0.3)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(
-                item['icon'] as IconData,
-                color: item['color'] as Color,
-                size: isSmallScreen ? 16 : 18,
-              ),
-              SizedBox(width: isSmallScreen ? 6 : 8),
-              Text(
-                item['title'] as String,
-                style: TextStyle(
-                  color: Colors.black87,
-                  fontSize: isSmallScreen ? 12 : 14,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: isSmallScreen ? 4 : 8),
-          Expanded(
-            child: GridView.builder(
-              physics: const NeverScrollableScrollPhysics(),
-              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                crossAxisCount: isSmallScreen ? 2 : 3,
-                crossAxisSpacing: 6,
-                mainAxisSpacing: 4,
-                childAspectRatio: isSmallScreen ? 2.5 : 2,
-              ),
-              itemCount: visibleMetrics.length,
-              itemBuilder: (context, index) {
-                final metric = visibleMetrics[index];
-                final typeColors = {
-                  'corporate': Colors.blue,
-                  'insurance': Colors.green,
-                  'total': Colors.orange,
-                };
-
-                return Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: typeColors[metric['type']]!.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: typeColors[metric['type']]!.withOpacity(0.2),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            metric['trend'] as String,
-                            style: TextStyle(fontSize: isSmallScreen ? 8 : 9),
-                          ),
-                          SizedBox(width: 2),
-                          Expanded(
-                            child: Text(
-                              metric['label'] as String,
-                              style: TextStyle(
-                                fontSize: isSmallScreen ? 7 : 8,
-                                color: Colors.black87,
-                                fontWeight: FontWeight.w500,
-                              ),
-                              overflow: TextOverflow.ellipsis,
-                              maxLines: 1,
-                            ),
-                          ),
-                        ],
-                      ),
-                      Text(
-                        '₹ ${_formatCompactCurrency(metric['value'] as double)}',
-                        style: TextStyle(
-                          fontSize: isSmallScreen ? 8 : 9,
-                          color: typeColors[metric['type']],
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildInsightsCard(Map<String, dynamic> item, double screenWidth) {
-    final isSmallScreen = screenWidth < 400;
-    final insights = item['insights'] as List;
+    final highest = item['highest'] as Map<String, dynamic>;
+    final lowest = item['lowest'] as Map<String, dynamic>;
 
     return Container(
       height: isSmallScreen ? 110 : 120,
@@ -959,7 +430,6 @@ class _ResponsiveStockMarketBannerState
         ],
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
@@ -971,7 +441,7 @@ class _ResponsiveStockMarketBannerState
               SizedBox(width: isSmallScreen ? 6 : 8),
               Text(
                 item['title'] as String,
-                style: TextStyle(
+                style: GoogleFonts.poppins(
                   color: Colors.white,
                   fontSize: isSmallScreen ? 12 : 14,
                   fontWeight: FontWeight.bold,
@@ -979,33 +449,213 @@ class _ResponsiveStockMarketBannerState
               ),
             ],
           ),
-          SizedBox(height: isSmallScreen ? 4 : 6),
+          SizedBox(height: isSmallScreen ? 6 : 8),
           Expanded(
-            child: ListView.builder(
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: insights.length,
-              itemBuilder: (context, index) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 1),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Text(
-                        '• ',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: isSmallScreen ? 10 : 12,
+                        'Highest',
+                        style: GoogleFonts.poppins(
+                          color: Colors.white.withOpacity(0.9),
+                          fontSize: isSmallScreen ? 8 : 9,
                         ),
                       ),
-                      Expanded(
-                        child: Text(
-                          insights[index],
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: isSmallScreen ? 9 : 11,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
+                      Text(
+                        highest['age'] as String,
+                        style: GoogleFonts.poppins(
+                          color: Colors.white,
+                          fontSize: isSmallScreen ? 9 : 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      Text(
+                        '₹ ${_formatCompactCurrency(highest['value'] as double)}',
+                        style: GoogleFonts.poppins(
+                          color: Colors.white,
+                          fontSize: isSmallScreen ? 9 : 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Lowest',
+                        style: GoogleFonts.poppins(
+                          color: Colors.white.withOpacity(0.9),
+                          fontSize: isSmallScreen ? 8 : 9,
+                        ),
+                      ),
+                      Text(
+                        lowest['age'] as String,
+                        style: GoogleFonts.poppins(
+                          color: Colors.white,
+                          fontSize: isSmallScreen ? 9 : 10,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      Text(
+                        '₹ ${_formatCompactCurrency(lowest['value'] as double)}',
+                        style: GoogleFonts.poppins(
+                          color: Colors.white,
+                          fontSize: isSmallScreen ? 9 : 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'Total',
+                        style: GoogleFonts.poppins(
+                          color: Colors.white.withOpacity(0.9),
+                          fontSize: isSmallScreen ? 8 : 9,
+                        ),
+                      ),
+                      Text(
+                        '₹ ${_formatCompactCurrency(item['total'] as double)}',
+                        style: GoogleFonts.poppins(
+                          color: Colors.white,
+                          fontSize: isSmallScreen ? 9 : 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAgePerformanceCard(
+    Map<String, dynamic> item,
+    double screenWidth,
+  ) {
+    final isSmallScreen = screenWidth < 400;
+    final corporate = item['corporate'] as AgeWiseOsData;
+    final insurance = item['insurance'] as AgeWiseOsData;
+    final total = item['total'] as AgeWiseOsData;
+
+    final ageBuckets = [
+      {
+        'label': '0-30',
+        'corporate': corporate.below30,
+        'insurance': insurance.below30,
+        'total': total.below30,
+      },
+      {
+        'label': '31-60',
+        'corporate': corporate.below60,
+        'insurance': insurance.below60,
+        'total': total.below60,
+      },
+      {
+        'label': '61-90',
+        'corporate': corporate.below90,
+        'insurance': insurance.below90,
+        'total': total.below90,
+      },
+      {
+        'label': '91-120',
+        'corporate': corporate.below120,
+        'insurance': insurance.below120,
+        'total': total.below120,
+      },
+      {
+        'label': '121+',
+        'corporate': corporate.above120,
+        'insurance': insurance.above120,
+        'total': total.above120,
+      },
+    ];
+
+    return Container(
+      height: isSmallScreen ? 110 : 120,
+      margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            item['color'] as Color,
+            (item['color'] as Color).withOpacity(0.8),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: (item['color'] as Color).withOpacity(0.3),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Icon(
+                item['icon'] as IconData,
+                color: Colors.white,
+                size: isSmallScreen ? 16 : 18,
+              ),
+              SizedBox(width: isSmallScreen ? 6 : 8),
+              Text(
+                item['title'] as String,
+                style: GoogleFonts.poppins(
+                  color: Colors.white,
+                  fontSize: isSmallScreen ? 12 : 14,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: isSmallScreen ? 6 : 8),
+          Expanded(
+            child: ListView.builder(
+              scrollDirection: Axis.horizontal,
+              itemCount: ageBuckets.length,
+              itemBuilder: (context, index) {
+                final bucket = ageBuckets[index];
+                return Container(
+                  width: isSmallScreen ? 70 : 80,
+                  margin: EdgeInsets.only(right: isSmallScreen ? 6 : 8),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        bucket['label'] as String,
+                        style: GoogleFonts.poppins(
+                          color: Colors.white,
+                          fontSize: isSmallScreen ? 9 : 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 2),
+                      Text(
+                        '₹ ${_formatCompactCurrency(bucket['total'] as double)}',
+                        style: GoogleFonts.poppins(
+                          color: Colors.white,
+                          fontSize: isSmallScreen ? 8 : 9,
                         ),
                       ),
                     ],
@@ -1021,78 +671,66 @@ class _ResponsiveStockMarketBannerState
 
   Widget _buildBannerItem(Map<String, dynamic> item, double screenWidth) {
     switch (item['type']) {
-      case 'corporate_highlight':
-      case 'insurance_highlight':
-        return _buildHighlightCard(item, screenWidth);
-      case 'corporate_ranking':
-      case 'insurance_ranking':
-        return _buildRankingCard(item, screenWidth);
-      case 'comparative':
-        return _buildComparativeCard(item, screenWidth);
-      case 'total_summary':
-        return _buildTotalSummaryCard(item, screenWidth);
-      case 'key_metrics':
-        return _buildKeyMetricsCard(item, screenWidth);
-      case 'insights':
-        return _buildInsightsCard(item, screenWidth);
+      case 'grand_summary':
+        return _buildGrandSummaryCard(item, screenWidth);
+      case 'corporate_analysis':
+      case 'insurance_analysis':
+      case 'total_analysis':
+        return _buildAnalysisCard(item, screenWidth, item['type']);
+      case 'age_performance':
+        return _buildAgePerformanceCard(item, screenWidth);
       default:
         return Container();
     }
   }
 
   @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
-    final isSmallScreen = screenWidth < 400;
 
     if (_bannerItems.isEmpty) {
       return _buildFallbackBanner(screenWidth);
     }
 
-    final currentItem = _bannerItems[_currentIndex];
-
     return Container(
-      height: isSmallScreen ? 130 : 140,
+      height: screenWidth < 400 ? 130 : 140,
       margin: const EdgeInsets.fromLTRB(8, 4, 8, 8),
       child: Column(
         children: [
           Expanded(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 600),
-              transitionBuilder: (Widget child, Animation<double> animation) {
-                return SlideTransition(
-                  position:
-                      Tween<Offset>(
-                        begin: const Offset(0.0, 0.3),
-                        end: Offset.zero,
-                      ).animate(
-                        CurvedAnimation(
-                          parent: animation,
-                          curve: Curves.easeOutCubic,
-                        ),
-                      ),
-                  child: FadeTransition(opacity: animation, child: child),
-                );
+            child: PageView.builder(
+              controller: _pageController,
+              itemCount: _bannerItems.length,
+              onPageChanged: (int page) {
+                setState(() {
+                  _currentPage = page;
+                });
               },
-              child: Container(
-                key: ValueKey<int>(_currentIndex),
-                child: _buildBannerItem(currentItem, screenWidth),
-              ),
+              itemBuilder: (context, index) {
+                return _buildBannerItem(_bannerItems[index], screenWidth);
+              },
             ),
           ),
-
-          SizedBox(height: isSmallScreen ? 4 : 6),
+          SizedBox(height: screenWidth < 400 ? 4 : 6),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(_bannerItems.length, (index) {
               return Container(
-                width: isSmallScreen ? 5 : 6,
-                height: isSmallScreen ? 5 : 6,
-                margin: EdgeInsets.symmetric(horizontal: isSmallScreen ? 2 : 3),
+                width: screenWidth < 400 ? 5 : 6,
+                height: screenWidth < 400 ? 5 : 6,
+                margin: EdgeInsets.symmetric(
+                  horizontal: screenWidth < 400 ? 2 : 3,
+                ),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: _currentIndex == index
-                      ? (currentItem['color'] as Color)
+                  color: _currentPage == index
+                      ? (_bannerItems[index]['color'] as Color)
                       : Colors.grey.shade300,
                 ),
               );
@@ -1126,7 +764,7 @@ class _ResponsiveStockMarketBannerState
             SizedBox(height: isSmallScreen ? 4 : 6),
             Text(
               'Analyzing Data...',
-              style: TextStyle(
+              style: GoogleFonts.poppins(
                 color: Colors.grey,
                 fontWeight: FontWeight.w500,
                 fontSize: isSmallScreen ? 12 : 14,
@@ -1150,10 +788,23 @@ class AgeWiseOsTable extends StatefulWidget {
 class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   late Future<List<AgeWiseOsData>> _futureData;
 
+  // Error handling states
+  bool _isLoading = false;
+  bool _sessionExpired = false;
+  bool _appTokenExpired = false;
+  bool _isConnected = true;
+  String _apiResponse = '';
+  Timer? _countdownTimer;
+  int _countdown = 10;
+
   // Filter variables
   String selectedLocation = "Pallikaranai";
 
-  // Location mapping - Only Pallikaranai and Siruseri
+  // Connectivity
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+
+  // Location mapping
   final Map<String, String> locationCodes = {
     "Pallikaranai": "300300",
     "Siruseri": "900900",
@@ -1168,15 +819,160 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   @override
   void initState() {
     super.initState();
+    _initConnectivity();
     _loadData();
+
+    // Listen to connectivity changes
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _updateConnectionStatus,
+    );
   }
 
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    _connectivitySubscription?.cancel();
+    super.dispose();
+  }
+
+  // -------------------- Connectivity Methods --------------------
+  Future<void> _initConnectivity() async {
+    try {
+      final List<ConnectivityResult> result = await _connectivity
+          .checkConnectivity();
+      await _updateConnectionStatus(result);
+    } catch (e) {
+      print("Couldn't check connectivity status: $e");
+    }
+  }
+
+  Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
+    final previouslyConnected = _isConnected;
+
+    final isConnected =
+        results.isNotEmpty &&
+        results.any((result) => result != ConnectivityResult.none);
+
+    if (mounted) {
+      setState(() {
+        _isConnected = isConnected;
+      });
+    }
+
+    if (!previouslyConnected && _isConnected && mounted) {
+      setState(() {
+        _apiResponse = '';
+        _isLoading = true;
+      });
+      _loadData();
+    } else if (previouslyConnected && !_isConnected && mounted) {
+      setState(() {
+        _apiResponse = 'No internet connection.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  // -------------------- Data Loading Methods --------------------
   void _loadData() {
     setState(() {
-      _futureData = ApiServices.getAgeWiseOsData(
+      _futureData = _fetchDataWithErrorHandling();
+      _showBanner = false;
+    });
+  }
+
+  Future<List<AgeWiseOsData>> _fetchDataWithErrorHandling() async {
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _sessionExpired = false;
+        _appTokenExpired = false;
+        _apiResponse = '';
+      });
+    }
+
+    try {
+      final data = await ApiServices.getAgeWiseOsData(
         locationCodes[selectedLocation]!,
       );
-      _showBanner = false;
+
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+      return data;
+    } catch (e) {
+      return _handleApiError(e);
+    }
+  }
+
+  List<AgeWiseOsData> _handleApiError(dynamic error) {
+    final errorString = error.toString().toLowerCase();
+
+    if (errorString.contains('invalid application token') ||
+        errorString.contains('app token') ||
+        errorString.contains('application token')) {
+      if (mounted) {
+        setState(() {
+          _appTokenExpired = true;
+          _isLoading = false;
+          _apiResponse = 'Application token expired. Please update the app.';
+        });
+      }
+    } else if (errorString.contains('unauthorized') ||
+        errorString.contains('session') ||
+        errorString.contains('token')) {
+      if (mounted) {
+        setState(() {
+          _sessionExpired = true;
+          _isLoading = false;
+          _apiResponse = 'Your session has ended. Please sign in again.';
+          _countdown = 10;
+        });
+      }
+      _startLogoutCountdown();
+    } else if (errorString.contains('socket') ||
+        errorString.contains('connection') ||
+        errorString.contains('network')) {
+      if (mounted) {
+        setState(() {
+          _isConnected = false;
+          _isLoading = false;
+          _apiResponse = 'No internet connection.';
+        });
+      }
+    } else {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _apiResponse = 'Error: ${error.toString()}';
+        });
+      }
+    }
+
+    return [];
+  }
+
+  void _startLogoutCountdown() {
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_countdown > 1) {
+        if (mounted) {
+          setState(() {
+            _countdown--;
+          });
+        }
+      } else {
+        timer.cancel();
+        if (mounted) {
+          Navigator.pushAndRemoveUntil(
+            context,
+            MaterialPageRoute(builder: (context) => LoginPage()),
+            (route) => false,
+          );
+        }
+      }
     });
   }
 
@@ -1184,6 +980,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     _loadData();
   }
 
+  // -------------------- UI Methods --------------------
   void _showFilterDialog(BuildContext context) {
     String tempSelectedLocation = selectedLocation;
 
@@ -1212,28 +1009,22 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Title
-                    const Text(
+                    Text(
                       'Filter Location',
-                      style: TextStyle(
+                      style: GoogleFonts.poppins(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
                       ),
                     ),
                     const SizedBox(height: 20),
-
-                    // Location Dropdown Only
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         AnimatedFancyDropdown(
                           key: locationDropdownKey,
                           selectedValue: tempSelectedLocation,
-                          items: const [
-                            "Pallikaranai",
-                            "Siruseri",
-                          ], // Only two locations
+                          items: const ["Pallikaranai", "Siruseri"],
                           onChanged: (value) {
                             setState(() => tempSelectedLocation = value);
                           },
@@ -1244,10 +1035,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         ),
                       ],
                     ),
-
                     const Spacer(),
-
-                    // Buttons
                     Row(
                       children: [
                         Expanded(
@@ -1263,9 +1051,9 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                               ),
                               padding: const EdgeInsets.symmetric(vertical: 12),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Close',
-                              style: TextStyle(
+                              style: GoogleFonts.poppins(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 14,
                               ),
@@ -1276,12 +1064,10 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         Expanded(
                           child: ElevatedButton(
                             onPressed: () {
-                              // Update the main state with selected location
                               setState(() {
                                 selectedLocation = tempSelectedLocation;
                               });
                               Navigator.of(context).pop();
-                              // Fetch new data when filter is applied
                               _refreshData();
                             },
                             style: ElevatedButton.styleFrom(
@@ -1302,9 +1088,9 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 12,
                                 ),
-                                child: const Text(
+                                child: Text(
                                   'Apply',
-                                  style: TextStyle(
+                                  style: GoogleFonts.poppins(
                                     fontWeight: FontWeight.bold,
                                     color: Colors.white,
                                     fontSize: 14,
@@ -1328,229 +1114,368 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text("Age Wise OS Report"),
-        backgroundColor: Colors.white,
-        centerTitle: true,
-        elevation: 2,
-        actions: [
-          // Filter Button
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () => _showFilterDialog(context),
-              borderRadius: BorderRadius.circular(100),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
+    return WillPopScope(
+      onWillPop: () async {
+        if (_sessionExpired || _appTokenExpired) {
+          return false;
+        }
+        return true;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.grey.shade50,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          centerTitle: true,
+          elevation: 4,
+          shadowColor: Colors.deepPurple.withOpacity(0.1),
+          title: Text(
+            "Age Wise OS Report",
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: Colors.deepPurple,
+            ),
+          ),
+          leading: IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.deepPurple.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(Icons.arrow_back, color: Colors.deepPurple, size: 18),
+            ),
+            onPressed: _sessionExpired || _appTokenExpired
+                ? null
+                : () => Navigator.of(context).pop(),
+          ),
+          actions: [
+            Container(
+              margin: const EdgeInsets.only(right: 12),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _sessionExpired || _appTokenExpired
+                      ? null
+                      : () => _showFilterDialog(context),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.deepPurple.withOpacity(0.08),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-                      border: Border.all(
-                        color: Colors.deepPurple.withOpacity(0.3),
-                      ),
+                      color: Colors.deepPurple.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
                       Icons.filter_list_rounded,
-                      size: 20,
+                      size: 18,
                       color: Colors.deepPurple,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        body: _appTokenExpired
+            ? TokenExpiredScreen(
+                message:
+                    'Your application is outdated. For continued access, please contact your administrator to install the latest version.',
+                title: '',
+              )
+            : _sessionExpired
+            ? _buildSessionExpiredUI()
+            : !_isConnected
+            ? _buildNoInternetUI()
+            : Column(
+                children: [
+                  // Header with Location
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.deepPurple.shade600,
+                          Colors.deepPurple.shade800,
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.deepPurple.withOpacity(0.3),
+                          blurRadius: 15,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                    ),
+                    margin: const EdgeInsets.all(12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(Icons.location_on, color: Colors.white, size: 18),
+                        const SizedBox(width: 8),
+                        Text(
+                          selectedLocation,
+                          style: GoogleFonts.poppins(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // BANNER
+                  if (_showBanner &&
+                      _corporateData != null &&
+                      _insuranceData != null &&
+                      _totalData != null)
+                    ResponsiveStockMarketBanner(
+                      corporateData: _corporateData!,
+                      insuranceData: _insuranceData!,
+                      totalData: _totalData!,
+                    ),
+
+                  // TABLE
+                  Expanded(
+                    child: FutureBuilder<List<AgeWiseOsData>>(
+                      future: _futureData,
+                      builder: (context, snapshot) {
+                        if (_isLoading) {
+                          return Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(20),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(16),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.deepPurple.withOpacity(
+                                          0.1,
+                                        ),
+                                        blurRadius: 10,
+                                        offset: const Offset(0, 4),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      CircularProgressIndicator(
+                                        color: Colors.deepPurple,
+                                        strokeWidth: 3,
+                                      ),
+                                      const SizedBox(height: 16),
+                                      Text(
+                                        'Loading...',
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.deepPurple,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }
+
+                        if (snapshot.hasError || _apiResponse.isNotEmpty) {
+                          return Center(
+                            child: Container(
+                              margin: const EdgeInsets.all(20),
+                              padding: const EdgeInsets.all(24),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.red.withOpacity(0.1),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.error_outline,
+                                    size: 48,
+                                    color: Colors.red.shade400,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    _apiResponse.isNotEmpty
+                                        ? _apiResponse
+                                        : 'Error: ${snapshot.error}',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 12,
+                                      color: Colors.red,
+                                    ),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  const SizedBox(height: 20),
+                                  ElevatedButton(
+                                    onPressed: _refreshData,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.deepPurple,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 24,
+                                        vertical: 12,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Retry',
+                                      style: GoogleFonts.poppins(fontSize: 12),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+
+                        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+                          return Center(
+                            child: Container(
+                              padding: const EdgeInsets.all(24),
+                              decoration: BoxDecoration(
+                                color: Colors.white,
+                                borderRadius: BorderRadius.circular(16),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.grey.withOpacity(0.1),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 4),
+                                  ),
+                                ],
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.info_outline,
+                                    size: 48,
+                                    color: Colors.blue,
+                                  ),
+                                  const SizedBox(height: 16),
+                                  Text(
+                                    'No data available',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 14,
+                                      color: Colors.grey,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 16),
+                                  ElevatedButton(
+                                    onPressed: _refreshData,
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.deepPurple,
+                                      foregroundColor: Colors.white,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 24,
+                                        vertical: 12,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(10),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      'Retry',
+                                      style: GoogleFonts.poppins(fontSize: 12),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }
+
+                        final data = snapshot.data!;
+
+                        final corporateData = data.firstWhere(
+                          (e) => e.companyType == 'Corporate',
+                          orElse: () => AgeWiseOsData(
+                            companyType: 'Corporate',
+                            below30: 0,
+                            below60: 0,
+                            below90: 0,
+                            below120: 0,
+                            above120: 0,
+                            totalOs: 0,
+                            onAccount: 0,
+                            netOs: 0,
+                          ),
+                        );
+
+                        final insuranceData = data.firstWhere(
+                          (e) => e.companyType == 'Insurance',
+                          orElse: () => AgeWiseOsData(
+                            companyType: 'Insurance',
+                            below30: 0,
+                            below60: 0,
+                            below90: 0,
+                            below120: 0,
+                            above120: 0,
+                            totalOs: 0,
+                            onAccount: 0,
+                            netOs: 0,
+                          ),
+                        );
+
+                        final totalData = data.firstWhere(
+                          (e) => e.companyType == 'Total',
+                          orElse: () => AgeWiseOsData(
+                            companyType: 'Total',
+                            below30: 0,
+                            below60: 0,
+                            below90: 0,
+                            below120: 0,
+                            above120: 0,
+                            totalOs: 0,
+                            onAccount: 0,
+                            netOs: 0,
+                          ),
+                        );
+
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!_showBanner) {
+                            setState(() {
+                              _corporateData = corporateData;
+                              _insuranceData = insuranceData;
+                              _totalData = totalData;
+                              _showBanner = true;
+                            });
+                          }
+                        });
+
+                        return _buildFixedColumnTable(
+                          corporateData,
+                          insuranceData,
+                          totalData,
+                        );
+                      },
                     ),
                   ),
                 ],
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Column(
-        children: [
-          // Header with Location
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.deepPurple,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            margin: const EdgeInsets.all(12),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(Icons.location_on, color: Colors.white, size: 18),
-                const SizedBox(width: 8),
-                Text(
-                  selectedLocation,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: FutureBuilder<List<AgeWiseOsData>>(
-              future: _futureData,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircularProgressIndicator(),
-                        SizedBox(height: 16),
-                        Text('Loading ...'),
-                      ],
-                    ),
-                  );
-                }
-
-                if (snapshot.hasError) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.error_outline,
-                          color: Colors.red,
-                          size: 64,
-                        ),
-                        const SizedBox(height: 16),
-                        Text(
-                          'Error: ${snapshot.error}',
-                          style: const TextStyle(
-                            color: Colors.red,
-                            fontSize: 16,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: _refreshData,
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                  return Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(
-                          Icons.info_outline,
-                          color: Colors.blue,
-                          size: 64,
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          'No data available',
-                          style: TextStyle(fontSize: 16),
-                        ),
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: _refreshData,
-                          child: const Text('Retry'),
-                        ),
-                      ],
-                    ),
-                  );
-                }
-
-                final data = snapshot.data!;
-
-                // Find data for each company type
-                final corporateData = data.firstWhere(
-                  (e) => e.companyType == 'Corporate',
-                  orElse: () => AgeWiseOsData(
-                    companyType: 'Corporate',
-                    below30: 0,
-                    below60: 0,
-                    below90: 0,
-                    below120: 0,
-                    above120: 0,
-                    totalOs: 0,
-                    onAccount: 0,
-                    netOs: 0,
-                  ),
-                );
-
-                final insuranceData = data.firstWhere(
-                  (e) => e.companyType == 'Insurance',
-                  orElse: () => AgeWiseOsData(
-                    companyType: 'Insurance',
-                    below30: 0,
-                    below60: 0,
-                    below90: 0,
-                    below120: 0,
-                    above120: 0,
-                    totalOs: 0,
-                    onAccount: 0,
-                    netOs: 0,
-                  ),
-                );
-
-                final totalData = data.firstWhere(
-                  (e) => e.companyType == 'Total',
-                  orElse: () => AgeWiseOsData(
-                    companyType: 'Total',
-                    below30: 0,
-                    below60: 0,
-                    below90: 0,
-                    below120: 0,
-                    above120: 0,
-                    totalOs: 0,
-                    onAccount: 0,
-                    netOs: 0,
-                  ),
-                );
-
-                // Store data for banner
-                WidgetsBinding.instance.addPostFrameCallback((_) {
-                  if (!_showBanner) {
-                    setState(() {
-                      _corporateData = corporateData;
-                      _insuranceData = insuranceData;
-                      _totalData = totalData;
-                      _showBanner = true;
-                    });
-                  }
-                });
-
-                return _buildFixedColumnTable(
-                  corporateData,
-                  insuranceData,
-                  totalData,
-                );
-              },
-            ),
-          ),
-
-          // Add the banner at the bottom
-          if (_showBanner &&
-              _corporateData != null &&
-              _insuranceData != null &&
-              _totalData != null)
-            ResponsiveStockMarketBanner(
-              corporateData: _corporateData!,
-              insuranceData: _insuranceData!,
-              totalData: _totalData!,
-            ),
-        ],
       ),
     );
   }
@@ -1572,138 +1497,336 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
       ['Net OS', corporate.netOs, insurance.netOs, total.netOs],
     ];
 
-    // ✅ INCREASED WIDTHS for better display
     final double screenWidth = MediaQuery.of(context).size.width;
-    final double ageColumnWidth =
-        screenWidth * 0.35; // 35% of screen width for Age column
-    final double dataColumnWidth =
-        screenWidth * 0.35; // 35% of screen width for data columns
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        scrollDirection: Axis.vertical,
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // ✅ FIXED AGE COLUMN (Increased width - NOT SCROLLABLE)
-            Container(
-              width: ageColumnWidth,
-              decoration: BoxDecoration(
-                border: Border(
-                  right: BorderSide(color: Colors.grey.shade400, width: 2),
-                ),
+    // ADJUSTED: Reduced age column width from 0.45 to 0.38
+    final double ageColumnWidth = screenWidth * 0.38;
+    final double dataColumnWidth = 160.0;
+
+    // ADJUSTED: Reduced row heights for compact table
+    final double headerRowHeight = 44.0;
+    final double dataRowHeight = 38.0;
+
+    // ADJUSTED: Calculate exact table height without extra space
+    final double totalTableHeight =
+        headerRowHeight + (dataRowHeight * rows.length);
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      height: totalTableHeight, // Fixed height to prevent extra space
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withOpacity(0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // FIXED AGE COLUMN - Reduced width
+          Container(
+            width: ageColumnWidth,
+            decoration: BoxDecoration(
+              border: Border(
+                right: BorderSide(color: Colors.grey.shade400, width: 2),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Header for Age column
-                  Container(
-                    width: ageColumnWidth,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 16,
-                      horizontal: 12,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(16),
+                bottomLeft: Radius.circular(16),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header for Age column
+                Container(
+                  width: ageColumnWidth,
+                  height: headerRowHeight,
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(16),
                     ),
-                    decoration: BoxDecoration(
-                      color: Colors.blue.shade100,
-                      border: Border.all(color: Colors.grey.shade300),
-                    ),
-                    child: const Text(
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
                       'Age',
                       textAlign: TextAlign.left,
-                      style: TextStyle(
+                      style: GoogleFonts.poppins(
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
-                        fontSize: 16,
+                        fontSize: 14,
                       ),
                     ),
                   ),
-                  // Age rows
-                  ...rows.map(
-                    (row) => Container(
-                      width: ageColumnWidth,
-                      padding: const EdgeInsets.symmetric(
-                        vertical: 14,
-                        horizontal: 12,
+                ),
+                // Age rows
+                ...rows.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final row = entry.value;
+                  final isLastRow = index == rows.length - 1;
+
+                  return Container(
+                    width: ageColumnWidth,
+                    height: dataRowHeight,
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 10,
+                      horizontal: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        bottom: isLastRow
+                            ? BorderSide.none
+                            : BorderSide(color: Colors.grey.shade300),
+                        right: BorderSide(color: Colors.grey.shade300),
                       ),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.grey.shade300),
-                        color: row[0] == 'Net OS'
-                            ? Colors.green.shade100
-                            : Colors.transparent,
-                      ),
+                      color: row[0] == 'Net OS'
+                          ? Colors.green.shade100
+                          : (row[0] == 'GT' || row[0] == 'On Account'
+                                ? Colors.grey.shade50
+                                : Colors.white),
+                      borderRadius: isLastRow
+                          ? const BorderRadius.only(
+                              bottomLeft: Radius.circular(16),
+                            )
+                          : null,
+                    ),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
                       child: Text(
                         row[0] as String,
                         textAlign: TextAlign.left,
-                        style: TextStyle(
+                        style: GoogleFonts.poppins(
                           fontWeight: row[0] == 'Net OS'
                               ? FontWeight.bold
                               : FontWeight.w500,
-                          fontSize: 15,
+                          fontSize: 12,
                           color: row[0] == 'Net OS'
                               ? Colors.green.shade900
                               : Colors.black87,
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  );
+                }),
+              ],
             ),
+          ),
 
-            // ✅ SCROLLABLE DATA COLUMNS (Corporate, Insurance, Total)
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: dataColumnWidth * 3, // Total width for 3 columns
-                  child: Table(
-                    border: TableBorder.all(
-                      color: Colors.grey.shade300,
-                      width: 1,
-                    ),
-                    defaultColumnWidth: FixedColumnWidth(dataColumnWidth),
-                    children: [
-                      // Header Row
-                      TableRow(
-                        decoration: BoxDecoration(color: Colors.blue.shade100),
+          // SCROLLABLE DATA COLUMNS
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: SizedBox(
+                width: dataColumnWidth * 3,
+                child: Column(
+                  children: [
+                    // Header Row
+                    Container(
+                      height: headerRowHeight,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade100,
+                        borderRadius: const BorderRadius.only(
+                          topRight: Radius.circular(16),
+                        ),
+                      ),
+                      child: Row(
                         children: [
-                          _buildHeaderCell('Corporate', width: dataColumnWidth),
-                          _buildHeaderCell('Insurance', width: dataColumnWidth),
-                          _buildHeaderCell('Total', width: dataColumnWidth),
+                          _buildHeaderCell(
+                            'Corporate',
+                            width: dataColumnWidth,
+                            height: headerRowHeight,
+                          ),
+                          _buildHeaderCell(
+                            'Insurance',
+                            width: dataColumnWidth,
+                            height: headerRowHeight,
+                          ),
+                          _buildHeaderCell(
+                            'Total',
+                            width: dataColumnWidth,
+                            height: headerRowHeight,
+                            isLastColumn: true,
+                          ),
                         ],
                       ),
-                      // Data Rows
-                      ...rows.map(
-                        (row) => TableRow(
-                          decoration: BoxDecoration(
-                            color: row[0] == 'Net OS'
-                                ? Colors.green.shade50
-                                : (row[0] == 'GT' || row[0] == 'On Account'
-                                      ? Colors.grey.shade50
-                                      : Colors.white),
-                          ),
+                    ),
+                    // Data Rows
+                    ...rows.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final row = entry.value;
+                      final isLastRow = index == rows.length - 1;
+
+                      return Container(
+                        height: dataRowHeight,
+                        decoration: BoxDecoration(
+                          color: row[0] == 'Net OS'
+                              ? Colors.green.shade50
+                              : (row[0] == 'GT' || row[0] == 'On Account'
+                                    ? Colors.grey.shade50
+                                    : Colors.white),
+                          borderRadius: isLastRow
+                              ? const BorderRadius.only(
+                                  bottomRight: Radius.circular(16),
+                                )
+                              : null,
+                        ),
+                        child: Row(
                           children: [
                             _buildDataCell(
                               corporate.formatCurrency(row[1] as double),
                               width: dataColumnWidth,
+                              height: dataRowHeight,
                               isBold: row[0] == 'Net OS',
                             ),
                             _buildDataCell(
                               insurance.formatCurrency(row[2] as double),
                               width: dataColumnWidth,
+                              height: dataRowHeight,
                               isBold: row[0] == 'Net OS',
                             ),
                             _buildDataCell(
                               total.formatCurrency(row[3] as double),
                               width: dataColumnWidth,
+                              height: dataRowHeight,
                               isBold: row[0] == 'Net OS',
+                              isLastColumn: true,
+                              isLastRow: isLastRow,
                             ),
                           ],
                         ),
-                      ),
-                    ],
-                  ),
+                      );
+                    }),
+                  ],
                 ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ---------- CELL WIDGETS ----------
+  Widget _buildHeaderCell(
+    String text, {
+    double width = 160,
+    double height = 50,
+    bool isLastColumn = false,
+  }) {
+    return Container(
+      width: width,
+      height: height,
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+      decoration: BoxDecoration(
+        border: Border(
+          right: isLastColumn
+              ? BorderSide.none
+              : BorderSide(color: Colors.grey.shade300),
+          bottom: BorderSide(color: Colors.grey.shade300),
+        ),
+      ),
+      child: Align(
+        alignment: Alignment.center,
+        child: Text(
+          text,
+          textAlign: TextAlign.center,
+          style: GoogleFonts.poppins(
+            fontWeight: FontWeight.bold,
+            color: Colors.black87,
+            fontSize: 14,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDataCell(
+    String text, {
+    double width = 160,
+    double height = 45,
+    bool isBold = false,
+    bool isLastColumn = false,
+    bool isLastRow = false,
+  }) {
+    return Container(
+      width: width,
+      height: height,
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+      decoration: BoxDecoration(
+        border: Border(
+          right: isLastColumn
+              ? BorderSide.none
+              : BorderSide(color: Colors.grey.shade300),
+          bottom: isLastRow
+              ? BorderSide.none
+              : BorderSide(color: Colors.grey.shade300, width: 0.5),
+        ),
+      ),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: Text(
+          text.isEmpty ? '0' : text,
+          textAlign: TextAlign.right,
+          style: GoogleFonts.poppins(
+            fontSize: 12,
+            fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
+            color: isBold ? Colors.green.shade900 : Colors.black87,
+          ),
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
+
+  // ---------- ERROR UI WIDGETS ----------
+  Widget _buildSessionExpiredUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildReLoginImage(),
+            const SizedBox(height: 12),
+            const Text(
+              "Your session has ended. Please sign in again to continue using the app.",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 20),
+            RichText(
+              text: TextSpan(
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
+                children: [
+                  const TextSpan(
+                    text: "Automatically redirecting to login page in ",
+                  ),
+                  TextSpan(
+                    text: "$_countdown seconds..",
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ],
               ),
             ),
           ],
@@ -1712,47 +1835,73 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     );
   }
 
-  // ---------- CELL WIDGETS ----------
-  Widget _buildHeaderCell(String text, {double width = 150}) {
-    return Container(
-      width: width,
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 8),
-      decoration: BoxDecoration(
-        color: Colors.blue.shade100,
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: Text(
-        text,
-        textAlign: TextAlign.center,
-        style: const TextStyle(
-          fontWeight: FontWeight.bold,
-          color: Colors.black87,
-          fontSize: 16,
+  Widget _buildNoInternetUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildNoInternetImage(),
+            const SizedBox(height: 12),
+            const Text(
+              "No internet connection",
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              "Please check your connection and try again",
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: Colors.grey),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _refreshData,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepPurple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                elevation: 2,
+              ),
+              child: const Text(
+                "Retry",
+                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildDataCell(
-    String text, {
-    double width = 150,
-    bool isBold = false,
-  }) {
-    return Container(
-      width: width,
-      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
-      decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey.shade300),
-      ),
-      child: Text(
-        text.isEmpty ? '0' : text, // Show '0' if empty
-        textAlign: TextAlign.right,
-        style: TextStyle(
-          fontSize: 15,
-          fontWeight: isBold ? FontWeight.bold : FontWeight.w500,
-          color: isBold ? Colors.green.shade900 : Colors.black87,
+  Widget _buildReLoginImage() {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.35,
+      width: MediaQuery.of(context).size.width,
+      child: Image.asset("assets/images/re-login.jpg"),
+    );
+  }
+
+  Widget _buildNoInternetImage() {
+    return Center(
+      child: SizedBox(
+        child: Image.asset(
+          "assets/images/no-internet.jpg",
+          height: 200,
+          width: 200,
+          fit: BoxFit.contain,
         ),
-        overflow: TextOverflow.ellipsis,
       ),
     );
   }
@@ -1835,7 +1984,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
         _showOverlay();
         _controller.forward();
         widget.onExpand();
-        // Close other dropdowns
         for (var key in widget.otherDropdownKeys) {
           key.currentState?.collapse();
         }
@@ -1856,7 +2004,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
       builder: (context) => GestureDetector(
         behavior: HitTestBehavior.translucent,
         onTap: () {
-          // Close dropdown when tapping outside
           collapse();
         },
         child: Container(
@@ -1865,7 +2012,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
           height: MediaQuery.of(context).size.height,
           child: Stack(
             children: [
-              // Dropdown content positioned using CompositedTransformFollower
               Positioned(
                 left: 0,
                 top: 0,
@@ -1930,17 +2076,14 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     final dropdownHeight = visibleItems * itemHeight;
 
     return GestureDetector(
-      onTap: () {}, // Prevent closing when tapping on dropdown content
+      onTap: () {},
       child: SizeTransition(
         sizeFactor: _expandAnimation,
         axisAlignment: -1.0,
         child: FadeTransition(
           opacity: _opacityAnimation,
           child: Container(
-            // ✅ FIXED: Changed from 40% to 100% of parent container width
-            width:
-                MediaQuery.of(context).size.width * 0.8 -
-                32, // Account for dialog padding
+            width: MediaQuery.of(context).size.width * 0.8 - 32,
             height: dropdownHeight,
             decoration: BoxDecoration(
               color: Colors.white,
@@ -1977,7 +2120,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                               Expanded(
                                 child: Text(
                                   item,
-                                  style: TextStyle(
+                                  style: GoogleFonts.poppins(
                                     fontSize: 10,
                                     fontWeight: isSelected
                                         ? FontWeight.w600
@@ -2018,7 +2161,6 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Dropdown box
           GestureDetector(
             onTap: _handleTap,
             child: AnimatedContainer(
@@ -2044,7 +2186,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                   Expanded(
                     child: Text(
                       _selected ?? 'Select...',
-                      style: TextStyle(
+                      style: GoogleFonts.poppins(
                         fontSize: 9,
                         fontWeight: FontWeight.w500,
                         color: hasValue ? Colors.black : Colors.grey,
@@ -2064,15 +2206,13 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
               ),
             ),
           ),
-
-          // Error text
           if (widget.errorText != null) ...[
             const SizedBox(height: 3),
             Padding(
               padding: const EdgeInsets.only(left: 12),
               child: Text(
                 widget.errorText!,
-                style: TextStyle(fontSize: 10, color: Colors.red),
+                style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
               ),
             ),
           ],

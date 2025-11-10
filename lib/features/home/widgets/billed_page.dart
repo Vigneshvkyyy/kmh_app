@@ -2,7 +2,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:http/http.dart' as http;
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
 import 'dart:convert';
@@ -98,7 +97,7 @@ class _BilledPageState extends State<BilledPage> {
 
     try {
       // CORRECTED: Use the first part of the year (2025 from "2025-2026")
-      final year = selectedYear.split('-')[0];
+      final year = selectedYear.split('-')[1];
       final locationCode = locationCodes[selectedLocation] ?? "300300";
 
       // Get the correct API endpoint based on bottom nav index
@@ -121,7 +120,7 @@ class _BilledPageState extends State<BilledPage> {
 
       Map<String, String> queryParams = {
         "repYear": year,
-        "repMonth": "10", // 0 for all months
+        "repMonth": "0", // 0 for all months
         "locationid": locationCode,
       };
       Map<String, String> headers = {

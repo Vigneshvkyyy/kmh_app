@@ -1,17 +1,19 @@
 // ignore_for_file: deprecated_member_use, unnecessary_null_comparison
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
+import 'package:kmh_my_app/features/auth/pages/login.dart';
 import 'dart:ui' as ui;
-
 import 'package:kmh_my_app/features/home/widgets/pharmacy_next_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 
 class PharmacyPage extends StatefulWidget {
   const PharmacyPage({super.key});
@@ -31,6 +33,10 @@ class _PharmacyPageState extends State<PharmacyPage> {
   List<PharmacyData> pharmacyData = [];
   bool isLoading = true;
   String errorMessage = '';
+  bool _sessionExpired = false;
+  bool _appTokenExpired = false;
+  int _countdown = 10;
+  Timer? _countdownTimer;
 
   // Temporary variables for filter dialog
   String _tempSelectedLocation = "Pallikaranai";
@@ -84,10 +90,18 @@ class _PharmacyPageState extends State<PharmacyPage> {
     _fetchPharmacyData();
   }
 
+  @override
+  void dispose() {
+    _countdownTimer?.cancel();
+    super.dispose();
+  }
+
   Future<void> _fetchPharmacyData() async {
     setState(() {
       isLoading = true;
       errorMessage = '';
+      _sessionExpired = false;
+      _appTokenExpired = false;
     });
 
     try {
@@ -129,6 +143,43 @@ class _PharmacyPageState extends State<PharmacyPage> {
           pharmacyData = parsedData;
           isLoading = false;
         });
+      } else if (resp.statusCode == 401 || resp.statusCode == 403) {
+        // Handle token expiration
+        final responseBody = resp.responce.toString().toLowerCase();
+
+        if (responseBody.contains('invalid application token') ||
+            responseBody.contains('app token') ||
+            responseBody.contains('application token')) {
+          setState(() {
+            _appTokenExpired = true;
+            isLoading = false;
+            errorMessage = 'Application token expired. Please update the app.';
+          });
+        } else {
+          // User token expiration
+          setState(() {
+            _sessionExpired = true;
+            isLoading = false;
+            errorMessage = 'Your session has ended. Please sign in again.';
+            _countdown = 10;
+          });
+
+          _countdownTimer?.cancel();
+          _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+            if (_countdown > 1) {
+              setState(() {
+                _countdown--;
+              });
+            } else {
+              timer.cancel();
+              Navigator.pushAndRemoveUntil(
+                context,
+                MaterialPageRoute(builder: (context) => LoginPage()),
+                (route) => false,
+              );
+            }
+          });
+        }
       } else {
         throw Exception('Failed to load data: ${resp.statusCode}');
       }
@@ -195,7 +246,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
   }
 
   void _onLocationCellClicked(String location, PharmacyData data) {
-    if (!data.isSummary) {
+    if (!data.isSummary && !_sessionExpired && !_appTokenExpired) {
       Navigator.push(
         context,
         MaterialPageRoute(
@@ -212,177 +263,17 @@ class _PharmacyPageState extends State<PharmacyPage> {
     }
   }
 
-  void _showMonthPickerDialog(BuildContext context) {
-    String tempMonth = _tempSelectedMonth;
-    String tempMonthName = _tempSelectedMonthName;
-
-    showDialog(
-      context: context,
-      barrierDismissible: true, // Allow closing when tapping outside
-      builder: (context) => StatefulBuilder(
-        builder: (context, setState) {
-          return Dialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.6,
-                minHeight: 400,
-                minWidth: MediaQuery.of(context).size.width * 0.8,
-                maxWidth: MediaQuery.of(context).size.width * 0.8,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Select Month',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.deepPurple.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        'Year: $_tempSelectedYear',
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.deepPurple,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
-                    Expanded(
-                      child: GridView.builder(
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              crossAxisSpacing: 8,
-                              mainAxisSpacing: 8,
-                              childAspectRatio: 1.5,
-                            ),
-                        itemCount: months.length,
-                        itemBuilder: (context, index) {
-                          final monthData = months[index];
-                          final isSelected = tempMonth == monthData["number"];
-
-                          return GestureDetector(
-                            onTap: () {
-                              setState(() {
-                                tempMonth = monthData["number"]!;
-                                tempMonthName = monthData["name"]!;
-                              });
-                              Navigator.of(context).pop();
-
-                              // Update temp variables but don't call API yet
-                              setState(() {
-                                _tempSelectedMonth = tempMonth;
-                                _tempSelectedMonthName = tempMonthName;
-                              });
-                            },
-                            child: Container(
-                              decoration: BoxDecoration(
-                                color: isSelected
-                                    ? Colors.deepPurple
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: isSelected
-                                      ? Colors.deepPurple
-                                      : Colors.grey.shade300,
-                                  width: isSelected ? 2 : 1,
-                                ),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withOpacity(0.1),
-                                    blurRadius: 4,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ],
-                              ),
-                              child: Center(
-                                child: Text(
-                                  monthData["name"]!,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: isSelected
-                                        ? Colors.white
-                                        : Colors.black87,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-
-                    const SizedBox(height: 16),
-
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.deepPurple,
-                          side: BorderSide(color: Colors.deepPurple.shade200),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 12),
-                        ),
-                        child: const Text(
-                          'Close',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
   void _showFilterDialog(BuildContext context) {
-    // Initialize temp variables with current values
     _tempSelectedLocation = selectedLocation;
     _tempSelectedYear = selectedYear;
     _tempSelectedMonth = selectedMonth;
     _tempSelectedMonthName = selectedMonthName;
 
-    final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
-    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
-        GlobalKey();
-
     showDialog(
       context: context,
       barrierDismissible: true,
       builder: (context) => StatefulBuilder(
-        builder: (context, setState) {
+        builder: (context, setDialogState) {
           return Dialog(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
@@ -390,10 +281,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
             child: Container(
               width: MediaQuery.of(context).size.width * 0.9,
               constraints: BoxConstraints(
-                maxHeight:
-                    MediaQuery.of(context).size.height *
-                    0.7, // Increased maxHeight
-                minHeight: 320, // Slightly increased minHeight
+                maxHeight: MediaQuery.of(context).size.height * 0.6,
               ),
               child: Padding(
                 padding: const EdgeInsets.all(20),
@@ -401,10 +289,9 @@ class _PharmacyPageState extends State<PharmacyPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Title
-                    const Text(
+                    Text(
                       'Filter',
-                      style: TextStyle(
+                      style: GoogleFonts.poppins(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                         color: Colors.black87,
@@ -416,30 +303,46 @@ class _PharmacyPageState extends State<PharmacyPage> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Location',
-                          style: TextStyle(
+                          style: GoogleFonts.poppins(
                             fontWeight: FontWeight.w600,
                             color: Colors.black87,
                             fontSize: 14,
                           ),
                         ),
                         const SizedBox(height: 8),
-                        SizedBox(
-                          width: double.infinity, // Full width
-                          child: AnimatedFancyDropdown(
-                            key: locationDropdownKey,
-                            selectedValue: _tempSelectedLocation,
-                            items: const ["Pallikaranai", "Adyar", "Siruseri"],
-                            onChanged: (value) {
-                              setState(() => _tempSelectedLocation = value);
+                        Container(
+                          height: 50,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedLocation,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: locationCodes.keys.map((String location) {
+                              return DropdownMenuItem<String>(
+                                value: location,
+                                child: Text(
+                                  location,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                setDialogState(() {
+                                  _tempSelectedLocation = newValue;
+                                });
+                              }
                             },
-                            isExpanded: false,
-                            onExpand: () {
-                              yearDropdownKey.currentState?.collapse();
-                            },
-                            otherDropdownKeys: [yearDropdownKey],
-                            maxDropdownHeight: 120,
                           ),
                         ),
                       ],
@@ -450,94 +353,112 @@ class _PharmacyPageState extends State<PharmacyPage> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Year',
-                          style: TextStyle(
+                          style: GoogleFonts.poppins(
                             fontWeight: FontWeight.w600,
                             color: Colors.black87,
                             fontSize: 14,
                           ),
                         ),
                         const SizedBox(height: 8),
-                        SizedBox(
-                          width: double.infinity, // Full width
-                          child: AnimatedFancyDropdown(
-                            key: yearDropdownKey,
-                            selectedValue: _tempSelectedYear,
-                            items: years,
-                            onChanged: (value) {
-                              setState(() {
-                                _tempSelectedYear = value;
-                              });
+                        Container(
+                          height: 50,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedYear,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: years.map((String year) {
+                              return DropdownMenuItem<String>(
+                                value: year,
+                                child: Text(
+                                  year,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                setDialogState(() {
+                                  _tempSelectedYear = newValue;
+                                });
+                              }
                             },
-                            isExpanded: false,
-                            onExpand: () {
-                              locationDropdownKey.currentState?.collapse();
-                            },
-                            otherDropdownKeys: [locationDropdownKey],
-                            maxDropdownHeight: 120,
                           ),
                         ),
                       ],
                     ),
                     const SizedBox(height: 16),
 
-                    // Month Selection
+                    // Month Dropdown
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
+                        Text(
                           'Month',
-                          style: TextStyle(
+                          style: GoogleFonts.poppins(
                             fontWeight: FontWeight.w600,
                             color: Colors.black87,
                             fontSize: 14,
                           ),
                         ),
                         const SizedBox(height: 8),
-                        GestureDetector(
-                          onTap: () {
-                            _showMonthPickerDialog(context);
-                          },
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 14,
-                            ),
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: Colors.grey.shade400,
-                                width: 1,
+                        Container(
+                          height: 50,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedMonth.isEmpty
+                                ? null
+                                : _tempSelectedMonth,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            hint: Text(
+                              'Select Month',
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                color: Colors.grey,
+                                fontWeight: FontWeight.w500,
                               ),
-                              color: Colors.white,
                             ),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    _tempSelectedMonthName.isEmpty
-                                        ? 'Select Month'
-                                        : _tempSelectedMonthName,
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 14,
-                                      fontWeight: _tempSelectedMonthName.isEmpty
-                                          ? FontWeight.normal
-                                          : FontWeight.w600,
-                                      color: _tempSelectedMonthName.isEmpty
-                                          ? Colors.grey
-                                          : Colors.black87,
-                                    ),
+                            items: months.map((Map<String, String> month) {
+                              return DropdownMenuItem<String>(
+                                value: month["number"],
+                                child: Text(
+                                  month["name"]!,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w500,
                                   ),
                                 ),
-                                Icon(
-                                  Icons.calendar_month,
-                                  size: 20,
-                                  color: Colors.grey.shade600,
-                                ),
-                              ],
-                            ),
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                final selectedMonthData = months.firstWhere(
+                                  (month) => month["number"] == newValue,
+                                  orElse: () => {"name": "", "number": ""},
+                                );
+                                setDialogState(() {
+                                  _tempSelectedMonth = newValue;
+                                  _tempSelectedMonthName =
+                                      selectedMonthData["name"]!;
+                                });
+                              }
+                            },
                           ),
                         ),
                       ],
@@ -562,9 +483,9 @@ class _PharmacyPageState extends State<PharmacyPage> {
                               ),
                               padding: const EdgeInsets.symmetric(vertical: 12),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Cancel',
-                              style: TextStyle(
+                              style: GoogleFonts.poppins(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 14,
                               ),
@@ -575,7 +496,16 @@ class _PharmacyPageState extends State<PharmacyPage> {
                         Expanded(
                           child: ElevatedButton(
                             onPressed: () {
-                              // Update the main state with selected values
+                              if (_tempSelectedMonth.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Please select a month'),
+                                    duration: Duration(seconds: 2),
+                                  ),
+                                );
+                                return;
+                              }
+
                               setState(() {
                                 selectedLocation = _tempSelectedLocation;
                                 selectedYear = _tempSelectedYear;
@@ -583,7 +513,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
                                 selectedMonthName = _tempSelectedMonthName;
                               });
                               Navigator.of(context).pop();
-                              // Fetch new data only when Apply is clicked
                               _fetchPharmacyData();
                             },
                             style: ElevatedButton.styleFrom(
@@ -596,9 +525,9 @@ class _PharmacyPageState extends State<PharmacyPage> {
                               elevation: 3,
                               shadowColor: Colors.deepPurple.withOpacity(0.2),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Apply',
-                              style: TextStyle(
+                              style: GoogleFonts.poppins(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 14,
                               ),
@@ -617,479 +546,342 @@ class _PharmacyPageState extends State<PharmacyPage> {
     );
   }
 
+  Widget _buildLoadingState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.deepPurple.withOpacity(0.1),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircularProgressIndicator(
+                  color: Colors.deepPurple,
+                  strokeWidth: 3,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Loading...',
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.deepPurple,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorState() {
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.red.withOpacity(0.1),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.error_outline, size: 48, color: Colors.red.shade400),
+            const SizedBox(height: 16),
+            Text(
+              errorMessage,
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                color: Colors.red,
+                fontWeight: FontWeight.w500,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _fetchPharmacyData,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepPurple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              child: Text(
+                'Retry',
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.grey.withOpacity(0.1),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.inbox_outlined, size: 48, color: Colors.grey.shade400),
+            const SizedBox(height: 16),
+            Text(
+              'No data available',
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                color: Colors.grey,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSessionExpiredUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildReLoginImage(),
+            const SizedBox(height: 12),
+            Text(
+              "Your session has ended. Please sign in again to continue using the app.",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 20),
+            RichText(
+              text: TextSpan(
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
+                children: [
+                  const TextSpan(
+                    text: "Automatically redirecting to login page in ",
+                  ),
+                  TextSpan(
+                    text: "$_countdown seconds..",
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReLoginImage() {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.35,
+      width: MediaQuery.of(context).size.width,
+      child: Image.asset("assets/images/re-login.jpg"),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenSize = MediaQuery.of(context).size;
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        centerTitle: true,
-        elevation: 3,
-        title: const Text(
-          'Pharmacy',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            fontSize: 14,
-            color: Colors.black,
-          ),
-        ),
-        actions: [
-          IconButton(
-            tooltip: "Rotate View",
-            icon: Icon(
-              isHorizontalView
-                  ? Icons.screen_rotation_alt
-                  : Icons.screen_rotation,
+    return WillPopScope(
+      onWillPop: () async {
+        if (_sessionExpired || _appTokenExpired) {
+          return false;
+        }
+        return true;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.grey.shade50,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          centerTitle: true,
+          elevation: 4,
+          shadowColor: Colors.deepPurple.withOpacity(0.1),
+          title: Text(
+            'Pharmacy',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
               color: Colors.deepPurple,
-              size: 20,
             ),
-            onPressed: () {
-              setState(() {
-                isHorizontalView = !isHorizontalView;
-              });
-            },
           ),
-          Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: () => _showFilterDialog(context),
-              borderRadius: BorderRadius.circular(100),
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(4),
+          leading: IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.deepPurple.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(Icons.arrow_back, color: Colors.deepPurple, size: 18),
+            ),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+          actions: [
+            Container(
+              margin: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                icon: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: Colors.deepPurple.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    isHorizontalView
+                        ? Icons.screen_rotation_outlined
+                        : Icons.screen_rotation_outlined,
+                    color: Colors.deepPurple,
+                    size: 18,
+                  ),
+                ),
+                onPressed: _sessionExpired || _appTokenExpired
+                    ? null
+                    : () =>
+                          setState(() => isHorizontalView = !isHorizontalView),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.only(right: 12),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _sessionExpired || _appTokenExpired
+                      ? null
+                      : () => _showFilterDialog(context),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.deepPurple.withOpacity(0.08),
-                          blurRadius: 4,
-                          offset: const Offset(0, 1),
-                        ),
-                      ],
-                      border: Border.all(
-                        color: Colors.deepPurple.withOpacity(0.3),
-                      ),
+                      color: Colors.deepPurple.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
                       Icons.filter_list_rounded,
-                      size: 20,
+                      size: 18,
                       color: Colors.deepPurple,
                     ),
                   ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: AnimatedSwitcher(
-        duration: 500.ms,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.1),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
-          ),
-        ),
-        child: isLoading
-            ? const Center(
-                child: CircularProgressIndicator(
-                  color: Colors.deepPurple,
-                  strokeWidth: 2,
                 ),
-              )
-            : errorMessage.isNotEmpty
-            ? Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      errorMessage,
-                      style: const TextStyle(color: Colors.red, fontSize: 12),
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 12),
-                    ElevatedButton(
-                      onPressed: _fetchPharmacyData,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                      ),
-                      child: const Text(
-                        'Retry',
-                        style: TextStyle(fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              )
-            : pharmacyData.isEmpty
-            ? const Center(
-                child: Text(
-                  'No data available',
-                  style: TextStyle(fontSize: 14, color: Colors.grey),
-                ),
-              )
-            : isHorizontalView
-            ? SizedBox(
-                key: ValueKey(
-                  "horizontal_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
-                ),
-                width: screenSize.width,
-                height: screenSize.height,
-                child: RotatedBox(
-                  quarterTurns: 1,
-                  child: SizedBox(
-                    width: screenSize.height,
-                    height: screenSize.width,
-                    child: PharmacyStyleTable(
-                      pharmacyData: pharmacyData,
-                      selectedYear: selectedYear,
-                      selectedLocation: selectedLocation,
-                      currentMonthName: selectedMonthName,
-                      isHorizontalView: true,
-                      screenSize: screenSize,
-                      onLocationCellClicked: _onLocationCellClicked,
-                    ),
-                  ),
-                ),
-              )
-            : PharmacyStyleTable(
-                key: ValueKey(
-                  "vertical_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
-                ),
-                pharmacyData: pharmacyData,
-                selectedYear: selectedYear,
-                selectedLocation: selectedLocation,
-                currentMonthName: selectedMonthName,
-                isHorizontalView: false,
-                screenSize: screenSize,
-                onLocationCellClicked: _onLocationCellClicked,
-              ),
-      ),
-    );
-  }
-}
-
-class AnimatedFancyDropdown extends StatefulWidget {
-  final String? selectedValue;
-  final List<String> items;
-  final Function(String) onChanged;
-  final String? errorText;
-  final bool isExpanded;
-  final VoidCallback onExpand;
-  final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
-  final double maxDropdownHeight;
-
-  const AnimatedFancyDropdown({
-    super.key,
-    required this.selectedValue,
-    required this.items,
-    required this.onChanged,
-    required this.isExpanded,
-    required this.onExpand,
-    this.errorText,
-    this.otherDropdownKeys = const [],
-    this.maxDropdownHeight = 150,
-  });
-
-  @override
-  State<AnimatedFancyDropdown> createState() => _AnimatedFancyDropdownState();
-}
-
-class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _expandAnimation;
-  late Animation<double> _opacityAnimation;
-
-  String? _selected;
-  bool _isExpanded = false;
-  OverlayEntry? _overlayEntry;
-  final LayerLink _layerLink = LayerLink();
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = widget.selectedValue;
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 250),
-    );
-
-    _expandAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
-
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
-      ),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
-    super.didUpdateWidget(oldWidget);
-
-    if (widget.selectedValue != oldWidget.selectedValue) {
-      _selected = widget.selectedValue;
-    }
-  }
-
-  void _handleTap() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-      if (_isExpanded) {
-        _showOverlay();
-        _controller.forward();
-        widget.onExpand();
-        for (var key in widget.otherDropdownKeys) {
-          key.currentState?.collapse();
-        }
-      } else {
-        _removeOverlay();
-        _controller.reverse();
-      }
-    });
-  }
-
-  void _showOverlay() {
-    final overlay = Overlay.of(context);
-    final renderBox = context.findRenderObject() as RenderBox;
-    final size = renderBox.size;
-    final offset = renderBox.localToGlobal(Offset.zero);
-
-    _overlayEntry = OverlayEntry(
-      builder: (context) => GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () {
-          collapse();
-        },
-        child: Container(
-          color: Colors.transparent,
-          width: MediaQuery.of(context).size.width,
-          height: MediaQuery.of(context).size.height,
-          child: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                child: CompositedTransformFollower(
-                  link: _layerLink,
-                  showWhenUnlinked: false,
-                  offset: Offset(0, size.height + 3),
-                  child: Material(
-                    elevation: 6,
-                    borderRadius: BorderRadius.circular(12),
-                    child: _buildDropdownItems(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    overlay.insert(_overlayEntry!);
-  }
-
-  void _removeOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
-
-  void collapse() {
-    if (_isExpanded) {
-      setState(() {
-        _isExpanded = false;
-        _removeOverlay();
-        _controller.reverse();
-      });
-    }
-  }
-
-  void _select(String val) {
-    setState(() {
-      _selected = val;
-      _isExpanded = false;
-      _removeOverlay();
-      _controller.reverse();
-    });
-    widget.onChanged(val);
-  }
-
-  @override
-  void dispose() {
-    _removeOverlay();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _buildDropdownItems() {
-    final itemHeight = 32.0;
-    final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
-    final visibleItems = widget.items.length > maxVisibleItems
-        ? maxVisibleItems
-        : widget.items.length;
-    final dropdownHeight = visibleItems * itemHeight;
-
-    return GestureDetector(
-      onTap: () {},
-      child: SizeTransition(
-        sizeFactor: _expandAnimation,
-        axisAlignment: -1.0,
-        child: FadeTransition(
-          opacity: _opacityAnimation,
-          child: Container(
-            width:
-                MediaQuery.of(context).size.width *
-                0.7, // Increased width to 70% of screen
-            height: dropdownHeight,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black12,
-                  blurRadius: 6,
-                  offset: Offset(0, 3),
-                ),
-              ],
-            ),
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: true),
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  children: widget.items.map((item) {
-                    final isSelected = item == _selected;
-                    return Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => _select(item),
-                        child: Container(
-                          height: itemHeight,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16, // Increased padding
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item,
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 12, // Slightly larger font
-                                    fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: isSelected
-                                        ? Colors.deepPurple
-                                        : Colors.black87,
-                                  ),
-                                ),
-                              ),
-                              if (isSelected)
-                                Icon(
-                                  Icons.check,
-                                  size: 16, // Slightly larger icon
-                                  color: Colors.deepPurple,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasValue = _selected != null && _selected!.isNotEmpty;
-
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: _handleTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade400,
-                  width: _isExpanded ? 1.5 : 1,
-                ),
-                color: Colors.white,
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selected ?? 'Select...',
-                      style: GoogleFonts.poppins(
-                        fontSize: 14,
-                        fontWeight: hasValue
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                        color: hasValue ? Colors.black87 : Colors.grey,
-                      ),
-                    ),
-                  ),
-                  AnimatedRotation(
-                    duration: const Duration(milliseconds: 250),
-                    turns: _isExpanded ? 0.5 : 0,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 20,
-                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-
-          if (widget.errorText != null) ...[
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.only(left: 16),
-              child: Text(
-                widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 11, color: Colors.red),
               ),
             ),
           ],
-        ],
+        ),
+        body: AnimatedSwitcher(
+          duration: 500.ms,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.1),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: _appTokenExpired
+              ? TokenExpiredScreen(
+                  message:
+                      'Your application is outdated. For continued access, please contact your administrator to install the latest version.',
+                  title: '',
+                )
+              : _sessionExpired
+              ? _buildSessionExpiredUI()
+              : isLoading
+              ? _buildLoadingState()
+              : errorMessage.isNotEmpty
+              ? _buildErrorState()
+              : pharmacyData.isEmpty
+              ? _buildEmptyState()
+              : isHorizontalView
+              ? SizedBox(
+                  key: ValueKey(
+                    "horizontal_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
+                  ),
+                  width: screenSize.width,
+                  height: screenSize.height,
+                  child: RotatedBox(
+                    quarterTurns: 1,
+                    child: SizedBox(
+                      width: screenSize.height,
+                      height: screenSize.width,
+                      child: PharmacyStyleTable(
+                        pharmacyData: pharmacyData,
+                        selectedYear: selectedYear,
+                        selectedLocation: selectedLocation,
+                        currentMonthName: selectedMonthName,
+                        isHorizontalView: true,
+                        screenSize: screenSize,
+                        onLocationCellClicked: _onLocationCellClicked,
+                      ),
+                    ),
+                  ),
+                )
+              : PharmacyStyleTable(
+                  key: ValueKey(
+                    "vertical_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
+                  ),
+                  pharmacyData: pharmacyData,
+                  selectedYear: selectedYear,
+                  selectedLocation: selectedLocation,
+                  currentMonthName: selectedMonthName,
+                  isHorizontalView: false,
+                  screenSize: screenSize,
+                  onLocationCellClicked: _onLocationCellClicked,
+                ),
+        ),
       ),
     );
   }
@@ -1117,65 +909,76 @@ class PharmacyStyleTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(12.0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Updated Header with Year-Month format and location on same line
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.deepPurple,
-              borderRadius: BorderRadius.circular(10),
+    return Column(
+      children: [
+        Container(
+          margin: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Colors.deepPurple.shade600, Colors.deepPurple.shade800],
             ),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                // Year and Month in one line
-                Text(
-                  '$selectedYear - $currentMonthName',
-                  style: const TextStyle(
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.deepPurple.withOpacity(0.3),
+                blurRadius: 15,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                '$selectedYear - $currentMonthName',
+                style: GoogleFonts.poppins(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  selectedLocation,
+                  style: GoogleFonts.poppins(
                     fontSize: 14,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
                     color: Colors.white,
                   ),
                 ),
-                Text(
-                  selectedLocation,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.bold,
-                    color: Colors.white,
-                  ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.grey.withOpacity(0.1),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
                 ),
               ],
             ),
+            child: _buildTable(),
           ),
-
-          const SizedBox(height: 12),
-
-          // Table Container
-          Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.grey.shade400, width: 1.5),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.grey.withOpacity(0.1),
-                    blurRadius: 4,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: _buildTable(),
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1192,204 +995,202 @@ class PharmacyStyleTable extends StatelessWidget {
     final double amountColumnWidth = _calculateMaxAmountWidth() + 16;
     final double totalWidth = locationColumnWidth + (amountColumnWidth * 5);
 
-    return Column(
-      children: [
-        SizedBox(
-          width: totalWidth,
-          child: _buildHorizontalHeader(locationColumnWidth, amountColumnWidth),
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.vertical,
-              physics: const BouncingScrollPhysics(),
-              child: SizedBox(
-                width: totalWidth,
-                child: DataTable(
-                  columns: [
-                    DataColumn(label: Container()),
-                    DataColumn(label: Container()),
-                    DataColumn(label: Container()),
-                    DataColumn(label: Container()),
-                    DataColumn(label: Container()),
-                    DataColumn(label: Container()),
-                  ],
-                  columnSpacing: 0,
-                  horizontalMargin: 0,
-                  dividerThickness: 1.5,
-                  dataRowMaxHeight: 70,
-                  headingRowHeight: 0,
-                  dataTextStyle: const TextStyle(
-                    fontSize: 11,
-                    color: Colors.black87,
-                    fontWeight: FontWeight.normal,
-                  ),
-                  rows: pharmacyData.asMap().entries.map((entry) {
-                    final index = entry.key;
-                    final data = entry.value;
-                    final isSummary = data.isSummary;
-                    final bool isEvenRow = index % 2 == 0;
-                    final Color rowColor = isEvenRow
-                        ? Colors.white
-                        : Colors.grey.shade100;
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: SizedBox(
+        width: totalWidth,
+        child: Column(
+          children: [
+            _buildHorizontalHeader(locationColumnWidth, amountColumnWidth),
+            Expanded(
+              child: SingleChildScrollView(
+                scrollDirection: Axis.vertical,
+                physics: const BouncingScrollPhysics(),
+                child: SizedBox(
+                  width: totalWidth,
+                  child: DataTable(
+                    columns: [
+                      DataColumn(label: Container()),
+                      DataColumn(label: Container()),
+                      DataColumn(label: Container()),
+                      DataColumn(label: Container()),
+                      DataColumn(label: Container()),
+                      DataColumn(label: Container()),
+                    ],
+                    columnSpacing: 0,
+                    horizontalMargin: 0,
+                    dividerThickness: 1.5,
+                    dataRowMaxHeight: 70,
+                    headingRowHeight: 0,
+                    dataTextStyle: GoogleFonts.poppins(
+                      fontSize: 11,
+                      color: Colors.black87,
+                      fontWeight: FontWeight.w600, // Increased boldness
+                    ),
+                    rows: pharmacyData.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final data = entry.value;
+                      final isSummary = data.isSummary;
+                      final bool isEvenRow = index % 2 == 0;
+                      final Color rowColor = isEvenRow
+                          ? Colors.white
+                          : Colors.grey.shade100;
 
-                    return DataRow(
-                      color: WidgetStateProperty.resolveWith<Color?>((states) {
-                        if (isSummary) {
-                          return Colors.blue.shade50;
-                        }
-                        return rowColor;
-                      }),
-                      cells: [
-                        DataCell(
-                          InkWell(
-                            onTap: () =>
-                                onLocationCellClicked(data.location, data),
-                            child: Container(
-                              width: locationColumnWidth,
+                      return DataRow(
+                        color: WidgetStateProperty.resolveWith<Color?>((
+                          states,
+                        ) {
+                          if (isSummary) {
+                            return Colors.blue.shade50;
+                          }
+                          return rowColor;
+                        }),
+                        cells: [
+                          DataCell(
+                            InkWell(
+                              onTap: () =>
+                                  onLocationCellClicked(data.location, data),
+                              child: Container(
+                                width: locationColumnWidth,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 12,
+                                ),
+                                child: Text(
+                                  data.location,
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: isSummary
+                                        ? FontWeight.bold
+                                        : FontWeight.w600, // Increased boldness
+                                    color: Colors.blue.shade700,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          DataCell(
+                            Container(
+                              width: amountColumnWidth,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 8,
                                 vertical: 12,
                               ),
                               child: Text(
-                                data.location,
+                                data.walkInAmt,
                                 textAlign: TextAlign.center,
-                                style: TextStyle(
+                                style: GoogleFonts.poppins(
                                   fontWeight: isSummary
                                       ? FontWeight.bold
-                                      : FontWeight.normal,
-                                  color: Colors
-                                      .blue
-                                      .shade700, // Sky blue color for location
+                                      : FontWeight.w600, // Increased boldness
+                                  color: isSummary
+                                      ? Colors.blue.shade800
+                                      : Colors.deepPurple.shade800,
                                   fontSize: 11,
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                        DataCell(
-                          Container(
-                            width: amountColumnWidth,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 12,
-                            ),
-                            child: Text(
-                              data.walkInAmt,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontWeight: isSummary
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color: isSummary
-                                    ? Colors.blue.shade800
-                                    : Colors
-                                          .deepPurple
-                                          .shade800, // Deep purple for data
-                                fontSize: 11,
+                          DataCell(
+                            Container(
+                              width: amountColumnWidth,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 12,
+                              ),
+                              child: Text(
+                                data.opAmt,
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(
+                                  fontWeight: isSummary
+                                      ? FontWeight.bold
+                                      : FontWeight.w600, // Increased boldness
+                                  color: isSummary
+                                      ? Colors.blue.shade800
+                                      : Colors.deepPurple.shade800,
+                                  fontSize: 11,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        DataCell(
-                          Container(
-                            width: amountColumnWidth,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 12,
-                            ),
-                            child: Text(
-                              data.opAmt,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontWeight: isSummary
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color: isSummary
-                                    ? Colors.blue.shade800
-                                    : Colors.deepPurple.shade800,
-                                fontSize: 11,
+                          DataCell(
+                            Container(
+                              width: amountColumnWidth,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 12,
+                              ),
+                              child: Text(
+                                data.ipAmt,
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(
+                                  fontWeight: isSummary
+                                      ? FontWeight.bold
+                                      : FontWeight.w600, // Increased boldness
+                                  color: isSummary
+                                      ? Colors.blue.shade800
+                                      : Colors.deepPurple.shade800,
+                                  fontSize: 11,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        DataCell(
-                          Container(
-                            width: amountColumnWidth,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 12,
-                            ),
-                            child: Text(
-                              data.ipAmt,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontWeight: isSummary
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color: isSummary
-                                    ? Colors.blue.shade800
-                                    : Colors.deepPurple.shade800,
-                                fontSize: 11,
+                          DataCell(
+                            Container(
+                              width: amountColumnWidth,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 12,
+                              ),
+                              child: Text(
+                                data.daycareAmt,
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(
+                                  fontWeight: isSummary
+                                      ? FontWeight.bold
+                                      : FontWeight.w600, // Increased boldness
+                                  color: isSummary
+                                      ? Colors.blue.shade800
+                                      : Colors.deepPurple.shade800,
+                                  fontSize: 11,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        DataCell(
-                          Container(
-                            width: amountColumnWidth,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 12,
-                            ),
-                            child: Text(
-                              data.daycareAmt,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontWeight: isSummary
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color: isSummary
-                                    ? Colors.blue.shade800
-                                    : Colors.deepPurple.shade800,
-                                fontSize: 11,
+                          DataCell(
+                            Container(
+                              width: amountColumnWidth,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 12,
+                              ),
+                              child: Text(
+                                data.totalAmt,
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(
+                                  fontWeight: isSummary
+                                      ? FontWeight.bold
+                                      : FontWeight.w600, // Increased boldness
+                                  color: isSummary
+                                      ? Colors.blue.shade800
+                                      : Colors.deepPurple.shade800,
+                                  fontSize: 11,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                        DataCell(
-                          Container(
-                            width: amountColumnWidth,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 12,
-                            ),
-                            child: Text(
-                              data.totalAmt,
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontWeight: isSummary
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
-                                color: isSummary
-                                    ? Colors.blue.shade800
-                                    : Colors.deepPurple.shade800,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  }).toList(),
+                        ],
+                      );
+                    }).toList(),
+                  ),
                 ),
               ),
             ),
-          ),
+          ],
         ),
-      ],
+      ),
     );
   }
 
@@ -1404,17 +1205,17 @@ class PharmacyStyleTable extends StatelessWidget {
             width: locationColumnWidth,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.grey.shade300, // Light grey background
+              color: Colors.grey.shade300,
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(8),
               ),
             ),
-            child: const Text(
+            child: Text(
               'LOCATION',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: GoogleFonts.poppins(
                 fontWeight: FontWeight.bold,
-                color: Colors.black, // Black text
+                color: Colors.black,
                 fontSize: 11,
               ),
             ),
@@ -1432,10 +1233,10 @@ class PharmacyStyleTable extends StatelessWidget {
                 topRight: Radius.circular(8),
               ),
             ),
-            child: const Text(
+            child: Text(
               'TOTAL',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: GoogleFonts.poppins(
                 fontWeight: FontWeight.bold,
                 color: Colors.black,
                 fontSize: 11,
@@ -1455,7 +1256,7 @@ class PharmacyStyleTable extends StatelessWidget {
       child: Text(
         title,
         textAlign: TextAlign.center,
-        style: const TextStyle(
+        style: GoogleFonts.poppins(
           fontWeight: FontWeight.bold,
           color: Colors.black,
           fontSize: 11,
@@ -1489,7 +1290,7 @@ class PharmacyStyleTable extends StatelessWidget {
                 Container(
                   height: 45,
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade300, // Light grey background
+                    color: Colors.grey.shade300,
                     borderRadius: const BorderRadius.only(
                       topRight: Radius.circular(8),
                     ),
@@ -1524,9 +1325,9 @@ class PharmacyStyleTable extends StatelessWidget {
       child: Text(
         title,
         textAlign: TextAlign.center,
-        style: const TextStyle(
+        style: GoogleFonts.poppins(
           fontWeight: FontWeight.bold,
-          color: Colors.black, // Black text
+          color: Colors.black,
           fontSize: 11,
         ),
       ),
@@ -1540,9 +1341,7 @@ class PharmacyStyleTable extends StatelessWidget {
         final data = entry.value;
         final isSummary = data.isSummary;
         final bool isEvenRow = index % 2 == 0;
-        final Color rowColor = isEvenRow
-            ? Colors.white
-            : Colors.grey.shade100; // Alternating white and light grey
+        final Color rowColor = isEvenRow ? Colors.white : Colors.grey.shade100;
         final bool isLastRow = index == pharmacyData.length - 1;
 
         return Container(
@@ -1607,11 +1406,11 @@ class PharmacyStyleTable extends StatelessWidget {
       child: Text(
         value,
         textAlign: TextAlign.center,
-        style: TextStyle(
-          fontWeight: isSummary ? FontWeight.bold : FontWeight.normal,
-          color: isSummary
-              ? Colors.blue.shade800
-              : Colors.deepPurple.shade800, // Deep purple for data
+        style: GoogleFonts.poppins(
+          fontWeight: isSummary
+              ? FontWeight.bold
+              : FontWeight.w600, // Increased boldness
+          color: isSummary ? Colors.blue.shade800 : Colors.deepPurple.shade800,
           fontSize: 10,
         ),
       ),
@@ -1628,17 +1427,17 @@ class PharmacyStyleTable extends StatelessWidget {
             height: 45,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.grey.shade300, // Light grey background
+              color: Colors.grey.shade300,
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(8),
               ),
             ),
-            child: const Text(
+            child: Text(
               'LOCATION',
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: GoogleFonts.poppins(
                 fontWeight: FontWeight.bold,
-                color: Colors.black, // Black text
+                color: Colors.black,
                 fontSize: 11,
               ),
             ),
@@ -1650,7 +1449,7 @@ class PharmacyStyleTable extends StatelessWidget {
             final bool isEvenRow = index % 2 == 0;
             final Color rowColor = isEvenRow
                 ? Colors.white
-                : Colors.grey.shade100; // Alternating white and light grey
+                : Colors.grey.shade100;
             final bool isLastRow = index == pharmacyData.length - 1;
 
             return Container(
@@ -1672,12 +1471,11 @@ class PharmacyStyleTable extends StatelessWidget {
                     child: Text(
                       data.location,
                       textAlign: TextAlign.center,
-                      style: TextStyle(
+                      style: GoogleFonts.poppins(
                         fontWeight: isSummary
                             ? FontWeight.bold
-                            : FontWeight.normal,
-                        color:
-                            Colors.blue.shade700, // Sky blue color for location
+                            : FontWeight.w600, // Increased boldness
+                        color: Colors.blue.shade700,
                         fontSize: 10,
                       ),
                     ),
@@ -1693,7 +1491,10 @@ class PharmacyStyleTable extends StatelessWidget {
 
   double _calculateMaxLocationWidth() {
     double maxWidth = isHorizontalView ? 120.0 : 100.0;
-    final textStyle = TextStyle(fontSize: isHorizontalView ? 12 : 10);
+    final textStyle = GoogleFonts.poppins(
+      fontSize: isHorizontalView ? 12 : 10,
+      fontWeight: FontWeight.w600, // Added boldness for calculation
+    );
     final textPainter = TextPainter(textDirection: ui.TextDirection.ltr);
 
     for (var data in pharmacyData) {
@@ -1707,7 +1508,10 @@ class PharmacyStyleTable extends StatelessWidget {
 
   double _calculateMaxAmountWidth() {
     double maxWidth = isHorizontalView ? 100.0 : 80.0;
-    final textStyle = TextStyle(fontSize: isHorizontalView ? 12 : 10);
+    final textStyle = GoogleFonts.poppins(
+      fontSize: isHorizontalView ? 12 : 10,
+      fontWeight: FontWeight.w600, // Added boldness for calculation
+    );
     final textPainter = TextPainter(textDirection: ui.TextDirection.ltr);
 
     for (var data in pharmacyData) {
