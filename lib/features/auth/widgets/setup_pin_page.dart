@@ -40,9 +40,11 @@ class _SetupPinPageState extends State<SetupPinPage> {
     if (_enteredPin.length == 4) {
       if (!_isConfirming) {
         _pinController.text = _enteredPin;
-        setState(() {
-          _isConfirming = true;
-          _enteredPin = '';
+        Future.delayed(Duration.zero, () {
+          setState(() {
+            _isConfirming = true;
+            _enteredPin = '';
+          });
         });
       } else {
         _confirmPin = _enteredPin;
@@ -77,8 +79,6 @@ class _SetupPinPageState extends State<SetupPinPage> {
     }
   }
 
-
-
   void _skipPinSetup() {
     showDialog(
       context: context,
@@ -86,7 +86,10 @@ class _SetupPinPageState extends State<SetupPinPage> {
       builder: (BuildContext context) {
         return Dialog(
           backgroundColor: Colors.transparent,
-          insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 24,
+            vertical: 24,
+          ),
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 4, sigmaY: 4),
             child: Container(
@@ -106,26 +109,24 @@ class _SetupPinPageState extends State<SetupPinPage> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   // Animated Icon with bounce effect
-              Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.red.withOpacity(0.1),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(
-                Icons.lock_open_rounded,
-                color: Colors.red,
-                size: 40,
-              ),
-            )
-                .animate()
-                .scaleXY(begin: 0.8, end: 1.0)
-                .then()
-                .scaleXY(begin: 1.0, end: 0.95),
+                  Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.red.withOpacity(0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.lock_open_rounded,
+                          color: Colors.red,
+                          size: 40,
+                        ),
+                      )
+                      .animate()
+                      .scaleXY(begin: 0.8, end: 1.0)
+                      .then()
+                      .scaleXY(begin: 1.0, end: 0.95),
 
-
-
-              const SizedBox(height: 20),
+                  const SizedBox(height: 20),
 
                   // Title
                   const Text(
@@ -143,7 +144,7 @@ class _SetupPinPageState extends State<SetupPinPage> {
                   // Description
                   const Text(
                     'Setting up a PIN helps secure your account. '
-                        'You can always set it later in settings. Are you sure you want to continue without a PIN?',
+                    'You can always set it later in settings. Are you sure you want to continue without a PIN?',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 15,
@@ -170,34 +171,43 @@ class _SetupPinPageState extends State<SetupPinPage> {
                           onPressed: () => Navigator.of(context).pop(),
                           child: const Text(
                             'Cancel',
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w500,
+                            ),
                           ),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: ElevatedButton(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.red,
-                            elevation: 4,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
-                          ),
-                          onPressed: () {
-                            Navigator.of(context).pop();
-                            _navigateToHome();
-                          },
-                          child: const Text(
-                            'Skip',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ).animate().fadeIn(duration: 500.ms).slideY(begin: 0.3, end: 0),
+                        child:
+                            ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.red,
+                                    elevation: 4,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 14,
+                                    ),
+                                  ),
+                                  onPressed: () {
+                                    Navigator.of(context).pop();
+                                    _navigateToHome();
+                                  },
+                                  child: const Text(
+                                    'Skip',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                )
+                                .animate()
+                                .fadeIn(duration: 500.ms)
+                                .slideY(begin: 0.3, end: 0),
                       ),
                     ],
                   ),
@@ -210,17 +220,13 @@ class _SetupPinPageState extends State<SetupPinPage> {
     );
   }
 
-
-
   // Common method to navigate to home
   void _navigateToHome() {
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
-        builder: (_) => HomePage(
-          loginId: widget.loginId,
-          loginData: widget.loginData,
-        ),
+        builder: (_) =>
+            HomePage(loginId: widget.loginId, loginData: widget.loginData),
       ),
       (route) => false,
     );
@@ -233,7 +239,9 @@ class _SetupPinPageState extends State<SetupPinPage> {
       height: 20,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: index < _enteredPin.length ? Colors.deepPurple : Colors.grey[300],
+        color: index < _enteredPin.length
+            ? Colors.deepPurple
+            : Colors.grey[300],
       ),
     );
   }
@@ -273,107 +281,169 @@ class _SetupPinPageState extends State<SetupPinPage> {
         ),
         centerTitle: true,
       ),
-      body: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+      body: Stack(
         children: [
-          const SizedBox(height: 40),
-          Text(
-            _isConfirming
-                ? 'Confirm your 4-digit PIN'
-                : 'Create a 4-digit PIN for security',
-            style: const TextStyle(fontSize: 16, color: Colors.grey),
-          ),
-          const SizedBox(height: 30),
+          // Main content with fixed positions
+          Column(
+            children: [
+              // Fixed space from top
+              const SizedBox(height: 40),
 
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: List.generate(4, (index) => _buildPinCircle(index)),
-          ),
-
-          if (_errorMessage.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Text(
-                _errorMessage,
-                style: const TextStyle(color: Colors.red, fontSize: 14),
-              ),
-            ),
-
-          const Spacer(),
-
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Column(
-              children: [
-                for (int row = 0; row < 3; row++)
-                  Row(
-                    children: [
-                      for (int col = 1; col <= 3; col++)
-                        _buildNumberButton('${row * 3 + col}'),
-                    ],
+              // Title with fixed height
+              SizedBox(
+                height: 60, // Fixed height for title area
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: Text(
+                    key: ValueKey(_isConfirming),
+                    _isConfirming
+                        ? 'Confirm your 4-digit PIN'
+                        : 'Create a 4-digit PIN for security',
+                    style: const TextStyle(fontSize: 16, color: Colors.grey),
+                    textAlign: TextAlign.center,
                   ),
+                ),
+              ),
 
-                // Row with 0 button and backspace
-                Row(
-                  children: [
-                    Expanded(child: Container()),
+              // Fixed space between title and PIN circles
+              const SizedBox(height: 30),
 
-                    Expanded(
-                      child: Container(
-                        margin: const EdgeInsets.all(4),
-                        child: ElevatedButton(
-                          onPressed: () => _onNumberPressed('0'),
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: Colors.deepPurple,
-                            shape: const CircleBorder(),
-                            padding: const EdgeInsets.all(20),
-                            elevation: 2,
+              // PIN Circles - ALWAYS IN EXACT SAME POSITION
+              SizedBox(
+                height: 40, // Fixed height for PIN circles
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(4, (index) => _buildPinCircle(index)),
+                ),
+              ),
+
+              // Error message with fixed height
+              SizedBox(
+                height: 60, // Fixed height for error area
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 300),
+                  child: _errorMessage.isNotEmpty
+                      ? Padding(
+                          key: ValueKey(_errorMessage),
+                          padding: const EdgeInsets.all(8.0),
+                          child: Text(
+                            _errorMessage,
+                            style: const TextStyle(
+                              color: Colors.red,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            textAlign: TextAlign.center,
                           ),
-                          child: const Text(
-                            '0',
-                            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ),
+
+              // Flexible spacer that takes remaining space
+              Expanded(child: Container()),
+
+              // Keypad section - ALWAYS IN SAME POSITION
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Column(
+                  children: [
+                    for (int row = 0; row < 3; row++)
+                      Row(
+                        children: [
+                          for (int col = 1; col <= 3; col++)
+                            _buildNumberButton('${row * 3 + col}'),
+                        ],
+                      ),
+
+                    // Row with 0 button and backspace
+                    Row(
+                      children: [
+                        Expanded(child: Container()),
+
+                        Expanded(
+                          child: Container(
+                            margin: const EdgeInsets.all(4),
+                            child: ElevatedButton(
+                              onPressed: () => _onNumberPressed('0'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.white,
+                                foregroundColor: Colors.deepPurple,
+                                shape: const CircleBorder(),
+                                padding: const EdgeInsets.all(20),
+                                elevation: 2,
+                              ),
+                              child: const Text(
+                                '0',
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+
+                        Expanded(
+                          child: Container(
+                            margin: const EdgeInsets.all(4),
+                            child: IconButton(
+                              onPressed: _onBackspacePressed,
+                              icon: const Icon(Icons.backspace, size: 28),
+                              color: Colors.deepPurple,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
 
-                    Expanded(
-                      child: Container(
-                        margin: const EdgeInsets.all(4),
-                        child: IconButton(
-                          onPressed: _onBackspacePressed,
-                          icon: const Icon(Icons.backspace, size: 28),
-                          color: Colors.deepPurple,
-                        ),
+                    // Skip button - ALWAYS IN SAME POSITION (visible or invisible)
+                    SizedBox(
+                      height: 70, // Fixed height for skip button area
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 300),
+                        child: (!_isConfirming && widget.isFirstTime)
+                            ? Padding(
+                                key: const ValueKey('skip_button'),
+                                padding: const EdgeInsets.only(
+                                  top: 16,
+                                  bottom: 20,
+                                ),
+                                child: SizedBox(
+                                  width: double.infinity,
+                                  height: 50,
+                                  child: TextButton(
+                                    onPressed: _skipPinSetup,
+                                    style: TextButton.styleFrom(
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    child: const Text(
+                                      'Skip PIN Setup',
+                                      style: TextStyle(
+                                        color: Colors.deepPurple,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : const SizedBox(
+                                key: ValueKey('empty_space'),
+                                height: 50,
+                              ),
                       ),
                     ),
                   ],
                 ),
+              ),
 
-                // Skip button positioned below the 0 button
-                if (!_isConfirming && widget.isFirstTime)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 10, bottom: 20),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: TextButton(
-                        onPressed: _skipPinSetup,
-                        child: const Text(
-                          'Skip PIN Setup',
-                          style: TextStyle(
-                            color: Colors.deepPurple,
-                            fontSize: 16,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+              // Fixed bottom spacing
+              const SizedBox(height: 40),
+            ],
           ),
-          const SizedBox(height: 40),
         ],
       ),
     );

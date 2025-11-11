@@ -1,11 +1,15 @@
-// ignore_for_file: deprecated_member_use, unnecessary_null_comparison
+// ignore_for_file: deprecated_member_use, unnecessary_null_comparison, use_build_context_synchronously
 
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:kmh_my_app/features/auth/pages/login.dart';
+import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 
 class DialysisNextPage extends StatefulWidget {
   final String selectedMonth;
@@ -33,9 +37,21 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   late List<String> months;
   int selectedIndex = 0;
 
+  // Error handling states
+  bool _sessionExpired = false;
+  bool _appTokenExpired = false;
+  bool _isConnected = true;
+  Timer? _countdownTimer;
+  int _countdown = 10;
+
+  // Connectivity
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+
   // Scroll controllers for synchronized scrolling
   final ScrollController _dateScrollController = ScrollController();
-  final ScrollController _dataScrollController = ScrollController();
+  final ScrollController _dataHorizontalScrollController = ScrollController();
+  final ScrollController _dataVerticalScrollController = ScrollController();
 
   // Location to endpoint mapping
   final Map<String, String> locationEndpoints = {
@@ -44,6 +60,24 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
     "Adyar": "400400",
     "Medavakkam": "500500",
   };
+
+  // Enhanced Color Scheme - Professional & Readable
+  final Color _primaryColor = Colors.deepPurple;
+  final Color _dateColumnTextColor = Colors.grey.shade700;
+  final Color _dataTextColor = Colors.black87;
+  final Color _summaryTextColor = Colors.deepPurple;
+  final Color _headerBackgroundColor = Colors.deepPurple;
+  final Color _headerTextColor = Colors.white;
+  final Color _rowBackgroundEven = Colors.white;
+  final Color _rowBackgroundOdd = Colors.grey.shade50;
+  final Color _summaryBackgroundColor = Colors.deepPurple.withOpacity(0.08);
+  final Color _borderColor = Colors.grey.shade300;
+  final Color _tableHeaderBackground = Colors.grey.shade100;
+
+  // Column widths - Increased to prevent text overflow
+  final double _dateColumnWidth = 100.0;
+  final double _cntColumnWidth = 70.0;
+  final double _amtColumnWidth = 120.0; // Increased for better amount display
 
   @override
   void initState() {
@@ -66,32 +100,71 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
     selectedMonth = widget.selectedMonth;
     selectedLocation = widget.selectedLocation;
 
+    // Initialize connectivity
+    _initConnectivity();
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _updateConnectionStatus,
+    );
+
     // Setup scroll synchronization
     _setupScrollSync();
-
     _fetchDailyData();
   }
 
-  // FIXED: Improved scroll synchronization without delay
+  // -------------------- Connectivity Methods --------------------
+  Future<void> _initConnectivity() async {
+    try {
+      final List<ConnectivityResult> result = await _connectivity
+          .checkConnectivity();
+      await _updateConnectionStatus(result);
+    } catch (e) {
+      print("Couldn't check connectivity status: $e");
+    }
+  }
+
+  Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
+    final previouslyConnected = _isConnected;
+    final isConnected =
+        results.isNotEmpty &&
+        results.any((result) => result != ConnectivityResult.none);
+
+    if (mounted) {
+      setState(() {
+        _isConnected = isConnected;
+      });
+    }
+
+    if (!previouslyConnected && _isConnected && mounted) {
+      setState(() {
+        errorMessage = '';
+        isLoading = true;
+      });
+      _fetchDailyData();
+    } else if (previouslyConnected && !_isConnected && mounted) {
+      setState(() {
+        errorMessage = 'No internet connection.';
+        isLoading = false;
+      });
+    }
+  }
+
   void _setupScrollSync() {
     _dateScrollController.addListener(() {
       if (_dateScrollController.hasClients &&
-          _dataScrollController.hasClients) {
+          _dataVerticalScrollController.hasClients) {
         final dateOffset = _dateScrollController.offset;
-        final dataOffset = _dataScrollController.offset;
-
+        final dataOffset = _dataVerticalScrollController.offset;
         if ((dateOffset - dataOffset).abs() > 1.0) {
-          _dataScrollController.jumpTo(dateOffset);
+          _dataVerticalScrollController.jumpTo(dateOffset);
         }
       }
     });
 
-    _dataScrollController.addListener(() {
-      if (_dataScrollController.hasClients &&
+    _dataVerticalScrollController.addListener(() {
+      if (_dataVerticalScrollController.hasClients &&
           _dateScrollController.hasClients) {
-        final dataOffset = _dataScrollController.offset;
+        final dataOffset = _dataVerticalScrollController.offset;
         final dateOffset = _dateScrollController.offset;
-
         if ((dataOffset - dateOffset).abs() > 1.0) {
           _dateScrollController.jumpTo(dataOffset);
         }
@@ -101,23 +174,47 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 
   @override
   void dispose() {
+    _countdownTimer?.cancel();
+    _connectivitySubscription?.cancel();
     _dateScrollController.dispose();
-    _dataScrollController.dispose();
+    _dataHorizontalScrollController.dispose();
+    _dataVerticalScrollController.dispose();
     super.dispose();
   }
 
-  // FIXED: API call method to fetch daily financial data using http package
   Future<void> _fetchDailyData() async {
+    // Check connectivity first
+    final connectivityResult = await _connectivity.checkConnectivity();
+    final currentlyConnected =
+        connectivityResult.isNotEmpty &&
+        connectivityResult.any((result) => result != ConnectivityResult.none);
+
+    if (mounted) {
+      setState(() {
+        _isConnected = currentlyConnected;
+      });
+    }
+
+    if (!_isConnected && mounted) {
+      setState(() {
+        isLoading = false;
+        errorMessage = 'No internet connection.';
+      });
+      return;
+    }
+
     setState(() {
       isLoading = true;
       errorMessage = '';
+      _sessionExpired = false;
+      _appTokenExpired = false;
     });
 
     try {
       // Extract year from selectedYear (e.g., "2025 - 2026" -> 2025)
       final year = widget.selectedYear.split(' - ')[0];
 
-      // FIXED: Convert month name to number with better handling
+      // Convert month name to number with better handling
       final monthNumber = _getMonthNumber(selectedMonth);
 
       // Get endpoint based on selected location
@@ -126,10 +223,25 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      String userId =
-          prefs.getString('firstId') ??
-          ((userData != null) ? userData['LoginId'] : '');
-      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
+
+      // Safe type conversion for userId
+      String userId;
+      dynamic firstId = prefs.get('firstId');
+      if (firstId != null) {
+        if (firstId is String) {
+          userId = firstId;
+        } else if (firstId is int) {
+          userId = firstId.toString();
+        } else {
+          userId = firstId.toString();
+        }
+      } else {
+        userId = userData.isNotEmpty ? safeString(userData['LoginId']) : '';
+      }
+
+      String authToken = userData.isNotEmpty
+          ? safeString(userData['UserAuthToken'])
+          : '';
 
       Map<String, String> queryParams = {
         "mm": monthNumber,
@@ -141,36 +253,125 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
         'AuthToken': authToken,
         'registeredBy': userId,
       };
-      final apiResponce = await ApiService().get(
+
+      final apiResponse = await ApiService().get(
         ApiEndpoints.dailysisDayWise,
         queryParams: queryParams,
         headers: headers,
       );
-      apiResponces resp = apiResponce;
 
-      if (resp.statusCode == 200) {
-        // Parse the JSON response
+      if (apiResponse.statusCode == 200) {
+        // Parse the JSON response with enhanced type safety
         final List<DailyFinancialData> parsedData = _parseDailyApiResponse(
-          resp.responce,
+          apiResponse.responce,
         );
 
         setState(() {
           dailyData = parsedData;
           isLoading = false;
         });
+      } else if (apiResponse.statusCode == 204) {
+        setState(() {
+          dailyData = [];
+          isLoading = false;
+          errorMessage = 'No data available for the selected period.';
+        });
+      } else if (apiResponse.statusCode == 401 ||
+          apiResponse.statusCode == 403) {
+        _handleAuthError(apiResponse.responce?.toString() ?? '');
       } else {
-        throw Exception('Failed to load daily data: ${resp.statusCode}');
+        throw Exception('Failed to load daily data: ${apiResponse.statusCode}');
       }
     } catch (e) {
-      setState(() {
-        errorMessage = 'Error loading daily data: $e';
-        isLoading = false;
-        dailyData = [];
-      });
+      _handleApiError(e);
     }
   }
 
-  // FIXED: Improved month number conversion
+  void _handleAuthError(String errorMessage) {
+    final errorLower = errorMessage.toLowerCase();
+
+    if (errorLower.contains('invalid application token') ||
+        errorLower.contains('app token') ||
+        errorLower.contains('application token')) {
+      if (mounted) {
+        setState(() {
+          _appTokenExpired = true;
+          isLoading = false;
+          errorMessage = 'Application token expired. Please update the app.';
+        });
+      }
+    } else {
+      if (mounted) {
+        setState(() {
+          _sessionExpired = true;
+          isLoading = false;
+          errorMessage = 'Your session has ended. Please sign in again.';
+          _countdown = 10;
+        });
+      }
+      _startLogoutCountdown();
+    }
+  }
+
+  void _handleApiError(dynamic e) {
+    if (e.toString().toLowerCase().contains('socket') ||
+        e.toString().toLowerCase().contains('connection')) {
+      if (mounted) {
+        setState(() {
+          _isConnected = false;
+          isLoading = false;
+          errorMessage = 'No internet connection.';
+        });
+      }
+    } else {
+      if (mounted) {
+        setState(() {
+          errorMessage = 'Error loading daily data: ${e.toString()}';
+          isLoading = false;
+          dailyData = [];
+        });
+      }
+    }
+  }
+
+  void _startLogoutCountdown() {
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_countdown > 1) {
+        if (mounted) {
+          setState(() {
+            _countdown--;
+          });
+        }
+      } else {
+        timer.cancel();
+        if (mounted) {
+          _navigateToLogin();
+        }
+      }
+    });
+  }
+
+  void _navigateToLogin() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => LoginPage()),
+      (route) => false,
+    );
+  }
+
+  // Safe type conversion utilities
+  String safeString(dynamic value) {
+    if (value == null) return '';
+    if (value is String) return value;
+    if (value is int) return value.toString();
+    if (value is double) return value.toString();
+    if (value is bool) return value.toString();
+    return value.toString();
+  }
+
   String _getMonthNumber(String monthName) {
     final months = {
       'January': '01',
@@ -199,58 +400,69 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
       'Dec': '12',
     };
 
-    // Clean the month name (remove any extra spaces or year info)
     String cleanMonthName = monthName.trim().split(' ')[0];
-
-    final monthNumber = months[cleanMonthName] ?? '01';
-    return monthNumber;
+    return months[cleanMonthName] ?? '01';
   }
 
-  // Parse daily API response and convert to DailyFinancialData objects
-  List<DailyFinancialData> _parseDailyApiResponse(List<dynamic> apiData) {
+  List<DailyFinancialData> _parseDailyApiResponse(dynamic apiData) {
     final List<DailyFinancialData> data = [];
 
-    for (var item in apiData) {
-      String reportPeriod = item['ReportPeriod']?.toString() ?? '';
+    try {
+      if (apiData is List) {
+        for (var item in apiData) {
+          // Convert item to Map<String, dynamic> if needed
+          Map<String, dynamic> safeItem = {};
+          if (item is Map<String, dynamic>) {
+            safeItem = item;
+          } else if (item is Map<dynamic, dynamic>) {
+            safeItem = item.cast<String, dynamic>();
+          } else {
+            continue; // Skip invalid items
+          }
 
-      // Fix date format - remove extra year if present
-      if (reportPeriod.contains('2025') && reportPeriod.length > 10) {
-        // Extract just the day and month part (e.g., "17 Jan" instead of "17 Jan 2025")
-        final parts = reportPeriod.split(' ');
-        if (parts.length >= 2) {
-          reportPeriod = '${parts[0]} ${parts[1]}';
+          String reportPeriod = safeString(safeItem['ReportPeriod']);
+
+          // Fix date format - remove extra year if present
+          if (reportPeriod.contains('2025') && reportPeriod.length > 10) {
+            final parts = reportPeriod.split(' ');
+            if (parts.length >= 2) {
+              reportPeriod = '${parts[0]} ${parts[1]}';
+            }
+          }
+
+          final cashAmount = _parseAmount(safeItem['CashAmount']);
+          final creditAmount = _parseAmount(safeItem['CreditAmount']);
+          final totalAmount = _parseAmount(safeItem['TotalAmount']);
+          final cashCount = _parseInt(safeItem['CashCnt']);
+          final creditCount = _parseInt(safeItem['CreditCnt']);
+          final totalCount = _parseInt(safeItem['Total']);
+
+          // Determine if this is a summary row
+          final isSummary =
+              reportPeriod.contains('Total') ||
+              reportPeriod.contains('Average') ||
+              reportPeriod.contains('Projection') ||
+              reportPeriod.contains('Grand Total');
+
+          data.add(
+            DailyFinancialData(
+              date: reportPeriod.isEmpty ? "Unknown" : reportPeriod,
+              creditAmount: _formatCurrency(creditAmount),
+              cashAmount: _formatCurrency(cashAmount),
+              totalAmount: _formatCurrency(totalAmount),
+              rawCreditAmount: creditAmount,
+              rawCashAmount: cashAmount,
+              rawTotalAmount: totalAmount,
+              cashCount: cashCount,
+              creditCount: creditCount,
+              totalCount: totalCount,
+              isSummary: isSummary,
+            ),
+          );
         }
       }
-
-      final cashAmount = _parseAmount(item['CashAmount'] ?? 0);
-      final creditAmount = _parseAmount(item['CreditAmount'] ?? 0);
-      final totalAmount = _parseAmount(item['TotalAmount'] ?? 0);
-      final cashCount = _parseInt(item['CashCnt'] ?? 0);
-      final creditCount = _parseInt(item['CreditCnt'] ?? 0);
-      final totalCount = _parseInt(item['Total'] ?? 0);
-
-      // Determine if this is a summary row
-      final isSummary =
-          reportPeriod.contains('Total') ||
-          reportPeriod.contains('Average') ||
-          reportPeriod.contains('Projection') ||
-          reportPeriod.contains('Grand Total');
-
-      data.add(
-        DailyFinancialData(
-          date: reportPeriod.isEmpty ? "Unknown" : reportPeriod,
-          creditAmount: _formatCurrency(creditAmount),
-          cashAmount: _formatCurrency(cashAmount),
-          totalAmount: _formatCurrency(totalAmount),
-          rawCreditAmount: creditAmount,
-          rawCashAmount: cashAmount,
-          rawTotalAmount: totalAmount,
-          cashCount: cashCount,
-          creditCount: creditCount,
-          totalCount: totalCount,
-          isSummary: isSummary,
-        ),
-      );
+    } catch (e) {
+      print("Error parsing API response: $e");
     }
 
     return data;
@@ -258,25 +470,23 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 
   // Helper method to parse amount (handles both string and number formats)
   double _parseAmount(dynamic amount) {
+    if (amount == null) return 0.0;
+    if (amount is double) return amount;
+    if (amount is int) return amount.toDouble();
     if (amount is String) {
       // Remove commas and convert to double
       return double.tryParse(amount.replaceAll(',', '')) ?? 0.0;
-    } else if (amount is int) {
-      return amount.toDouble();
-    } else if (amount is double) {
-      return amount;
     }
     return 0.0;
   }
 
   // Helper method to parse integer values
   int _parseInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is double) return value.round();
     if (value is String) {
       return int.tryParse(value.replaceAll(',', '')) ?? 0;
-    } else if (value is int) {
-      return value;
-    } else if (value is double) {
-      return value.round();
     }
     return 0;
   }
@@ -420,9 +630,9 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                           child: OutlinedButton(
                             onPressed: () => Navigator.of(context).pop(),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.deepPurple,
+                              foregroundColor: _primaryColor,
                               side: BorderSide(
-                                color: Colors.deepPurple.shade200,
+                                color: _primaryColor.withOpacity(0.5),
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
@@ -451,13 +661,13 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                               _fetchDailyData();
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.deepPurple,
+                              backgroundColor: _primaryColor,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               elevation: 3,
-                              shadowColor: Colors.deepPurple.withOpacity(0.2),
+                              shadowColor: _primaryColor.withOpacity(0.2),
                             ),
                             child: Text(
                               'Apply',
@@ -483,88 +693,212 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.grey.shade50,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        centerTitle: true,
-        elevation: 4,
-        shadowColor: Colors.deepPurple.withOpacity(0.1),
-        title: Text(
-          'Dialysis - (DV)',
-          style: GoogleFonts.poppins(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: Colors.deepPurple,
-          ),
-        ),
-        leading: IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Colors.deepPurple.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(Icons.arrow_back, color: Colors.deepPurple, size: 18),
-          ),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 8),
-            child: IconButton(
-              icon: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.deepPurple.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  isHorizontalView
-                      ? Icons.screen_rotation_outlined
-                      : Icons.screen_rotation_outlined,
-                  color: Colors.deepPurple,
-                  size: 18,
-                ),
-              ),
-              onPressed: () =>
-                  setState(() => isHorizontalView = !isHorizontalView),
+    return WillPopScope(
+      onWillPop: () async {
+        if (_sessionExpired || _appTokenExpired) {
+          return false;
+        }
+        return true;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.grey.shade50,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          centerTitle: true,
+          elevation: 4,
+          shadowColor: _primaryColor.withOpacity(0.1),
+          title: Text(
+            'Dialysis - (DV)',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: _primaryColor,
             ),
           ),
-          Container(
-            margin: const EdgeInsets.only(right: 12),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => _showFilterDialog(context),
+          leading: IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: _primaryColor.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(8),
-                child: Container(
+              ),
+              child: Icon(Icons.arrow_back, color: _primaryColor, size: 18),
+            ),
+            onPressed: _sessionExpired || _appTokenExpired
+                ? null
+                : () => Navigator.of(context).pop(),
+          ),
+          actions: [
+            Container(
+              margin: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                icon: Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: Colors.deepPurple.withOpacity(0.1),
+                    color: _primaryColor.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
-                    Icons.filter_list_rounded,
+                    isHorizontalView
+                        ? Icons.screen_rotation_outlined
+                        : Icons.screen_rotation_outlined,
+                    color: _primaryColor,
                     size: 18,
-                    color: Colors.deepPurple,
+                  ),
+                ),
+                onPressed: _sessionExpired || _appTokenExpired
+                    ? null
+                    : () =>
+                          setState(() => isHorizontalView = !isHorizontalView),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.only(right: 12),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _sessionExpired || _appTokenExpired
+                      ? null
+                      : () => _showFilterDialog(context),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: _primaryColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      Icons.filter_list_rounded,
+                      size: 18,
+                      color: _primaryColor,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
+        body: _appTokenExpired
+            ? _buildAppTokenExpiredUI()
+            : _sessionExpired
+            ? _buildSessionExpiredUI()
+            : !_isConnected
+            ? _buildNoInternetUI()
+            : isLoading
+            ? _buildLoadingState()
+            : errorMessage.isNotEmpty
+            ? _buildErrorState()
+            : dailyData.isEmpty
+            ? _buildEmptyState()
+            : isHorizontalView
+            ? _buildHorizontalView()
+            : _buildModernVerticalView(),
       ),
-      body: isLoading
-          ? _buildLoadingState()
-          : errorMessage.isNotEmpty
-          ? _buildErrorState()
-          : dailyData.isEmpty
-          ? _buildEmptyState()
-          : isHorizontalView
-          ? _buildHorizontalView()
-          : _buildModernVerticalView(),
+    );
+  }
+
+  Widget _buildAppTokenExpiredUI() {
+    return TokenExpiredScreen(
+      message:
+          'Your application is outdated. For continued access, please contact your administrator to install the latest version.',
+      title: 'App Update Required',
+    );
+  }
+
+  Widget _buildSessionExpiredUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildReLoginImage(),
+            const SizedBox(height: 12),
+            Text(
+              "Your session has ended. Please sign in again to continue using the app.",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 20),
+            RichText(
+              text: TextSpan(
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
+                children: [
+                  const TextSpan(
+                    text: "Automatically redirecting to login page in ",
+                  ),
+                  TextSpan(
+                    text: "$_countdown seconds..",
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoInternetUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildNoInternetImage(),
+            const SizedBox(height: 12),
+            Text(
+              "No internet connection",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "Please check your connection and try again",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _fetchDailyData,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _primaryColor,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                elevation: 2,
+              ),
+              child: Text(
+                "Retry",
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -580,7 +914,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.deepPurple.withOpacity(0.1),
+                  color: _primaryColor.withOpacity(0.1),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -599,7 +933,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Colors.deepPurple,
+                    color: _primaryColor,
                   ),
                 ),
               ],
@@ -640,7 +974,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
             ElevatedButton(
               onPressed: _fetchDailyData,
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
+                backgroundColor: _primaryColor,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
@@ -702,10 +1036,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                 margin: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [
-                      Colors.deepPurple.shade600,
-                      Colors.deepPurple.shade800,
-                    ],
+                    colors: [_primaryColor, _primaryColor.withOpacity(0.8)],
                   ),
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -736,7 +1067,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                   margin: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
                     color: Colors.white,
-                    border: Border.all(color: Colors.grey.shade200),
+                    border: Border.all(color: _borderColor),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Column(
@@ -747,7 +1078,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
+                          color: _tableHeaderBackground,
                           borderRadius: const BorderRadius.only(
                             topLeft: Radius.circular(8),
                             topRight: Radius.circular(8),
@@ -756,7 +1087,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                         child: Row(
                           children: [
                             SizedBox(
-                              width: 100,
+                              width: _dateColumnWidth,
                               child: Center(
                                 child: Text(
                                   'DATE',
@@ -770,7 +1101,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                             ),
                             // CASH Section
                             Container(
-                              width: 140,
+                              width: (_cntColumnWidth + _amtColumnWidth),
                               child: Center(
                                 child: Text(
                                   'CASH',
@@ -784,7 +1115,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                             ),
                             // CREDIT Section
                             Container(
-                              width: 140,
+                              width: (_cntColumnWidth + _amtColumnWidth),
                               child: Center(
                                 child: Text(
                                   'CREDIT',
@@ -798,7 +1129,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                             ),
                             // TOTAL Section
                             Container(
-                              width: 140,
+                              width: (_cntColumnWidth + _amtColumnWidth),
                               child: Center(
                                 child: Text(
                                   'TOTAL',
@@ -819,26 +1150,25 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
+                          color: _tableHeaderBackground,
                           border: Border(
-                            bottom: BorderSide(
-                              color: Colors.grey.shade300,
-                              width: 1,
-                            ),
+                            bottom: BorderSide(color: _borderColor, width: 1),
                           ),
                         ),
                         child: Row(
                           children: [
-                            SizedBox(width: 100), // Spacer for DATE column
+                            SizedBox(
+                              width: _dateColumnWidth,
+                            ), // Spacer for DATE column
                             // CASH sub-headers
                             Container(
-                              width: 140,
+                              width: (_cntColumnWidth + _amtColumnWidth),
                               child: Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceAround,
                                 children: [
                                   SizedBox(
-                                    width: 60,
+                                    width: _cntColumnWidth,
                                     child: Center(
                                       child: Text(
                                         'CNT',
@@ -851,7 +1181,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                     ),
                                   ),
                                   SizedBox(
-                                    width: 70,
+                                    width: _amtColumnWidth,
                                     child: Center(
                                       child: Text(
                                         'AMT',
@@ -868,13 +1198,13 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                             ),
                             // CREDIT sub-headers
                             Container(
-                              width: 140,
+                              width: (_cntColumnWidth + _amtColumnWidth),
                               child: Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceAround,
                                 children: [
                                   SizedBox(
-                                    width: 60,
+                                    width: _cntColumnWidth,
                                     child: Center(
                                       child: Text(
                                         'CNT',
@@ -887,7 +1217,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                     ),
                                   ),
                                   SizedBox(
-                                    width: 70,
+                                    width: _amtColumnWidth,
                                     child: Center(
                                       child: Text(
                                         'AMT',
@@ -904,13 +1234,13 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                             ),
                             // TOTAL sub-headers
                             Container(
-                              width: 140,
+                              width: (_cntColumnWidth + _amtColumnWidth),
                               child: Row(
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceAround,
                                 children: [
                                   SizedBox(
-                                    width: 60,
+                                    width: _cntColumnWidth,
                                     child: Center(
                                       child: Text(
                                         'CNT',
@@ -923,7 +1253,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                     ),
                                   ),
                                   SizedBox(
-                                    width: 70,
+                                    width: _amtColumnWidth,
                                     child: Center(
                                       child: Text(
                                         'AMT',
@@ -947,10 +1277,10 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                           itemBuilder: (context, index) {
                             final data = dailyData[index];
                             final isSummary = data.isSummary;
-
-                            final backgroundColor = index % 2 == 0
-                                ? Colors.grey.shade100
-                                : Colors.grey.shade300;
+                            final bool isEvenRow = index % 2 == 0;
+                            final backgroundColor = isEvenRow
+                                ? _rowBackgroundEven
+                                : _rowBackgroundOdd;
 
                             return Container(
                               height: 44,
@@ -960,11 +1290,11 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                               ),
                               decoration: BoxDecoration(
                                 color: isSummary
-                                    ? Colors.blue.shade50
+                                    ? _summaryBackgroundColor
                                     : backgroundColor,
                                 border: Border(
                                   bottom: BorderSide(
-                                    color: Colors.grey.shade200,
+                                    color: _borderColor,
                                     width: 0.5,
                                   ),
                                 ),
@@ -972,7 +1302,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                               child: Row(
                                 children: [
                                   SizedBox(
-                                    width: 100,
+                                    width: _dateColumnWidth,
                                     child: Center(
                                       child: Text(
                                         data.date,
@@ -980,21 +1310,21 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                           fontWeight: FontWeight.bold,
                                           fontSize: 10,
                                           color: isSummary
-                                              ? Colors.blue.shade800
-                                              : Colors.black87,
+                                              ? _summaryTextColor
+                                              : _dateColumnTextColor,
                                         ),
                                       ),
                                     ),
                                   ),
                                   // CASH data
                                   Container(
-                                    width: 140,
+                                    width: (_cntColumnWidth + _amtColumnWidth),
                                     child: Row(
                                       mainAxisAlignment:
                                           MainAxisAlignment.spaceAround,
                                       children: [
                                         SizedBox(
-                                          width: 60,
+                                          width: _cntColumnWidth,
                                           child: Center(
                                             child: Text(
                                               _formatCount(data.cashCount),
@@ -1002,16 +1332,14 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 10,
                                                 color: isSummary
-                                                    ? Colors.blue.shade800
-                                                    : Colors
-                                                          .deepPurple
-                                                          .shade800,
+                                                    ? _summaryTextColor
+                                                    : _dataTextColor,
                                               ),
                                             ),
                                           ),
                                         ),
                                         SizedBox(
-                                          width: 70,
+                                          width: _amtColumnWidth,
                                           child: Center(
                                             child: Text(
                                               data.cashAmount,
@@ -1019,10 +1347,8 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 10,
                                                 color: isSummary
-                                                    ? Colors.blue.shade800
-                                                    : Colors
-                                                          .deepPurple
-                                                          .shade800,
+                                                    ? _summaryTextColor
+                                                    : _dataTextColor,
                                               ),
                                             ),
                                           ),
@@ -1032,13 +1358,13 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                   ),
                                   // CREDIT data
                                   Container(
-                                    width: 140,
+                                    width: (_cntColumnWidth + _amtColumnWidth),
                                     child: Row(
                                       mainAxisAlignment:
                                           MainAxisAlignment.spaceAround,
                                       children: [
                                         SizedBox(
-                                          width: 60,
+                                          width: _cntColumnWidth,
                                           child: Center(
                                             child: Text(
                                               _formatCount(data.creditCount),
@@ -1046,16 +1372,14 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 10,
                                                 color: isSummary
-                                                    ? Colors.blue.shade800
-                                                    : Colors
-                                                          .deepPurple
-                                                          .shade700,
+                                                    ? _summaryTextColor
+                                                    : _dataTextColor,
                                               ),
                                             ),
                                           ),
                                         ),
                                         SizedBox(
-                                          width: 70,
+                                          width: _amtColumnWidth,
                                           child: Center(
                                             child: Text(
                                               data.creditAmount,
@@ -1063,10 +1387,8 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 10,
                                                 color: isSummary
-                                                    ? Colors.blue.shade800
-                                                    : Colors
-                                                          .deepPurple
-                                                          .shade700,
+                                                    ? _summaryTextColor
+                                                    : _dataTextColor,
                                               ),
                                             ),
                                           ),
@@ -1076,13 +1398,13 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                   ),
                                   // TOTAL data
                                   Container(
-                                    width: 140,
+                                    width: (_cntColumnWidth + _amtColumnWidth),
                                     child: Row(
                                       mainAxisAlignment:
                                           MainAxisAlignment.spaceAround,
                                       children: [
                                         SizedBox(
-                                          width: 60,
+                                          width: _cntColumnWidth,
                                           child: Center(
                                             child: Text(
                                               _formatCount(data.totalCount),
@@ -1090,16 +1412,14 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 10,
                                                 color: isSummary
-                                                    ? Colors.blue.shade800
-                                                    : Colors
-                                                          .deepPurple
-                                                          .shade900,
+                                                    ? _summaryTextColor
+                                                    : _dataTextColor,
                                               ),
                                             ),
                                           ),
                                         ),
                                         SizedBox(
-                                          width: 70,
+                                          width: _amtColumnWidth,
                                           child: Center(
                                             child: Text(
                                               data.totalAmount,
@@ -1107,10 +1427,8 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 10,
                                                 color: isSummary
-                                                    ? Colors.blue.shade800
-                                                    : Colors
-                                                          .deepPurple
-                                                          .shade900,
+                                                    ? _summaryTextColor
+                                                    : _dataTextColor,
                                               ),
                                             ),
                                           ),
@@ -1145,12 +1463,12 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Colors.deepPurple.shade600, Colors.deepPurple.shade800],
+              colors: [_primaryColor, _primaryColor.withOpacity(0.8)],
             ),
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: Colors.deepPurple.withOpacity(0.3),
+                color: _primaryColor.withOpacity(0.3),
                 blurRadius: 15,
                 offset: const Offset(0, 6),
               ),
@@ -1210,261 +1528,398 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   }
 
   Widget _buildModernVerticalTable() {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final dateColumnWidth = constraints.maxWidth * 0.25;
-        final dataColumnWidth = (constraints.maxWidth - dateColumnWidth) / 6;
+    final double totalDataWidth = (_cntColumnWidth + _amtColumnWidth) * 3;
+    final double totalWidth = _dateColumnWidth + totalDataWidth;
 
-        return Row(
-          children: [
-            Container(
-              width: dateColumnWidth,
-              decoration: BoxDecoration(
-                border: Border(
-                  right: BorderSide(color: Colors.grey.shade300, width: 1),
-                ),
-              ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Fixed Date Column
+        Container(
+          width: _dateColumnWidth,
+          decoration: BoxDecoration(
+            border: Border(right: BorderSide(color: _borderColor, width: 1)),
+          ),
+          child: _buildVerticalDateColumn(),
+        ),
+        // Scrollable Data Columns
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: SizedBox(
+              width: totalWidth - _dateColumnWidth,
               child: Column(
                 children: [
-                  // DATE header with extra height to align with main headers
+                  // Header
                   Container(
-                    height: 80, // Increased height to match main + sub headers
+                    height: 60,
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(16),
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Padding(
-                      padding: const EdgeInsets.only(
-                        bottom: 30,
-                      ), // Push down to align with data rows
-                      child: Text(
-                        'DATE',
-                        style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          color: Colors.black,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ),
-                  ),
-                  Expanded(
-                    child: SingleChildScrollView(
-                      controller: _dateScrollController,
-                      child: Column(
-                        children: dailyData.asMap().entries.map((entry) {
-                          final index = entry.key;
-                          final data = entry.value;
-                          final isSummary = data.isSummary;
-
-                          final backgroundColor = isSummary
-                              ? Colors.blue.shade50
-                              : index % 2 == 0
-                              ? Colors.white
-                              : Colors.grey.shade50;
-
-                          return Container(
-                            height: 45,
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              color: backgroundColor,
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: Colors.grey.shade200,
-                                  width: 0.5,
-                                ),
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                              ),
-                              child: Text(
-                                data.date,
-                                style: GoogleFonts.poppins(
-                                  fontWeight: FontWeight.bold,
-                                  color: isSummary
-                                      ? Colors.blue.shade800
-                                      : Colors.black87,
-                                  fontSize: isSummary ? 11 : 10,
-                                  letterSpacing: 0.3,
-                                ),
-                              ),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(
-              child: Column(
-                children: [
-                  // Main headers row
-                  Container(
-                    height: 50, // Main header height
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
+                      color: _tableHeaderBackground,
                       borderRadius: const BorderRadius.only(
                         topRight: Radius.circular(16),
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        _buildMainHeaderCell('CASH', dataColumnWidth * 2),
-                        _buildMainHeaderCell('CREDIT', dataColumnWidth * 2),
-                        _buildMainHeaderCell('TOTAL', dataColumnWidth * 2),
-                      ],
-                    ),
+                    child: _buildVerticalDataHeaders(),
                   ),
-                  // Sub-headers row
-                  Container(
-                    height: 30, // Sub header height
-                    decoration: BoxDecoration(color: Colors.grey.shade50),
-                    child: Row(
-                      children: [
-                        _buildSubHeaderCell('CNT', dataColumnWidth),
-                        _buildSubHeaderCell('AMT', dataColumnWidth),
-                        _buildSubHeaderCell('CNT', dataColumnWidth),
-                        _buildSubHeaderCell('AMT', dataColumnWidth),
-                        _buildSubHeaderCell('CNT', dataColumnWidth),
-                        _buildSubHeaderCell('AMT', dataColumnWidth),
-                      ],
-                    ),
-                  ),
+                  // Data Rows
                   Expanded(
                     child: SingleChildScrollView(
-                      controller: _dataScrollController,
-                      child: Column(
-                        children: dailyData.asMap().entries.map((entry) {
-                          final index = entry.key;
-                          final data = entry.value;
-                          final isSummary = data.isSummary;
-
-                          final backgroundColor = isSummary
-                              ? Colors.blue.shade50
-                              : index % 2 == 0
-                              ? Colors.white
-                              : Colors.grey.shade50;
-
-                          return Container(
-                            height: 45,
-                            decoration: BoxDecoration(
-                              color: backgroundColor,
-                              border: Border(
-                                bottom: BorderSide(
-                                  color: Colors.grey.shade200,
-                                  width: 0.5,
-                                ),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                _buildVerticalDataCell(
-                                  _formatCount(data.cashCount),
-                                  dataColumnWidth,
-                                  isSummary,
-                                  Colors.deepPurple.shade800,
-                                ),
-                                _buildVerticalDataCell(
-                                  data.cashAmount,
-                                  dataColumnWidth,
-                                  isSummary,
-                                  Colors.deepPurple.shade800,
-                                ),
-                                _buildVerticalDataCell(
-                                  _formatCount(data.creditCount),
-                                  dataColumnWidth,
-                                  isSummary,
-                                  Colors.deepPurple.shade700,
-                                ),
-                                _buildVerticalDataCell(
-                                  data.creditAmount,
-                                  dataColumnWidth,
-                                  isSummary,
-                                  Colors.deepPurple.shade700,
-                                ),
-                                _buildVerticalDataCell(
-                                  _formatCount(data.totalCount),
-                                  dataColumnWidth,
-                                  isSummary,
-                                  Colors.deepPurple.shade900,
-                                ),
-                                _buildVerticalDataCell(
-                                  data.totalAmount,
-                                  dataColumnWidth,
-                                  isSummary,
-                                  Colors.deepPurple.shade900,
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
+                      controller: _dataVerticalScrollController,
+                      child: _buildVerticalDataRows(),
                     ),
                   ),
                 ],
               ),
             ),
-          ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVerticalDateColumn() {
+    return Column(
+      children: [
+        // Date Header
+        Container(
+          width: _dateColumnWidth,
+          height: 60,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          decoration: BoxDecoration(
+            color: _tableHeaderBackground,
+            borderRadius: const BorderRadius.only(topLeft: Radius.circular(16)),
+          ),
+          child: Center(
+            child: Text(
+              'DATE',
+              style: GoogleFonts.poppins(
+                fontWeight: FontWeight.w900,
+                fontSize: 12,
+                color: Colors.black,
+              ),
+            ),
+          ),
+        ),
+        // Date Data Rows
+        Expanded(
+          child: SingleChildScrollView(
+            controller: _dateScrollController,
+            child: Column(
+              children: dailyData.asMap().entries.map((entry) {
+                final index = entry.key;
+                final data = entry.value;
+                final isSummary = data.isSummary;
+                final bool isEvenRow = index % 2 == 0;
+                final backgroundColor = isEvenRow
+                    ? _rowBackgroundEven
+                    : _rowBackgroundOdd;
+
+                return Container(
+                  height: 45,
+                  width: _dateColumnWidth,
+                  color: isSummary ? _summaryBackgroundColor : backgroundColor,
+                  child: Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        data.date,
+                        style: GoogleFonts.poppins(
+                          fontWeight: FontWeight.bold,
+                          color: isSummary
+                              ? _summaryTextColor
+                              : _dateColumnTextColor,
+                          fontSize: isSummary ? 11 : 10,
+                          letterSpacing: 0.3,
+                        ),
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVerticalDataHeaders() {
+    final double sectionWidth = _cntColumnWidth + _amtColumnWidth;
+
+    return Row(
+      children: [
+        // CASH Header
+        Container(
+          width: sectionWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            children: [
+              Text(
+                'CASH',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 12,
+                  color: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  SizedBox(
+                    width: _cntColumnWidth,
+                    child: Text(
+                      'CNT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: _amtColumnWidth,
+                    child: Text(
+                      'AMT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        // CREDIT Header
+        Container(
+          width: sectionWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            children: [
+              Text(
+                'CREDIT',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 12,
+                  color: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  SizedBox(
+                    width: _cntColumnWidth,
+                    child: Text(
+                      'CNT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: _amtColumnWidth,
+                    child: Text(
+                      'AMT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        // TOTAL Header
+        Container(
+          width: sectionWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            children: [
+              Text(
+                'TOTAL',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 12,
+                  color: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  SizedBox(
+                    width: _cntColumnWidth,
+                    child: Text(
+                      'CNT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: _amtColumnWidth,
+                    child: Text(
+                      'AMT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 10,
+                        color: Colors.black,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildVerticalDataRows() {
+    final double sectionWidth = _cntColumnWidth + _amtColumnWidth;
+
+    return Column(
+      children: dailyData.asMap().entries.map((entry) {
+        final index = entry.key;
+        final data = entry.value;
+        final isSummary = data.isSummary;
+        final bool isEvenRow = index % 2 == 0;
+        final Color backgroundColor = isEvenRow
+            ? _rowBackgroundEven
+            : _rowBackgroundOdd;
+
+        return Container(
+          height: 45,
+          color: isSummary ? _summaryBackgroundColor : backgroundColor,
+          child: Row(
+            children: [
+              // CASH CNT
+              SizedBox(
+                width: _cntColumnWidth,
+                child: Text(
+                  _formatCount(data.cashCount),
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.bold,
+                    color: isSummary ? _summaryTextColor : _dataTextColor,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+              // CASH AMT
+              SizedBox(
+                width: _amtColumnWidth,
+                child: Text(
+                  data.cashAmount,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.bold,
+                    color: isSummary ? _summaryTextColor : _dataTextColor,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+              // CREDIT CNT
+              SizedBox(
+                width: _cntColumnWidth,
+                child: Text(
+                  _formatCount(data.creditCount),
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.bold,
+                    color: isSummary ? _summaryTextColor : _dataTextColor,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+              // CREDIT AMT
+              SizedBox(
+                width: _amtColumnWidth,
+                child: Text(
+                  data.creditAmount,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.bold,
+                    color: isSummary ? _summaryTextColor : _dataTextColor,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+              // TOTAL CNT
+              SizedBox(
+                width: _cntColumnWidth,
+                child: Text(
+                  _formatCount(data.totalCount),
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.bold,
+                    color: isSummary ? _summaryTextColor : _dataTextColor,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+              // TOTAL AMT
+              SizedBox(
+                width: _amtColumnWidth,
+                child: Text(
+                  data.totalAmount,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.bold,
+                    color: isSummary ? _summaryTextColor : _dataTextColor,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
-      },
+      }).toList(),
     );
   }
 
-  Widget _buildMainHeaderCell(String text, double width) {
-    return Container(
-      width: width,
-      alignment: Alignment.center,
-      child: Text(
-        text,
-        style: GoogleFonts.poppins(
-          fontWeight: FontWeight.bold,
-          fontSize: 12,
-          color: Colors.black,
-          letterSpacing: 0.5,
-        ),
-      ),
+  // Image methods
+  Widget _buildReLoginImage() {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.35,
+      width: MediaQuery.of(context).size.width,
+      child: Image.asset("assets/images/re-login.jpg"),
     );
   }
 
-  Widget _buildSubHeaderCell(String text, double width) {
-    return Container(
-      width: width,
-      alignment: Alignment.center,
-      child: Text(
-        text,
-        style: GoogleFonts.poppins(
-          fontWeight: FontWeight.bold,
-          fontSize: 10,
-          color: Colors.black87,
-          letterSpacing: 0.3,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildVerticalDataCell(
-    String text,
-    double width,
-    bool isSummary,
-    Color textColor,
-  ) {
-    return Container(
-      width: width,
-      alignment: Alignment.center,
-      child: Text(
-        text,
-        style: GoogleFonts.poppins(
-          fontWeight: FontWeight.bold,
-          color: isSummary ? Colors.blue.shade800 : textColor,
-          fontSize: 9,
-          letterSpacing: 0.1,
+  Widget _buildNoInternetImage() {
+    return Center(
+      child: SizedBox(
+        child: Image.asset(
+          "assets/images/no-internet.jpg",
+          height: 200,
+          width: 200,
+          fit: BoxFit.contain,
         ),
       ),
     );

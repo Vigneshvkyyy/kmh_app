@@ -14,6 +14,61 @@ import 'package:kmh_my_app/features/auth/pages/login.dart';
 
 import '../../../core/services/api_services.dart';
 
+// ---------- UTILITY FUNCTIONS ----------
+Map<String, dynamic> convertMapToStringKey(Map<dynamic, dynamic> dynamicMap) {
+  final Map<String, dynamic> result = {};
+  dynamicMap.forEach((key, value) {
+    final String stringKey = key.toString();
+
+    if (value is Map<dynamic, dynamic>) {
+      result[stringKey] = convertMapToStringKey(value);
+    } else if (value is List) {
+      result[stringKey] = value.map((item) {
+        if (item is Map<dynamic, dynamic>) {
+          return convertMapToStringKey(item);
+        }
+        return item;
+      }).toList();
+    } else {
+      result[stringKey] = value;
+    }
+  });
+  return result;
+}
+
+List<dynamic> convertListToProperTypes(List<dynamic> list) {
+  return list.map((item) {
+    if (item is Map<dynamic, dynamic>) {
+      return convertMapToStringKey(item);
+    }
+    return item;
+  }).toList();
+}
+
+// Safe type conversion utilities
+String safeString(dynamic value) {
+  if (value == null) return '';
+  if (value is String) return value;
+  if (value is int) return value.toString();
+  if (value is double) return value.toString();
+  if (value is bool) return value.toString();
+  return value.toString();
+}
+
+int safeInt(dynamic value) {
+  if (value == null) return 0;
+  if (value is int) return value;
+  if (value is String) {
+    try {
+      return int.tryParse(value) ?? 0;
+    } catch (e) {
+      return 0;
+    }
+  }
+  if (value is double) return value.toInt();
+  return 0;
+}
+
 // ---------- MODEL CLASS ----------
 class AgeWiseOsData {
   final String companyType;
@@ -39,16 +94,39 @@ class AgeWiseOsData {
   });
 
   factory AgeWiseOsData.fromJson(Map<String, dynamic> json) {
+    // Safe parsing with type checking
+    double safeParse(dynamic value) {
+      if (value == null) return 0.0;
+      if (value is double) return value;
+      if (value is int) return value.toDouble();
+      if (value is String) {
+        try {
+          return double.parse(value);
+        } catch (e) {
+          return 0.0;
+        }
+      }
+      return 0.0;
+    }
+
+    String safeParseString(dynamic value) {
+      if (value == null) return '';
+      if (value is String) return value;
+      if (value is int) return value.toString();
+      if (value is double) return value.toString();
+      return '';
+    }
+
     return AgeWiseOsData(
-      companyType: json['CompanyType'] ?? '',
-      below30: (json['Below30'] ?? 0).toDouble(),
-      below60: (json['Below60'] ?? 0).toDouble(),
-      below90: (json['Below90'] ?? 0).toDouble(),
-      below120: (json['Below120'] ?? 0).toDouble(),
-      above120: (json['Above120'] ?? 0).toDouble(),
-      totalOs: (json['TotalOs'] ?? 0).toDouble(),
-      onAccount: (json['OnAccount'] ?? 0).toDouble(),
-      netOs: (json['NetOs'] ?? 0).toDouble(),
+      companyType: safeParseString(json['CompanyType']),
+      below30: safeParse(json['Below30']),
+      below60: safeParse(json['Below60']),
+      below90: safeParse(json['Below90']),
+      below120: safeParse(json['Below120']),
+      above120: safeParse(json['Above120']),
+      totalOs: safeParse(json['TotalOs']),
+      onAccount: safeParse(json['OnAccount']),
+      netOs: safeParse(json['NetOs']),
     );
   }
 
@@ -59,18 +137,37 @@ class AgeWiseOsData {
 }
 
 // ---------- API SERVICE ----------
-class ApiServices {
+class AgeWiseOsApiService {
   static Future<List<AgeWiseOsData>> getAgeWiseOsData(
     String locationCode,
   ) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+
+      // FIXED: Safe retrieval of user data with type checking
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      String userId =
-          prefs.getString('firstId') ??
-          ((userData != null) ? userData['LoginId'] : '');
-      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
+
+      // FIXED: Handle both String and int types for userId
+      String userId;
+      dynamic firstId = prefs.get('firstId');
+
+      if (firstId != null) {
+        if (firstId is String) {
+          userId = firstId;
+        } else if (firstId is int) {
+          userId = firstId.toString();
+        } else {
+          userId = safeString(firstId);
+        }
+      } else {
+        userId = userData.isNotEmpty ? safeString(userData['LoginId']) : '';
+      }
+
+      // FIXED: Safe retrieval of auth token
+      String authToken = userData.isNotEmpty
+          ? safeString(userData['UserAuthToken'])
+          : '';
 
       Map<String, String> queryParams = {"locationid": locationCode};
       Map<String, String> headers = {
@@ -87,27 +184,66 @@ class ApiServices {
 
       print("API Response: ${apiResponse.responce}");
       print("API Status Code: ${apiResponse.statusCode}");
+      print("API Response Type: ${apiResponse.responce.runtimeType}");
 
       if (apiResponse.statusCode == 200) {
-        final List<dynamic> responseData = apiResponse.responce;
-
-        print("Response data type: ${responseData.runtimeType}");
-        print("Response data length: ${responseData.length}");
-
-        if (responseData.isEmpty) {
-          throw Exception('No data received from API');
-        }
+        // Enhanced response parsing with type safety
+        dynamic responseData = apiResponse.responce;
 
         List<AgeWiseOsData> ageWiseData = [];
-        for (var item in responseData) {
-          if (item is Map<String, dynamic>) {
-            ageWiseData.add(AgeWiseOsData.fromJson(item));
-          } else {
-            print("Unexpected item type: ${item.runtimeType}");
+
+        if (responseData is List) {
+          print("Response is a List, length: ${responseData.length}");
+
+          if (responseData.isEmpty) {
+            throw Exception('No data received from API');
           }
+
+          // Convert List<dynamic> with potential Map<dynamic, dynamic> to proper types
+          final convertedList = convertListToProperTypes(responseData);
+
+          for (var item in convertedList) {
+            if (item is Map<String, dynamic>) {
+              try {
+                ageWiseData.add(AgeWiseOsData.fromJson(item));
+              } catch (e) {
+                print("Error parsing item: $e");
+                print("Problematic item: $item");
+                // Continue with next item instead of failing completely
+                continue;
+              }
+            } else {
+              print("Unexpected item type: ${item.runtimeType}");
+              print("Item value: $item");
+            }
+          }
+        } else if (responseData is Map<dynamic, dynamic>) {
+          print(
+            "Response is a Map<dynamic, dynamic>, converting to Map<String, dynamic>",
+          );
+          try {
+            final convertedMap = convertMapToStringKey(responseData);
+            ageWiseData.add(AgeWiseOsData.fromJson(convertedMap));
+          } catch (e) {
+            print("Error parsing map response: $e");
+            print("Problematic map: $responseData");
+          }
+        } else if (responseData is Map<String, dynamic>) {
+          print("Response is a Map<String, dynamic>");
+          try {
+            ageWiseData.add(AgeWiseOsData.fromJson(responseData));
+          } catch (e) {
+            print("Error parsing map response: $e");
+            print("Problematic map: $responseData");
+          }
+        } else {
+          print("Unexpected response type: ${responseData.runtimeType}");
+          throw Exception(
+            'Unexpected response type: ${responseData.runtimeType}',
+          );
         }
 
-        print("Parsed data count: ${ageWiseData.length}");
+        print("Successfully parsed data count: ${ageWiseData.length}");
         return ageWiseData;
       } else {
         throw Exception(
@@ -116,6 +252,7 @@ class ApiServices {
       }
     } catch (e) {
       print("Error in getAgeWiseOsData: $e");
+      print("Stack trace: ${StackTrace.current}");
       throw Exception("Error fetching data: $e");
     }
   }
@@ -144,6 +281,7 @@ class _ResponsiveStockMarketBannerState
   final PageController _pageController = PageController();
   int _currentPage = 0;
   final List<Map<String, dynamic>> _bannerItems = [];
+  Timer? _autoScrollTimer;
 
   @override
   void initState() {
@@ -152,8 +290,19 @@ class _ResponsiveStockMarketBannerState
     _startAutoScroll();
   }
 
+  @override
+  void didUpdateWidget(ResponsiveStockMarketBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.corporateData != oldWidget.corporateData ||
+        widget.insuranceData != oldWidget.insuranceData ||
+        widget.totalData != oldWidget.totalData) {
+      _initializeBannerItems();
+    }
+  }
+
   void _startAutoScroll() {
-    Future.delayed(const Duration(seconds: 5), () {
+    _autoScrollTimer?.cancel();
+    _autoScrollTimer = Timer.periodic(const Duration(seconds: 5), (timer) {
       if (mounted && _bannerItems.length > 1) {
         final nextPage = (_currentPage + 1) % _bannerItems.length;
         _pageController.animateToPage(
@@ -161,12 +310,13 @@ class _ResponsiveStockMarketBannerState
           duration: const Duration(milliseconds: 500),
           curve: Curves.easeInOut,
         );
-        _startAutoScroll();
       }
     });
   }
 
   void _initializeBannerItems() {
+    _bannerItems.clear();
+
     final corporate = widget.corporateData;
     final insurance = widget.insuranceData;
     final total = widget.totalData;
@@ -686,6 +836,7 @@ class _ResponsiveStockMarketBannerState
 
   @override
   void dispose() {
+    _autoScrollTimer?.cancel();
     _pageController.dispose();
     super.dispose();
   }
@@ -772,6 +923,321 @@ class _ResponsiveStockMarketBannerState
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ====================== ANIMATED DROPDOWN ======================
+class AnimatedFancyDropdown extends StatefulWidget {
+  final String? selectedValue;
+  final List<String> items;
+  final Function(String) onChanged;
+  final String? errorText;
+  final bool isExpanded;
+  final VoidCallback onExpand;
+  final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
+  final double maxDropdownHeight;
+
+  const AnimatedFancyDropdown({
+    super.key,
+    required this.selectedValue,
+    required this.items,
+    required this.onChanged,
+    required this.isExpanded,
+    required this.onExpand,
+    this.errorText,
+    this.otherDropdownKeys = const [],
+    this.maxDropdownHeight = 150,
+  });
+
+  @override
+  State<AnimatedFancyDropdown> createState() => _AnimatedFancyDropdownState();
+}
+
+class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _expandAnimation;
+  late Animation<double> _opacityAnimation;
+
+  String? _selected;
+  bool _isExpanded = false;
+  OverlayEntry? _overlayEntry;
+  final LayerLink _layerLink = LayerLink();
+
+  @override
+  void initState() {
+    super.initState();
+    _selected = widget.selectedValue;
+
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 250),
+    );
+
+    _expandAnimation = CurvedAnimation(
+      parent: _controller,
+      curve: Curves.easeOutCubic,
+    );
+
+    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _controller,
+        curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
+      ),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
+    super.didUpdateWidget(oldWidget);
+
+    if (widget.selectedValue != oldWidget.selectedValue) {
+      _selected = widget.selectedValue;
+    }
+  }
+
+  void _handleTap() {
+    setState(() {
+      _isExpanded = !_isExpanded;
+      if (_isExpanded) {
+        _showOverlay();
+        _controller.forward();
+        widget.onExpand();
+        for (var key in widget.otherDropdownKeys) {
+          key.currentState?.collapse();
+        }
+      } else {
+        _removeOverlay();
+        _controller.reverse();
+      }
+    });
+  }
+
+  void _showOverlay() {
+    final overlay = Overlay.of(context);
+    final renderBox = context.findRenderObject() as RenderBox;
+    final size = renderBox.size;
+    final offset = renderBox.localToGlobal(Offset.zero);
+
+    _overlayEntry = OverlayEntry(
+      builder: (context) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: () {
+          collapse();
+        },
+        child: Container(
+          color: Colors.transparent,
+          width: MediaQuery.of(context).size.width,
+          height: MediaQuery.of(context).size.height,
+          child: Stack(
+            children: [
+              Positioned(
+                left: 0,
+                top: 0,
+                child: CompositedTransformFollower(
+                  link: _layerLink,
+                  showWhenUnlinked: false,
+                  offset: Offset(0, size.height + 3),
+                  child: Material(
+                    elevation: 6,
+                    borderRadius: BorderRadius.circular(12),
+                    child: _buildDropdownItems(),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    overlay.insert(_overlayEntry!);
+  }
+
+  void _removeOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+  }
+
+  void collapse() {
+    if (_isExpanded) {
+      setState(() {
+        _isExpanded = false;
+        _removeOverlay();
+        _controller.reverse();
+      });
+    }
+  }
+
+  void _select(String val) {
+    setState(() {
+      _selected = val;
+      _isExpanded = false;
+      _removeOverlay();
+      _controller.reverse();
+    });
+    widget.onChanged(val);
+  }
+
+  @override
+  void dispose() {
+    _removeOverlay();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _buildDropdownItems() {
+    final itemHeight = 32.0;
+    final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
+    final visibleItems = widget.items.length > maxVisibleItems
+        ? maxVisibleItems
+        : widget.items.length;
+    final dropdownHeight = visibleItems * itemHeight;
+
+    return GestureDetector(
+      onTap: () {},
+      child: SizeTransition(
+        sizeFactor: _expandAnimation,
+        axisAlignment: -1.0,
+        child: FadeTransition(
+          opacity: _opacityAnimation,
+          child: Container(
+            width: MediaQuery.of(context).size.width * 0.8 - 32,
+            height: dropdownHeight,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: const [
+                BoxShadow(
+                  color: Colors.black12,
+                  blurRadius: 6,
+                  offset: Offset(0, 3),
+                ),
+              ],
+            ),
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(
+                context,
+              ).copyWith(scrollbars: true),
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Column(
+                  children: widget.items.map((item) {
+                    final isSelected = item == _selected;
+                    return Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => _select(item),
+                        child: Container(
+                          height: itemHeight,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  item,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 10,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                    color: isSelected
+                                        ? Colors.deepPurple
+                                        : Colors.black87,
+                                  ),
+                                ),
+                              ),
+                              if (isSelected)
+                                Icon(
+                                  Icons.check,
+                                  size: 14,
+                                  color: Colors.deepPurple,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final hasValue = _selected != null && _selected!.isNotEmpty;
+
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          GestureDetector(
+            onTap: _handleTap,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
+                  width: _isExpanded ? 1.2 : 1,
+                ),
+                color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.04),
+                    blurRadius: 6,
+                    offset: const Offset(0, 1),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _selected ?? 'Select...',
+                      style: GoogleFonts.poppins(
+                        fontSize: 9,
+                        fontWeight: FontWeight.w500,
+                        color: hasValue ? Colors.black : Colors.grey,
+                      ),
+                    ),
+                  ),
+                  AnimatedRotation(
+                    duration: const Duration(milliseconds: 250),
+                    turns: _isExpanded ? 0.5 : 0,
+                    child: Icon(
+                      Icons.keyboard_arrow_down_rounded,
+                      size: 18,
+                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (widget.errorText != null) ...[
+            const SizedBox(height: 3),
+            Padding(
+              padding: const EdgeInsets.only(left: 12),
+              child: Text(
+                widget.errorText!,
+                style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -892,7 +1358,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     }
 
     try {
-      final data = await ApiServices.getAgeWiseOsData(
+      final data = await AgeWiseOsApiService.getAgeWiseOsData(
         locationCodes[selectedLocation]!,
       );
 
@@ -1243,240 +1709,246 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                       totalData: _totalData!,
                     ),
 
-                  // TABLE
-                  Expanded(
-                    child: FutureBuilder<List<AgeWiseOsData>>(
-                      future: _futureData,
-                      builder: (context, snapshot) {
-                        if (_isLoading) {
-                          return Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(20),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(16),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.deepPurple.withOpacity(
-                                          0.1,
-                                        ),
-                                        blurRadius: 10,
-                                        offset: const Offset(0, 4),
-                                      ),
-                                    ],
-                                  ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      CircularProgressIndicator(
-                                        color: Colors.deepPurple,
-                                        strokeWidth: 3,
-                                      ),
-                                      const SizedBox(height: 16),
-                                      Text(
-                                        'Loading...',
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 14,
-                                          fontWeight: FontWeight.w600,
-                                          color: Colors.deepPurple,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }
+                  // SPACER TO PUSH TABLE TO BOTTOM
+                  const Expanded(child: SizedBox()),
 
-                        if (snapshot.hasError || _apiResponse.isNotEmpty) {
-                          return Center(
-                            child: Container(
-                              margin: const EdgeInsets.all(20),
-                              padding: const EdgeInsets.all(24),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.red.withOpacity(0.1),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.error_outline,
-                                    size: 48,
-                                    color: Colors.red.shade400,
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Text(
-                                    _apiResponse.isNotEmpty
-                                        ? _apiResponse
-                                        : 'Error: ${snapshot.error}',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 12,
-                                      color: Colors.red,
-                                    ),
-                                    textAlign: TextAlign.center,
-                                  ),
-                                  const SizedBox(height: 20),
-                                  ElevatedButton(
-                                    onPressed: _refreshData,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.deepPurple,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 24,
-                                        vertical: 12,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      'Retry',
-                                      style: GoogleFonts.poppins(fontSize: 12),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }
-
-                        if (!snapshot.hasData || snapshot.data!.isEmpty) {
-                          return Center(
-                            child: Container(
-                              padding: const EdgeInsets.all(24),
-                              decoration: BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.circular(16),
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.grey.withOpacity(0.1),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 4),
-                                  ),
-                                ],
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    Icons.info_outline,
-                                    size: 48,
-                                    color: Colors.blue,
-                                  ),
-                                  const SizedBox(height: 16),
-                                  Text(
-                                    'No data available',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 14,
-                                      color: Colors.grey,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 16),
-                                  ElevatedButton(
-                                    onPressed: _refreshData,
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.deepPurple,
-                                      foregroundColor: Colors.white,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 24,
-                                        vertical: 12,
-                                      ),
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(10),
-                                      ),
-                                    ),
-                                    child: Text(
-                                      'Retry',
-                                      style: GoogleFonts.poppins(fontSize: 12),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }
-
-                        final data = snapshot.data!;
-
-                        final corporateData = data.firstWhere(
-                          (e) => e.companyType == 'Corporate',
-                          orElse: () => AgeWiseOsData(
-                            companyType: 'Corporate',
-                            below30: 0,
-                            below60: 0,
-                            below90: 0,
-                            below120: 0,
-                            above120: 0,
-                            totalOs: 0,
-                            onAccount: 0,
-                            netOs: 0,
-                          ),
-                        );
-
-                        final insuranceData = data.firstWhere(
-                          (e) => e.companyType == 'Insurance',
-                          orElse: () => AgeWiseOsData(
-                            companyType: 'Insurance',
-                            below30: 0,
-                            below60: 0,
-                            below90: 0,
-                            below120: 0,
-                            above120: 0,
-                            totalOs: 0,
-                            onAccount: 0,
-                            netOs: 0,
-                          ),
-                        );
-
-                        final totalData = data.firstWhere(
-                          (e) => e.companyType == 'Total',
-                          orElse: () => AgeWiseOsData(
-                            companyType: 'Total',
-                            below30: 0,
-                            below60: 0,
-                            below90: 0,
-                            below120: 0,
-                            above120: 0,
-                            totalOs: 0,
-                            onAccount: 0,
-                            netOs: 0,
-                          ),
-                        );
-
-                        WidgetsBinding.instance.addPostFrameCallback((_) {
-                          if (!_showBanner) {
-                            setState(() {
-                              _corporateData = corporateData;
-                              _insuranceData = insuranceData;
-                              _totalData = totalData;
-                              _showBanner = true;
-                            });
-                          }
-                        });
-
-                        return _buildFixedColumnTable(
-                          corporateData,
-                          insuranceData,
-                          totalData,
-                        );
-                      },
-                    ),
-                  ),
+                  // TABLE AT BOTTOM
+                  _buildTableSection(),
                 ],
               ),
       ),
+    );
+  }
+
+  // NEW METHOD: Build table section with fixed height
+  Widget _buildTableSection() {
+    return FutureBuilder<List<AgeWiseOsData>>(
+      future: _futureData,
+      builder: (context, snapshot) {
+        if (_isLoading) {
+          return Container(
+            height: 400, // Fixed height for loading state
+            alignment: Alignment.bottomCenter,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.deepPurple.withOpacity(0.1),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(
+                        color: Colors.deepPurple,
+                        strokeWidth: 3,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Loading...',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.deepPurple,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+
+        if (snapshot.hasError || _apiResponse.isNotEmpty) {
+          return Container(
+            height: 400, // Fixed height for error state
+            alignment: Alignment.bottomCenter,
+            child: Center(
+              child: Container(
+                margin: const EdgeInsets.all(20),
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.red.withOpacity(0.1),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: Colors.red.shade400,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      _apiResponse.isNotEmpty
+                          ? _apiResponse
+                          : 'Error: ${snapshot.error}',
+                      style: GoogleFonts.poppins(
+                        fontSize: 12,
+                        color: Colors.red,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 20),
+                    ElevatedButton(
+                      onPressed: _refreshData,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.deepPurple,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: Text(
+                        'Retry',
+                        style: GoogleFonts.poppins(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          return Container(
+            height: 400, // Fixed height for empty state
+            alignment: Alignment.bottomCenter,
+            child: Center(
+              child: Container(
+                padding: const EdgeInsets.all(24),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(16),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.grey.withOpacity(0.1),
+                      blurRadius: 10,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.info_outline, size: 48, color: Colors.blue),
+                    const SizedBox(height: 16),
+                    Text(
+                      'No data available',
+                      style: GoogleFonts.poppins(
+                        fontSize: 14,
+                        color: Colors.grey,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    ElevatedButton(
+                      onPressed: _refreshData,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.deepPurple,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                      child: Text(
+                        'Retry',
+                        style: GoogleFonts.poppins(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+
+        final data = snapshot.data!;
+
+        final corporateData = data.firstWhere(
+          (e) => e.companyType == 'Corporate',
+          orElse: () => AgeWiseOsData(
+            companyType: 'Corporate',
+            below30: 0,
+            below60: 0,
+            below90: 0,
+            below120: 0,
+            above120: 0,
+            totalOs: 0,
+            onAccount: 0,
+            netOs: 0,
+          ),
+        );
+
+        final insuranceData = data.firstWhere(
+          (e) => e.companyType == 'Insurance',
+          orElse: () => AgeWiseOsData(
+            companyType: 'Insurance',
+            below30: 0,
+            below60: 0,
+            below90: 0,
+            below120: 0,
+            above120: 0,
+            totalOs: 0,
+            onAccount: 0,
+            netOs: 0,
+          ),
+        );
+
+        final totalData = data.firstWhere(
+          (e) => e.companyType == 'Total',
+          orElse: () => AgeWiseOsData(
+            companyType: 'Total',
+            below30: 0,
+            below60: 0,
+            below90: 0,
+            below120: 0,
+            above120: 0,
+            totalOs: 0,
+            onAccount: 0,
+            netOs: 0,
+          ),
+        );
+
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!_showBanner) {
+            setState(() {
+              _corporateData = corporateData;
+              _insuranceData = insuranceData;
+              _totalData = totalData;
+              _showBanner = true;
+            });
+          }
+        });
+
+        return _buildFixedColumnTable(corporateData, insuranceData, totalData);
+      },
     );
   }
 
@@ -1902,321 +2374,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           width: 200,
           fit: BoxFit.contain,
         ),
-      ),
-    );
-  }
-}
-
-// ====================== ANIMATED DROPDOWN ======================
-class AnimatedFancyDropdown extends StatefulWidget {
-  final String? selectedValue;
-  final List<String> items;
-  final Function(String) onChanged;
-  final String? errorText;
-  final bool isExpanded;
-  final VoidCallback onExpand;
-  final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
-  final double maxDropdownHeight;
-
-  const AnimatedFancyDropdown({
-    super.key,
-    required this.selectedValue,
-    required this.items,
-    required this.onChanged,
-    required this.isExpanded,
-    required this.onExpand,
-    this.errorText,
-    this.otherDropdownKeys = const [],
-    this.maxDropdownHeight = 150,
-  });
-
-  @override
-  State<AnimatedFancyDropdown> createState() => _AnimatedFancyDropdownState();
-}
-
-class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _expandAnimation;
-  late Animation<double> _opacityAnimation;
-
-  String? _selected;
-  bool _isExpanded = false;
-  OverlayEntry? _overlayEntry;
-  final LayerLink _layerLink = LayerLink();
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = widget.selectedValue;
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 250),
-    );
-
-    _expandAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
-
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
-      ),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
-    super.didUpdateWidget(oldWidget);
-
-    if (widget.selectedValue != oldWidget.selectedValue) {
-      _selected = widget.selectedValue;
-    }
-  }
-
-  void _handleTap() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-      if (_isExpanded) {
-        _showOverlay();
-        _controller.forward();
-        widget.onExpand();
-        for (var key in widget.otherDropdownKeys) {
-          key.currentState?.collapse();
-        }
-      } else {
-        _removeOverlay();
-        _controller.reverse();
-      }
-    });
-  }
-
-  void _showOverlay() {
-    final overlay = Overlay.of(context);
-    final renderBox = context.findRenderObject() as RenderBox;
-    final size = renderBox.size;
-    final offset = renderBox.localToGlobal(Offset.zero);
-
-    _overlayEntry = OverlayEntry(
-      builder: (context) => GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () {
-          collapse();
-        },
-        child: Container(
-          color: Colors.transparent,
-          width: MediaQuery.of(context).size.width,
-          height: MediaQuery.of(context).size.height,
-          child: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                child: CompositedTransformFollower(
-                  link: _layerLink,
-                  showWhenUnlinked: false,
-                  offset: Offset(0, size.height + 3),
-                  child: Material(
-                    elevation: 6,
-                    borderRadius: BorderRadius.circular(12),
-                    child: _buildDropdownItems(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    overlay.insert(_overlayEntry!);
-  }
-
-  void _removeOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
-
-  void collapse() {
-    if (_isExpanded) {
-      setState(() {
-        _isExpanded = false;
-        _removeOverlay();
-        _controller.reverse();
-      });
-    }
-  }
-
-  void _select(String val) {
-    setState(() {
-      _selected = val;
-      _isExpanded = false;
-      _removeOverlay();
-      _controller.reverse();
-    });
-    widget.onChanged(val);
-  }
-
-  @override
-  void dispose() {
-    _removeOverlay();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _buildDropdownItems() {
-    final itemHeight = 32.0;
-    final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
-    final visibleItems = widget.items.length > maxVisibleItems
-        ? maxVisibleItems
-        : widget.items.length;
-    final dropdownHeight = visibleItems * itemHeight;
-
-    return GestureDetector(
-      onTap: () {},
-      child: SizeTransition(
-        sizeFactor: _expandAnimation,
-        axisAlignment: -1.0,
-        child: FadeTransition(
-          opacity: _opacityAnimation,
-          child: Container(
-            width: MediaQuery.of(context).size.width * 0.8 - 32,
-            height: dropdownHeight,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black12,
-                  blurRadius: 6,
-                  offset: Offset(0, 3),
-                ),
-              ],
-            ),
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: true),
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  children: widget.items.map((item) {
-                    final isSelected = item == _selected;
-                    return Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => _select(item),
-                        child: Container(
-                          height: itemHeight,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item,
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 10,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: isSelected
-                                        ? Colors.deepPurple
-                                        : Colors.black87,
-                                  ),
-                                ),
-                              ),
-                              if (isSelected)
-                                Icon(
-                                  Icons.check,
-                                  size: 14,
-                                  color: Colors.deepPurple,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasValue = _selected != null && _selected!.isNotEmpty;
-
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: _handleTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
-                  width: _isExpanded ? 1.2 : 1,
-                ),
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
-                    blurRadius: 6,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selected ?? 'Select...',
-                      style: GoogleFonts.poppins(
-                        fontSize: 9,
-                        fontWeight: FontWeight.w500,
-                        color: hasValue ? Colors.black : Colors.grey,
-                      ),
-                    ),
-                  ),
-                  AnimatedRotation(
-                    duration: const Duration(milliseconds: 250),
-                    turns: _isExpanded ? 0.5 : 0,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 18,
-                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (widget.errorText != null) ...[
-            const SizedBox(height: 3),
-            Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: Text(
-                widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }

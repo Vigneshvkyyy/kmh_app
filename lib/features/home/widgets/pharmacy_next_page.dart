@@ -6,8 +6,12 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
 import 'dart:convert';
-
+import 'dart:async';
+import 'dart:io';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:kmh_my_app/features/auth/pages/login.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 
 class PharmacyNextPage extends StatefulWidget {
   final String selectedLocation;
@@ -36,11 +40,35 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
   bool isLoading = true;
   String errorMessage = '';
   bool isHorizontalView = false;
+  bool _sessionExpired = false;
+  bool _appTokenExpired = false;
+  bool _isConnected = true;
+
+  // Enhanced Color Scheme - Same as PharmacyPage
+  final Color _primaryColor = Colors.deepPurple;
+  final Color _dateColumnTextColor = Colors.grey.shade700;
+  final Color _dataTextColor = Colors.black87;
+  final Color _summaryTextColor = Colors.deepPurple;
+  final Color _headerBackgroundColor = Colors.deepPurple;
+  final Color _headerTextColor = Colors.white;
+  final Color _rowBackgroundEven = Colors.white;
+  final Color _rowBackgroundOdd = Colors.grey.shade50;
+  final Color _summaryBackgroundColor = Colors.deepPurple.withOpacity(0.08);
+  final Color _borderColor = Colors.grey.shade300;
+  final Color _tableHeaderBackground = Colors.grey.shade100;
 
   // Scroll controllers for synchronized scrolling
   final ScrollController _verticalScrollController = ScrollController();
   final ScrollController _dateScrollController = ScrollController();
   final ScrollController _dataScrollController = ScrollController();
+
+  // Timer for session expiry
+  int _countdown = 5;
+  Timer? _countdownTimer;
+
+  // Connectivity
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   // Define column widths
   static const double dateColumnWidth = 100;
@@ -53,6 +81,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
   @override
   void initState() {
     super.initState();
+    _initConnectivity();
     _fetchPharmacyData();
     print(
       'Selected Parameters: ${widget.selectedLocation} - ${widget.selectedYear} - ${widget.selectedMonth} - ${widget.monthName} - ${widget.locationCode}',
@@ -65,6 +94,44 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _setupScrollSync();
     });
+  }
+
+  // -------------------- Connectivity Methods --------------------
+  Future<void> _initConnectivity() async {
+    try {
+      final List<ConnectivityResult> result = await _connectivity
+          .checkConnectivity();
+      await _updateConnectionStatus(result);
+    } catch (e) {
+      print("Couldn't check connectivity status: $e");
+    }
+  }
+
+  Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
+    final previouslyConnected = _isConnected;
+
+    final isConnected =
+        results.isNotEmpty &&
+        results.any((result) => result != ConnectivityResult.none);
+
+    if (mounted) {
+      setState(() {
+        _isConnected = isConnected;
+      });
+    }
+
+    if (!previouslyConnected && _isConnected && mounted) {
+      setState(() {
+        errorMessage = '';
+        isLoading = true;
+      });
+      _fetchPharmacyData();
+    } else if (previouslyConnected && !_isConnected && mounted) {
+      setState(() {
+        errorMessage = 'No internet connection.';
+        isLoading = false;
+      });
+    }
   }
 
   void _setupScrollSync() {
@@ -87,6 +154,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
 
   @override
   void dispose() {
+    _countdownTimer?.cancel();
+    _connectivitySubscription?.cancel();
     _verticalScrollController.dispose();
     _dateScrollController.dispose();
     _dataScrollController.dispose();
@@ -98,9 +167,33 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
   }
 
   Future<void> _fetchPharmacyData() async {
+    // First, check the current connectivity status
+    final connectivityResult = await _connectivity.checkConnectivity();
+    final currentlyConnected =
+        connectivityResult.isNotEmpty &&
+        connectivityResult.any((result) => result != ConnectivityResult.none);
+
+    // Update our connection state with mounted check
+    if (mounted) {
+      setState(() {
+        _isConnected = currentlyConnected;
+      });
+    }
+
+    // Don't try to fetch data if there's no internet connection
+    if (!_isConnected && mounted) {
+      setState(() {
+        isLoading = false;
+        errorMessage = 'No internet connection.';
+      });
+      return;
+    }
+
     setState(() {
       isLoading = true;
       errorMessage = '';
+      _sessionExpired = false;
+      _appTokenExpired = false;
     });
 
     try {
@@ -109,10 +202,29 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      String userId =
-          prefs.getString('firstId') ??
-          ((userData != null) ? userData['LoginId'] : '');
-      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
+
+      // FIXED: Safe type handling for userId
+      String userId;
+      dynamic firstId = prefs.get('firstId');
+
+      if (firstId != null) {
+        if (firstId is String) {
+          userId = firstId;
+        } else if (firstId is int) {
+          userId = firstId.toString();
+        } else {
+          userId = firstId.toString();
+        }
+      } else {
+        userId = userData.isNotEmpty
+            ? userData['LoginId']?.toString() ?? ''
+            : '';
+      }
+
+      // FIXED: Safe type handling for authToken
+      String authToken = userData.isNotEmpty
+          ? userData['UserAuthToken']?.toString() ?? ''
+          : '';
 
       Map<String, String> queryParams = {
         "mm": widget.selectedMonth,
@@ -125,38 +237,152 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
         'AuthToken': authToken,
         'registeredBy': userId,
       };
-      final apiResponce = await ApiService().get(
+
+      final apiResponse = await ApiService().get(
         ApiEndpoints.pharmacyDayWise,
         queryParams: queryParams,
         headers: headers,
       );
-      apiResponces resp = apiResponce;
 
-      if (resp.statusCode == 200) {
+      if (apiResponse.statusCode == 200) {
         final List<Map<String, String>> parsedData = _parseApiResponse(
-          resp.responce,
+          apiResponse.responce,
         );
 
-        setState(() {
-          tableData = parsedData;
-          isLoading = false;
-        });
+        if (mounted) {
+          setState(() {
+            tableData = parsedData;
+            isLoading = false;
+            _sessionExpired = false;
+            _appTokenExpired = false;
+          });
+        }
+      } else if (apiResponse.statusCode == 204) {
+        if (mounted) {
+          setState(() {
+            tableData = [];
+            isLoading = false;
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            errorMessage = 'No data available for the selected period.';
+          });
+        }
+      } else if (apiResponse.statusCode == 500) {
+        if (mounted) {
+          setState(() {
+            tableData = [];
+            isLoading = false;
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            errorMessage = 'Server error. Please try again later.';
+          });
+        }
       } else {
-        throw Exception('Failed to load data: ${resp.statusCode}');
+        // Handle authentication errors
+        final isAuthError =
+            apiResponse.statusCode == 401 || apiResponse.statusCode == 403;
+
+        if (isAuthError) {
+          final responseBody = apiResponse.responce?.toString() ?? '';
+          var errorMessage = responseBody.toLowerCase();
+
+          // Check if it's app token expiration
+          if (errorMessage.contains('invalid application token') ||
+              errorMessage.contains('app token') ||
+              errorMessage.contains('application token')) {
+            if (mounted) {
+              setState(() {
+                tableData = [];
+                isLoading = false;
+                _appTokenExpired = true;
+                _sessionExpired = false;
+                errorMessage =
+                    'Application token expired. Please update the app.';
+              });
+            }
+          } else {
+            // User token expiration
+            if (mounted) {
+              setState(() {
+                tableData = [];
+                isLoading = false;
+                _sessionExpired = true;
+                _appTokenExpired = false;
+                errorMessage =
+                    'Your session has ended. Please sign in again to continue using the app.';
+                _countdown = 10;
+              });
+            }
+
+            // Start countdown timer for session expiry
+            _countdownTimer?.cancel();
+            _countdownTimer = Timer.periodic(const Duration(seconds: 1), (
+              timer,
+            ) {
+              if (_countdown > 1) {
+                if (mounted) {
+                  setState(() {
+                    _countdown--;
+                  });
+                }
+              } else {
+                timer.cancel();
+                if (mounted) {
+                  _navigateToLogin();
+                }
+              }
+            });
+          }
+        } else {
+          // For other errors
+          if (mounted) {
+            setState(() {
+              tableData = [];
+              isLoading = false;
+              _sessionExpired = false;
+              _appTokenExpired = false;
+              errorMessage =
+                  'Error: ${apiResponse.statusCode}. Please try again.';
+            });
+          }
+        }
+      }
+    } on SocketException catch (_) {
+      if (mounted) {
+        setState(() {
+          _isConnected = false;
+          isLoading = false;
+          errorMessage = 'No internet connection.';
+        });
       }
     } catch (e) {
-      setState(() {
-        errorMessage = 'Error loading data: $e';
-        isLoading = false;
-        tableData = [];
-      });
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+          _sessionExpired = false;
+          _appTokenExpired = false;
+          errorMessage = 'An error occurred: ${e.toString()}';
+        });
+      }
     }
+  }
+
+  void _navigateToLogin() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.clear();
+
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => LoginPage()),
+      (route) => false,
+    );
   }
 
   List<Map<String, String>> _parseApiResponse(List<dynamic> apiData) {
     final List<Map<String, String>> data = [];
 
     for (var item in apiData) {
+      // FIXED: Safe type conversion for all fields
       final date = item['RepDate']?.toString() ?? '';
       final walkIn = _formatAmount(item['WalkInAmt'] ?? 0);
       final op = _formatAmount(item['OPAmt'] ?? 0);
@@ -184,12 +410,17 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
 
     double numericAmount = 0.0;
 
+    // FIXED: Safe type conversion
     if (amount is String) {
       numericAmount = double.tryParse(amount.replaceAll(',', '')) ?? 0.0;
     } else if (amount is int) {
       numericAmount = amount.toDouble();
     } else if (amount is double) {
       numericAmount = amount;
+    } else {
+      // Handle other types by converting to string first
+      numericAmount =
+          double.tryParse(amount.toString().replaceAll(',', '')) ?? 0.0;
     }
 
     if (numericAmount == 0) {
@@ -235,7 +466,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                   'Loading...',
                   style: GoogleFonts.poppins(
                     fontSize: 14,
-                    fontWeight: FontWeight.w700, // Increased boldness
+                    fontWeight: FontWeight.w700,
                     color: Colors.deepPurple,
                   ),
                 ),
@@ -273,7 +504,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
               style: GoogleFonts.poppins(
                 fontSize: 12,
                 color: Colors.red,
-                fontWeight: FontWeight.w600, // Increased boldness
+                fontWeight: FontWeight.w600,
               ),
               textAlign: TextAlign.center,
             ),
@@ -295,7 +526,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                 'Retry',
                 style: GoogleFonts.poppins(
                   fontSize: 12,
-                  fontWeight: FontWeight.w600, // Increased boldness
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -330,7 +561,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
               style: GoogleFonts.poppins(
                 fontSize: 14,
                 color: Colors.grey,
-                fontWeight: FontWeight.w600, // Increased boldness
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
@@ -339,87 +570,230 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
     );
   }
 
+  Widget _buildAppTokenExpiredUI() {
+    return TokenExpiredScreen(
+      message:
+          'Your application is outdated. For continued access, please contact your administrator to install the latest version.',
+      title: 'App Update Required',
+    );
+  }
+
+  Widget _buildSessionExpiredUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildReLoginImage(),
+            const SizedBox(height: 12),
+            Text(
+              "Your session has ended. Please sign in again to continue using the app.",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 20),
+            RichText(
+              text: TextSpan(
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
+                children: [
+                  const TextSpan(
+                    text: "Automatically redirecting to login page in ",
+                  ),
+                  TextSpan(
+                    text: "$_countdown seconds..",
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoInternetUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildNoInternetImage(),
+            const SizedBox(height: 12),
+            Text(
+              "No internet connection",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "Please check your connection and try again",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _fetchPharmacyData,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _primaryColor,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                elevation: 2,
+              ),
+              child: Text(
+                "Retry",
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReLoginImage() {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.35,
+      width: MediaQuery.of(context).size.width,
+      child: Image.asset("assets/images/re-login.jpg"),
+    );
+  }
+
+  Widget _buildNoInternetImage() {
+    return Center(
+      child: SizedBox(
+        child: Image.asset(
+          "assets/images/no-internet.jpg",
+          height: 200,
+          width: 200,
+          fit: BoxFit.contain,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.grey.shade50,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        centerTitle: true,
-        elevation: 4,
-        shadowColor: Colors.deepPurple.withOpacity(0.1),
-        title: Text(
-          'Pharmacy - ${widget.selectedLocation}',
-          style: GoogleFonts.poppins(
-            fontSize: 16,
-            fontWeight: FontWeight.w800, // Increased boldness
-            color: Colors.deepPurple,
-          ),
-        ),
-        leading: IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Colors.deepPurple.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
+    return WillPopScope(
+      onWillPop: () async {
+        if (_sessionExpired || _appTokenExpired) {
+          return false;
+        }
+        return true;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.grey.shade50,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          centerTitle: true,
+          elevation: 4,
+          shadowColor: Colors.deepPurple.withOpacity(0.1),
+          title: Text(
+            'Pharmacy - ${widget.selectedLocation}',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: Colors.deepPurple,
             ),
-            child: Icon(Icons.arrow_back, color: Colors.deepPurple, size: 18),
           ),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 12),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () {
-                  setState(() {
-                    isHorizontalView = !isHorizontalView;
-                  });
-                },
+          leading: IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.deepPurple.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(8),
-                child: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: Colors.deepPurple.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    isHorizontalView
-                        ? Icons.screen_rotation_outlined
-                        : Icons.screen_rotation_outlined,
-                    size: 18,
-                    color: Colors.deepPurple,
+              ),
+              child: Icon(Icons.arrow_back, color: Colors.deepPurple, size: 18),
+            ),
+            onPressed: _sessionExpired || _appTokenExpired
+                ? null
+                : () => Navigator.of(context).pop(),
+          ),
+          actions: [
+            Container(
+              margin: const EdgeInsets.only(right: 12),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _sessionExpired || _appTokenExpired
+                      ? null
+                      : () {
+                          setState(() {
+                            isHorizontalView = !isHorizontalView;
+                          });
+                        },
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: Colors.deepPurple.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      isHorizontalView
+                          ? Icons.screen_rotation_outlined
+                          : Icons.screen_rotation_outlined,
+                      size: 18,
+                      color: Colors.deepPurple,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-      body: AnimatedSwitcher(
-        duration: 500.ms,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.1),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
-          ),
+          ],
         ),
-        child: isLoading
-            ? _buildLoadingState()
-            : errorMessage.isNotEmpty
-            ? _buildErrorState()
-            : tableData.isEmpty
-            ? _buildEmptyState()
-            : isHorizontalView
-            ? _buildHorizontalView()
-            : _buildVerticalView(),
+        body: AnimatedSwitcher(
+          duration: 500.ms,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.1),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: _appTokenExpired
+              ? _buildAppTokenExpiredUI()
+              : _sessionExpired
+              ? _buildSessionExpiredUI()
+              : !_isConnected
+              ? _buildNoInternetUI()
+              : isLoading
+              ? _buildLoadingState()
+              : errorMessage.isNotEmpty
+              ? _buildErrorState()
+              : tableData.isEmpty
+              ? _buildEmptyState()
+              : isHorizontalView
+              ? _buildHorizontalView()
+              : _buildVerticalView(),
+        ),
       ),
     );
   }
@@ -453,7 +827,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                 '${widget.selectedYear} - ${widget.monthName}',
                 style: GoogleFonts.poppins(
                   fontSize: 18,
-                  fontWeight: FontWeight.w900, // Increased boldness
+                  fontWeight: FontWeight.w900,
                   color: Colors.white,
                 ),
               ),
@@ -470,7 +844,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                   widget.selectedLocation,
                   style: GoogleFonts.poppins(
                     fontSize: 14,
-                    fontWeight: FontWeight.w800, // Increased boldness
+                    fontWeight: FontWeight.w800,
                     color: Colors.white,
                   ),
                 ),
@@ -534,7 +908,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                     child: Text(
                       'DATE',
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Increased boldness
+                        fontWeight:
+                            FontWeight.w900, // Extra bold like PharmacyPage
                         fontSize: 11,
                         color: Colors.white,
                       ),
@@ -549,8 +924,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                           final index = entry.key;
                           final data = entry.value;
                           final backgroundColor = index % 2 == 0
-                              ? Colors.white
-                              : Colors.grey.shade100;
+                              ? _rowBackgroundEven
+                              : _rowBackgroundOdd;
                           final bool isLastRow = index == tableData.length - 1;
 
                           return Container(
@@ -574,9 +949,9 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                               child: Text(
                                 data['date']!,
                                 style: GoogleFonts.poppins(
-                                  fontWeight:
-                                      FontWeight.w600, // Increased boldness
-                                  color: Colors.blue.shade700,
+                                  fontWeight: FontWeight.w600,
+                                  color:
+                                      _dateColumnTextColor, // Using same color scheme as PharmacyPage
                                   fontSize: 10,
                                 ),
                                 textAlign: TextAlign.center,
@@ -627,8 +1002,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                           final index = entry.key;
                           final data = entry.value;
                           final backgroundColor = index % 2 == 0
-                              ? Colors.white
-                              : Colors.grey.shade100;
+                              ? _rowBackgroundEven
+                              : _rowBackgroundOdd;
                           final bool isLastRow = index == tableData.length - 1;
 
                           return Container(
@@ -649,14 +1024,28 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 _buildDataCell(
                                   data['walkIn']!,
                                   dataColumnWidth,
+                                  _dataTextColor, // Using same color scheme as PharmacyPage
                                 ),
-                                _buildDataCell(data['op']!, dataColumnWidth),
-                                _buildDataCell(data['ip']!, dataColumnWidth),
+                                _buildDataCell(
+                                  data['op']!,
+                                  dataColumnWidth,
+                                  _dataTextColor, // Using same color scheme as PharmacyPage
+                                ),
+                                _buildDataCell(
+                                  data['ip']!,
+                                  dataColumnWidth,
+                                  _dataTextColor, // Using same color scheme as PharmacyPage
+                                ),
                                 _buildDataCell(
                                   data['daycare']!,
                                   dataColumnWidth,
+                                  _dataTextColor, // Using same color scheme as PharmacyPage
                                 ),
-                                _buildDataCell(data['total']!, dataColumnWidth),
+                                _buildDataCell(
+                                  data['total']!,
+                                  dataColumnWidth,
+                                  _dataTextColor, // Using same color scheme as PharmacyPage
+                                ),
                               ],
                             ),
                           );
@@ -715,7 +1104,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                       '${widget.selectedYear} - ${widget.monthName}',
                       style: GoogleFonts.poppins(
                         fontSize: 18,
-                        fontWeight: FontWeight.w900, // Increased boldness
+                        fontWeight: FontWeight.w900,
                         color: Colors.white,
                       ),
                     ),
@@ -732,7 +1121,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                         widget.selectedLocation,
                         style: GoogleFonts.poppins(
                           fontSize: 14,
-                          fontWeight: FontWeight.w800, // Increased boldness
+                          fontWeight: FontWeight.w800,
                           color: Colors.white,
                         ),
                       ),
@@ -783,8 +1172,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'DATE',
                                   style: GoogleFonts.poppins(
-                                    fontWeight:
-                                        FontWeight.w800, // Increased boldness
+                                    fontWeight: FontWeight
+                                        .w900, // Extra bold like PharmacyPage
                                     fontSize: 11,
                                     color: Colors.white,
                                   ),
@@ -797,8 +1186,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'WALK-IN',
                                   style: GoogleFonts.poppins(
-                                    fontWeight:
-                                        FontWeight.w800, // Increased boldness
+                                    fontWeight: FontWeight
+                                        .w900, // Extra bold like PharmacyPage
                                     fontSize: 11,
                                     color: Colors.white,
                                   ),
@@ -811,8 +1200,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'OP',
                                   style: GoogleFonts.poppins(
-                                    fontWeight:
-                                        FontWeight.w800, // Increased boldness
+                                    fontWeight: FontWeight
+                                        .w900, // Extra bold like PharmacyPage
                                     fontSize: 11,
                                     color: Colors.white,
                                   ),
@@ -825,8 +1214,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'IP',
                                   style: GoogleFonts.poppins(
-                                    fontWeight:
-                                        FontWeight.w800, // Increased boldness
+                                    fontWeight: FontWeight
+                                        .w900, // Extra bold like PharmacyPage
                                     fontSize: 11,
                                     color: Colors.white,
                                   ),
@@ -839,8 +1228,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'DAYCARE',
                                   style: GoogleFonts.poppins(
-                                    fontWeight:
-                                        FontWeight.w800, // Increased boldness
+                                    fontWeight: FontWeight
+                                        .w900, // Extra bold like PharmacyPage
                                     fontSize: 11,
                                     color: Colors.white,
                                   ),
@@ -853,8 +1242,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'TOTAL',
                                   style: GoogleFonts.poppins(
-                                    fontWeight:
-                                        FontWeight.w800, // Increased boldness
+                                    fontWeight: FontWeight
+                                        .w900, // Extra bold like PharmacyPage
                                     fontSize: 11,
                                     color: Colors.white,
                                   ),
@@ -871,8 +1260,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                           itemBuilder: (context, index) {
                             final data = tableData[index];
                             final backgroundColor = index % 2 == 0
-                                ? Colors.white
-                                : Colors.grey.shade100;
+                                ? _rowBackgroundEven
+                                : _rowBackgroundOdd;
                             final bool isLastRow =
                                 index == tableData.length - 1;
 
@@ -901,9 +1290,9 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                       child: Text(
                                         data['date']!,
                                         style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight
-                                              .w600, // Increased boldness
-                                          color: Colors.blue.shade700,
+                                          fontWeight: FontWeight.w600,
+                                          color:
+                                              _dateColumnTextColor, // Using same color scheme as PharmacyPage
                                           fontSize: 10,
                                         ),
                                         textAlign: TextAlign.center,
@@ -916,9 +1305,9 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                       child: Text(
                                         data['walkIn']!,
                                         style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight
-                                              .w600, // Increased boldness
-                                          color: Colors.deepPurple.shade800,
+                                          fontWeight: FontWeight.w600,
+                                          color:
+                                              _dataTextColor, // Using same color scheme as PharmacyPage
                                           fontSize: 10,
                                         ),
                                         textAlign: TextAlign.center,
@@ -931,9 +1320,9 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                       child: Text(
                                         data['op']!,
                                         style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight
-                                              .w600, // Increased boldness
-                                          color: Colors.deepPurple.shade800,
+                                          fontWeight: FontWeight.w600,
+                                          color:
+                                              _dataTextColor, // Using same color scheme as PharmacyPage
                                           fontSize: 10,
                                         ),
                                         textAlign: TextAlign.center,
@@ -946,9 +1335,9 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                       child: Text(
                                         data['ip']!,
                                         style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight
-                                              .w600, // Increased boldness
-                                          color: Colors.deepPurple.shade800,
+                                          fontWeight: FontWeight.w600,
+                                          color:
+                                              _dataTextColor, // Using same color scheme as PharmacyPage
                                           fontSize: 10,
                                         ),
                                         textAlign: TextAlign.center,
@@ -961,9 +1350,9 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                       child: Text(
                                         data['daycare']!,
                                         style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight
-                                              .w600, // Increased boldness
-                                          color: Colors.deepPurple.shade800,
+                                          fontWeight: FontWeight.w600,
+                                          color:
+                                              _dataTextColor, // Using same color scheme as PharmacyPage
                                           fontSize: 10,
                                         ),
                                         textAlign: TextAlign.center,
@@ -976,9 +1365,9 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                       child: Text(
                                         data['total']!,
                                         style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight
-                                              .w600, // Increased boldness
-                                          color: Colors.deepPurple.shade800,
+                                          fontWeight: FontWeight.w600,
+                                          color:
+                                              _dataTextColor, // Using same color scheme as PharmacyPage
                                           fontSize: 10,
                                         ),
                                         textAlign: TextAlign.center,
@@ -1009,7 +1398,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
         child: Text(
           text,
           style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w800, // Increased boldness
+            fontWeight: FontWeight.w900, // Extra bold like PharmacyPage
             fontSize: 10,
             color: Colors.white,
           ),
@@ -1018,15 +1407,15 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
     );
   }
 
-  Widget _buildDataCell(String text, double width) {
+  Widget _buildDataCell(String text, double width, Color textColor) {
     return SizedBox(
       width: width,
       child: Center(
         child: Text(
           text,
           style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w600, // Increased boldness
-            color: Colors.deepPurple.shade800,
+            fontWeight: FontWeight.w600,
+            color: textColor, // Using the same color scheme as PharmacyPage
             fontSize: 10,
           ),
           textAlign: TextAlign.center,

@@ -1,6 +1,7 @@
-// ignore_for_file: deprecated_member_use, unnecessary_null_comparison
+// ignore_for_file: unused_field, non_constant_identifier_names, deprecated_member_use, use_build_context_synchronously, avoid_print, unnecessary_brace_in_string_interps
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
@@ -37,6 +38,26 @@ class _PharmacyPageState extends State<PharmacyPage> {
   bool _appTokenExpired = false;
   int _countdown = 10;
   Timer? _countdownTimer;
+
+  // Enhanced Color Scheme - Same as DialysisPage
+  final Color _primaryColor = Colors.deepPurple;
+  final Color _monthColumnTextColor = Colors.grey.shade700;
+  final Color _dataTextColor = Colors.black87;
+  final Color _summaryTextColor = Colors.deepPurple;
+  final Color _headerBackgroundColor = Colors.deepPurple;
+  final Color _headerTextColor = Colors.white;
+  final Color _rowBackgroundEven = Colors.white;
+  final Color _rowBackgroundOdd = Colors.grey.shade50;
+  final Color _summaryBackgroundColor = Colors.deepPurple.withOpacity(0.08);
+  final Color _borderColor = Colors.grey.shade300;
+  final Color _clickableLocationColor = Colors.deepPurple;
+  final Color _tableHeaderBackground = Colors.grey.shade100;
+
+  // Scroll controllers for synchronization
+  final ScrollController _headerHorizontalScrollController = ScrollController();
+  final ScrollController _dataHorizontalScrollController = ScrollController();
+  final ScrollController _locationVerticalScrollController = ScrollController();
+  final ScrollController _dataVerticalScrollController = ScrollController();
 
   // Temporary variables for filter dialog
   String _tempSelectedLocation = "Pallikaranai";
@@ -87,12 +108,72 @@ class _PharmacyPageState extends State<PharmacyPage> {
     _tempSelectedMonth = selectedMonth;
     _tempSelectedMonthName = selectedMonthName;
 
+    // Setup scroll synchronization
+    _setupScrollSync();
+
     _fetchPharmacyData();
+  }
+
+  // FIXED: Proper scroll synchronization like DialysisPage
+  void _setupScrollSync() {
+    // Sync header and data horizontal scrolling
+    _headerHorizontalScrollController.addListener(() {
+      if (_headerHorizontalScrollController.hasClients &&
+          _dataHorizontalScrollController.hasClients) {
+        final headerOffset = _headerHorizontalScrollController.offset;
+        final dataOffset = _dataHorizontalScrollController.offset;
+
+        if ((headerOffset - dataOffset).abs() > 1.0) {
+          _dataHorizontalScrollController.jumpTo(headerOffset);
+        }
+      }
+    });
+
+    _dataHorizontalScrollController.addListener(() {
+      if (_dataHorizontalScrollController.hasClients &&
+          _headerHorizontalScrollController.hasClients) {
+        final dataOffset = _dataHorizontalScrollController.offset;
+        final headerOffset = _headerHorizontalScrollController.offset;
+
+        if ((dataOffset - headerOffset).abs() > 1.0) {
+          _headerHorizontalScrollController.jumpTo(dataOffset);
+        }
+      }
+    });
+
+    // Sync location column vertical scrolling with data vertical scrolling
+    _locationVerticalScrollController.addListener(() {
+      if (_locationVerticalScrollController.hasClients &&
+          _dataVerticalScrollController.hasClients) {
+        final locationOffset = _locationVerticalScrollController.offset;
+        final dataOffset = _dataVerticalScrollController.offset;
+
+        if ((locationOffset - dataOffset).abs() > 1.0) {
+          _dataVerticalScrollController.jumpTo(locationOffset);
+        }
+      }
+    });
+
+    _dataVerticalScrollController.addListener(() {
+      if (_dataVerticalScrollController.hasClients &&
+          _locationVerticalScrollController.hasClients) {
+        final dataOffset = _dataVerticalScrollController.offset;
+        final locationOffset = _locationVerticalScrollController.offset;
+
+        if ((dataOffset - locationOffset).abs() > 1.0) {
+          _locationVerticalScrollController.jumpTo(dataOffset);
+        }
+      }
+    });
   }
 
   @override
   void dispose() {
     _countdownTimer?.cancel();
+    _headerHorizontalScrollController.dispose();
+    _dataHorizontalScrollController.dispose();
+    _locationVerticalScrollController.dispose();
+    _dataVerticalScrollController.dispose();
     super.dispose();
   }
 
@@ -114,8 +195,10 @@ class _PharmacyPageState extends State<PharmacyPage> {
       Map<String, dynamic> userData = jsonDecode(userJsonData);
       String userId =
           prefs.getString('firstId') ??
-          ((userData != null) ? userData['LoginId'] : '');
-      String authToken = (userData != null) ? userData['UserAuthToken'] : '';
+          ((userData.isNotEmpty) ? userData['LoginId']?.toString() ?? '' : '');
+      String authToken = (userData.isNotEmpty)
+          ? userData['UserAuthToken']?.toString() ?? ''
+          : '';
 
       Map<String, String> queryParams = {
         "mm": month,
@@ -128,24 +211,26 @@ class _PharmacyPageState extends State<PharmacyPage> {
         'registeredBy': userId,
       };
 
-      final apiResponce = await ApiService().get(
+      final apiResponse = await ApiService().get(
         ApiEndpoints.pharmacy,
         queryParams: queryParams,
         headers: headers,
       );
 
-      apiResponces resp = apiResponce;
-
-      if (resp.statusCode == 200) {
-        final List<PharmacyData> parsedData = _parseApiResponse(resp.responce);
+      if (apiResponse.statusCode == 200) {
+        final List<PharmacyData> parsedData = _parseApiResponse(
+          apiResponse.responce,
+        );
 
         setState(() {
           pharmacyData = parsedData;
           isLoading = false;
         });
-      } else if (resp.statusCode == 401 || resp.statusCode == 403) {
+      } else if (apiResponse.statusCode == 401 ||
+          apiResponse.statusCode == 403) {
         // Handle token expiration
-        final responseBody = resp.responce.toString().toLowerCase();
+        final responseBody =
+            apiResponse.responce?.toString().toLowerCase() ?? '';
 
         if (responseBody.contains('invalid application token') ||
             responseBody.contains('app token') ||
@@ -181,7 +266,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
           });
         }
       } else {
-        throw Exception('Failed to load data: ${resp.statusCode}');
+        throw Exception('Failed to load data: ${apiResponse.statusCode}');
       }
     } catch (e) {
       setState(() {
@@ -192,45 +277,60 @@ class _PharmacyPageState extends State<PharmacyPage> {
     }
   }
 
-  List<PharmacyData> _parseApiResponse(List<dynamic> apiData) {
+  List<PharmacyData> _parseApiResponse(dynamic apiData) {
     final List<PharmacyData> data = [];
 
-    for (var item in apiData) {
-      final location = item['Location']?.toString() ?? '';
-      final walkInAmt = _parseAmount(item['WalkInAmt'] ?? 0);
-      final opAmt = _parseAmount(item['OPAmt'] ?? 0);
-      final ipAmt = _parseAmount(item['IPAmt'] ?? 0);
-      final daycareAmt = _parseAmount(item['DaycareAmt'] ?? 0);
-      final totalAmt = _parseAmount(item['TotalAmt'] ?? 0);
+    if (apiData is List) {
+      for (var item in apiData) {
+        if (item is Map<String, dynamic>) {
+          // FIXED: Properly handle different data types
+          final location = _toString(item['Location']) ?? '';
+          final walkInAmt = _parseAmount(item['WalkInAmt']);
+          final opAmt = _parseAmount(item['OPAmt']);
+          final ipAmt = _parseAmount(item['IPAmt']);
+          final daycareAmt = _parseAmount(item['DaycareAmt']);
+          final totalAmt = _parseAmount(item['TotalAmt']);
 
-      final isSummary =
-          location.contains('TOTAL') ||
-          location.contains('AVERAGE') ||
-          location.contains('Projection') ||
-          location.contains('Grand Total');
+          final isSummary =
+              location.toUpperCase().contains('TOTAL') ||
+              location.toUpperCase().contains('AVERAGE') ||
+              location.toUpperCase().contains('PROJECTION') ||
+              location.toUpperCase().contains('GRAND TOTAL');
 
-      data.add(
-        PharmacyData(
-          location: location.isEmpty ? "Unknown" : location,
-          walkInAmt: _formatCurrency(walkInAmt),
-          opAmt: _formatCurrency(opAmt),
-          ipAmt: _formatCurrency(ipAmt),
-          daycareAmt: _formatCurrency(daycareAmt),
-          totalAmt: _formatCurrency(totalAmt),
-          rawWalkInAmt: walkInAmt,
-          rawOpAmt: opAmt,
-          rawIpAmt: ipAmt,
-          rawDaycareAmt: daycareAmt,
-          rawTotalAmt: totalAmt,
-          isSummary: isSummary,
-        ),
-      );
+          data.add(
+            PharmacyData(
+              location: location.isEmpty ? "Unknown" : location,
+              walkInAmt: _formatCurrency(walkInAmt),
+              opAmt: _formatCurrency(opAmt),
+              ipAmt: _formatCurrency(ipAmt),
+              daycareAmt: _formatCurrency(daycareAmt),
+              totalAmt: _formatCurrency(totalAmt),
+              rawWalkInAmt: walkInAmt,
+              rawOpAmt: opAmt,
+              rawIpAmt: ipAmt,
+              rawDaycareAmt: daycareAmt,
+              rawTotalAmt: totalAmt,
+              isSummary: isSummary,
+            ),
+          );
+        }
+      }
     }
 
     return data;
   }
 
+  // FIXED: Helper method to safely convert any type to String
+  String? _toString(dynamic value) {
+    if (value == null) return null;
+    if (value is String) return value;
+    if (value is num) return value.toString();
+    return value.toString();
+  }
+
   double _parseAmount(dynamic amount) {
+    if (amount == null) return 0.0;
+
     if (amount is String) {
       return double.tryParse(amount.replaceAll(',', '')) ?? 0.0;
     } else if (amount is int) {
@@ -242,7 +342,14 @@ class _PharmacyPageState extends State<PharmacyPage> {
   }
 
   String _formatCurrency(double amount) {
-    return '₹${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
+    if (amount == 0) return '0';
+
+    return amount
+        .toStringAsFixed(0)
+        .replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (Match m) => '${m[1]},',
+        );
   }
 
   void _onLocationCellClicked(String location, PharmacyData data) {
@@ -473,10 +580,9 @@ class _PharmacyPageState extends State<PharmacyPage> {
                           child: OutlinedButton(
                             onPressed: () => Navigator.of(context).pop(),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.deepPurple,
+                              foregroundColor: _primaryColor,
                               side: BorderSide(
-                                color: Colors.deepPurple.shade400,
-                                width: 1.5,
+                                color: _primaryColor.withOpacity(0.5),
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
@@ -516,14 +622,14 @@ class _PharmacyPageState extends State<PharmacyPage> {
                               _fetchPharmacyData();
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.deepPurple,
+                              backgroundColor: _primaryColor,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               elevation: 3,
-                              shadowColor: Colors.deepPurple.withOpacity(0.2),
+                              shadowColor: _primaryColor.withOpacity(0.2),
                             ),
                             child: Text(
                               'Apply',
@@ -558,7 +664,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.deepPurple.withOpacity(0.1),
+                  color: _primaryColor.withOpacity(0.1),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -577,7 +683,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Colors.deepPurple,
+                    color: _primaryColor,
                   ),
                 ),
               ],
@@ -622,7 +728,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
             ElevatedButton(
               onPressed: _fetchPharmacyData,
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
+                backgroundColor: _primaryColor,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
@@ -749,23 +855,23 @@ class _PharmacyPageState extends State<PharmacyPage> {
           foregroundColor: Colors.black,
           centerTitle: true,
           elevation: 4,
-          shadowColor: Colors.deepPurple.withOpacity(0.1),
+          shadowColor: _primaryColor.withOpacity(0.1),
           title: Text(
             'Pharmacy',
             style: GoogleFonts.poppins(
               fontSize: 16,
               fontWeight: FontWeight.bold,
-              color: Colors.deepPurple,
+              color: _primaryColor,
             ),
           ),
           leading: IconButton(
             icon: Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Colors.deepPurple.withOpacity(0.1),
+                color: _primaryColor.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(Icons.arrow_back, color: Colors.deepPurple, size: 18),
+              child: Icon(Icons.arrow_back, color: _primaryColor, size: 18),
             ),
             onPressed: () => Navigator.of(context).pop(),
           ),
@@ -776,14 +882,14 @@ class _PharmacyPageState extends State<PharmacyPage> {
                 icon: Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: Colors.deepPurple.withOpacity(0.1),
+                    color: _primaryColor.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
                     isHorizontalView
                         ? Icons.screen_rotation_outlined
                         : Icons.screen_rotation_outlined,
-                    color: Colors.deepPurple,
+                    color: _primaryColor,
                     size: 18,
                   ),
                 ),
@@ -805,13 +911,13 @@ class _PharmacyPageState extends State<PharmacyPage> {
                   child: Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: Colors.deepPurple.withOpacity(0.1),
+                      color: _primaryColor.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
                       Icons.filter_list_rounded,
                       size: 18,
-                      color: Colors.deepPurple,
+                      color: _primaryColor,
                     ),
                   ),
                 ),
@@ -865,6 +971,25 @@ class _PharmacyPageState extends State<PharmacyPage> {
                         isHorizontalView: true,
                         screenSize: screenSize,
                         onLocationCellClicked: _onLocationCellClicked,
+                        // Pass scroll controllers
+                        headerHorizontalScrollController:
+                            _headerHorizontalScrollController,
+                        dataHorizontalScrollController:
+                            _dataHorizontalScrollController,
+                        locationVerticalScrollController:
+                            _locationVerticalScrollController,
+                        dataVerticalScrollController:
+                            _dataVerticalScrollController,
+                        // Pass color scheme
+                        primaryColor: _primaryColor,
+                        dataTextColor: _dataTextColor,
+                        summaryTextColor: _summaryTextColor,
+                        tableHeaderBackground: _tableHeaderBackground,
+                        rowBackgroundEven: _rowBackgroundEven,
+                        rowBackgroundOdd: _rowBackgroundOdd,
+                        summaryBackgroundColor: _summaryBackgroundColor,
+                        borderColor: _borderColor,
+                        clickableLocationColor: _clickableLocationColor,
                       ),
                     ),
                   ),
@@ -880,6 +1005,24 @@ class _PharmacyPageState extends State<PharmacyPage> {
                   isHorizontalView: false,
                   screenSize: screenSize,
                   onLocationCellClicked: _onLocationCellClicked,
+                  // Pass scroll controllers
+                  headerHorizontalScrollController:
+                      _headerHorizontalScrollController,
+                  dataHorizontalScrollController:
+                      _dataHorizontalScrollController,
+                  locationVerticalScrollController:
+                      _locationVerticalScrollController,
+                  dataVerticalScrollController: _dataVerticalScrollController,
+                  // Pass color scheme
+                  primaryColor: _primaryColor,
+                  dataTextColor: _dataTextColor,
+                  summaryTextColor: _summaryTextColor,
+                  tableHeaderBackground: _tableHeaderBackground,
+                  rowBackgroundEven: _rowBackgroundEven,
+                  rowBackgroundOdd: _rowBackgroundOdd,
+                  summaryBackgroundColor: _summaryBackgroundColor,
+                  borderColor: _borderColor,
+                  clickableLocationColor: _clickableLocationColor,
                 ),
         ),
       ),
@@ -896,6 +1039,23 @@ class PharmacyStyleTable extends StatelessWidget {
   final Size screenSize;
   final Function(String, PharmacyData) onLocationCellClicked;
 
+  // Scroll controllers
+  final ScrollController headerHorizontalScrollController;
+  final ScrollController dataHorizontalScrollController;
+  final ScrollController locationVerticalScrollController;
+  final ScrollController dataVerticalScrollController;
+
+  // Color scheme properties
+  final Color primaryColor;
+  final Color dataTextColor;
+  final Color summaryTextColor;
+  final Color tableHeaderBackground;
+  final Color rowBackgroundEven;
+  final Color rowBackgroundOdd;
+  final Color summaryBackgroundColor;
+  final Color borderColor;
+  final Color clickableLocationColor;
+
   const PharmacyStyleTable({
     super.key,
     required this.pharmacyData,
@@ -905,6 +1065,21 @@ class PharmacyStyleTable extends StatelessWidget {
     required this.isHorizontalView,
     required this.screenSize,
     required this.onLocationCellClicked,
+    // Scroll controller parameters
+    required this.headerHorizontalScrollController,
+    required this.dataHorizontalScrollController,
+    required this.locationVerticalScrollController,
+    required this.dataVerticalScrollController,
+    // Color scheme parameters
+    this.primaryColor = Colors.deepPurple,
+    this.dataTextColor = Colors.black87,
+    this.summaryTextColor = Colors.deepPurple,
+    this.tableHeaderBackground = Colors.grey,
+    this.rowBackgroundEven = Colors.white,
+    this.rowBackgroundOdd = Colors.grey,
+    this.summaryBackgroundColor = Colors.deepPurple,
+    this.borderColor = Colors.grey,
+    this.clickableLocationColor = Colors.deepPurple,
   });
 
   @override
@@ -918,12 +1093,12 @@ class PharmacyStyleTable extends StatelessWidget {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Colors.deepPurple.shade600, Colors.deepPurple.shade800],
+              colors: [primaryColor, primaryColor.withOpacity(0.8)],
             ),
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: Colors.deepPurple.withOpacity(0.3),
+                color: primaryColor.withOpacity(0.3),
                 blurRadius: 15,
                 offset: const Offset(0, 6),
               ),
@@ -1025,8 +1200,8 @@ class PharmacyStyleTable extends StatelessWidget {
                     headingRowHeight: 0,
                     dataTextStyle: GoogleFonts.poppins(
                       fontSize: 11,
-                      color: Colors.black87,
-                      fontWeight: FontWeight.w600, // Increased boldness
+                      color: dataTextColor,
+                      fontWeight: FontWeight.w600,
                     ),
                     rows: pharmacyData.asMap().entries.map((entry) {
                       final index = entry.key;
@@ -1034,15 +1209,15 @@ class PharmacyStyleTable extends StatelessWidget {
                       final isSummary = data.isSummary;
                       final bool isEvenRow = index % 2 == 0;
                       final Color rowColor = isEvenRow
-                          ? Colors.white
-                          : Colors.grey.shade100;
+                          ? rowBackgroundEven
+                          : rowBackgroundOdd;
 
                       return DataRow(
                         color: WidgetStateProperty.resolveWith<Color?>((
                           states,
                         ) {
                           if (isSummary) {
-                            return Colors.blue.shade50;
+                            return summaryBackgroundColor;
                           }
                           return rowColor;
                         }),
@@ -1063,9 +1238,14 @@ class PharmacyStyleTable extends StatelessWidget {
                                   style: GoogleFonts.poppins(
                                     fontWeight: isSummary
                                         ? FontWeight.bold
-                                        : FontWeight.w600, // Increased boldness
-                                    color: Colors.blue.shade700,
+                                        : FontWeight.w600,
+                                    color: !isSummary
+                                        ? clickableLocationColor
+                                        : summaryTextColor,
                                     fontSize: 11,
+                                    decoration: !isSummary
+                                        ? TextDecoration.underline
+                                        : TextDecoration.none,
                                   ),
                                 ),
                               ),
@@ -1084,10 +1264,10 @@ class PharmacyStyleTable extends StatelessWidget {
                                 style: GoogleFonts.poppins(
                                   fontWeight: isSummary
                                       ? FontWeight.bold
-                                      : FontWeight.w600, // Increased boldness
+                                      : FontWeight.w600,
                                   color: isSummary
-                                      ? Colors.blue.shade800
-                                      : Colors.deepPurple.shade800,
+                                      ? summaryTextColor
+                                      : dataTextColor,
                                   fontSize: 11,
                                 ),
                               ),
@@ -1106,10 +1286,10 @@ class PharmacyStyleTable extends StatelessWidget {
                                 style: GoogleFonts.poppins(
                                   fontWeight: isSummary
                                       ? FontWeight.bold
-                                      : FontWeight.w600, // Increased boldness
+                                      : FontWeight.w600,
                                   color: isSummary
-                                      ? Colors.blue.shade800
-                                      : Colors.deepPurple.shade800,
+                                      ? summaryTextColor
+                                      : dataTextColor,
                                   fontSize: 11,
                                 ),
                               ),
@@ -1128,10 +1308,10 @@ class PharmacyStyleTable extends StatelessWidget {
                                 style: GoogleFonts.poppins(
                                   fontWeight: isSummary
                                       ? FontWeight.bold
-                                      : FontWeight.w600, // Increased boldness
+                                      : FontWeight.w600,
                                   color: isSummary
-                                      ? Colors.blue.shade800
-                                      : Colors.deepPurple.shade800,
+                                      ? summaryTextColor
+                                      : dataTextColor,
                                   fontSize: 11,
                                 ),
                               ),
@@ -1150,10 +1330,10 @@ class PharmacyStyleTable extends StatelessWidget {
                                 style: GoogleFonts.poppins(
                                   fontWeight: isSummary
                                       ? FontWeight.bold
-                                      : FontWeight.w600, // Increased boldness
+                                      : FontWeight.w600,
                                   color: isSummary
-                                      ? Colors.blue.shade800
-                                      : Colors.deepPurple.shade800,
+                                      ? summaryTextColor
+                                      : dataTextColor,
                                   fontSize: 11,
                                 ),
                               ),
@@ -1172,10 +1352,10 @@ class PharmacyStyleTable extends StatelessWidget {
                                 style: GoogleFonts.poppins(
                                   fontWeight: isSummary
                                       ? FontWeight.bold
-                                      : FontWeight.w600, // Increased boldness
+                                      : FontWeight.w600,
                                   color: isSummary
-                                      ? Colors.blue.shade800
-                                      : Colors.deepPurple.shade800,
+                                      ? summaryTextColor
+                                      : dataTextColor,
                                   fontSize: 11,
                                 ),
                               ),
@@ -1205,7 +1385,7 @@ class PharmacyStyleTable extends StatelessWidget {
             width: locationColumnWidth,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.grey.shade300,
+              color: tableHeaderBackground,
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(8),
               ),
@@ -1214,8 +1394,8 @@ class PharmacyStyleTable extends StatelessWidget {
               'LOCATION',
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
+                fontWeight: FontWeight.w900, // Extra bold like DialysisPage
+                color: Colors.black, // Changed to black like DialysisPage
                 fontSize: 11,
               ),
             ),
@@ -1228,7 +1408,7 @@ class PharmacyStyleTable extends StatelessWidget {
             width: amountColumnWidth,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.grey.shade300,
+              color: tableHeaderBackground,
               borderRadius: const BorderRadius.only(
                 topRight: Radius.circular(8),
               ),
@@ -1237,8 +1417,8 @@ class PharmacyStyleTable extends StatelessWidget {
               'TOTAL',
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
+                fontWeight: FontWeight.w900, // Extra bold like DialysisPage
+                color: Colors.black, // Changed to black like DialysisPage
                 fontSize: 11,
               ),
             ),
@@ -1252,13 +1432,13 @@ class PharmacyStyleTable extends StatelessWidget {
     return Container(
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      decoration: BoxDecoration(color: Colors.grey.shade300),
+      decoration: BoxDecoration(color: tableHeaderBackground),
       child: Text(
         title,
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
-          fontWeight: FontWeight.bold,
-          color: Colors.black,
+          fontWeight: FontWeight.w900, // Extra bold like DialysisPage
+          color: Colors.black, // Changed to black like DialysisPage
           fontSize: 11,
         ),
       ),
@@ -1269,51 +1449,95 @@ class PharmacyStyleTable extends StatelessWidget {
     final double locationColumnWidth = _calculateMaxLocationWidth() + 20;
     final double amountColumnWidth = _calculateMaxAmountWidth() + 16;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
       children: [
+        // Header row - FIXED: Now properly synchronized with data
         Container(
+          height: 50, // FIXED: Consistent height
           decoration: BoxDecoration(
-            border: Border(
-              right: BorderSide(color: Colors.transparent, width: 0),
+            color: tableHeaderBackground,
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(8),
+              topRight: Radius.circular(8),
             ),
           ),
-          child: _buildLocationColumn(locationColumnWidth),
-        ),
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  height: 45,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade300,
-                    borderRadius: const BorderRadius.only(
-                      topRight: Radius.circular(8),
+          child: Row(
+            children: [
+              // Location header
+              Container(
+                width: locationColumnWidth,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 8,
+                  vertical: 12,
+                ),
+                decoration: BoxDecoration(
+                  border: Border(
+                    right: BorderSide(color: borderColor, width: 1),
+                  ),
+                ),
+                child: Text(
+                  'LOCATION',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.poppins(
+                    fontWeight: FontWeight.w900,
+                    color: Colors.black,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+              // Amount headers - FIXED: Now scrollable and synchronized
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: headerHorizontalScrollController,
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: SizedBox(
+                    width: amountColumnWidth * 5,
+                    child: Row(
+                      children: [
+                        _buildAmountHeaderCell('WALK-IN', amountColumnWidth),
+                        _buildAmountHeaderCell('OP', amountColumnWidth),
+                        _buildAmountHeaderCell('IP', amountColumnWidth),
+                        _buildAmountHeaderCell('DAYCARE', amountColumnWidth),
+                        _buildAmountHeaderCell('TOTAL', amountColumnWidth),
+                      ],
                     ),
                   ),
-                  child: _buildAmountHeaders(amountColumnWidth),
                 ),
-                _buildAmountDataRows(amountColumnWidth),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
-      ],
-    );
-  }
-
-  Widget _buildAmountHeaders(double amountColumnWidth) {
-    return Row(
-      children: [
-        _buildAmountHeaderCell('WALK-IN', amountColumnWidth),
-        _buildAmountHeaderCell('OP', amountColumnWidth),
-        _buildAmountHeaderCell('IP', amountColumnWidth),
-        _buildAmountHeaderCell('DAYCARE', amountColumnWidth),
-        _buildAmountHeaderCell('TOTAL', amountColumnWidth),
+        // Data rows - FIXED: Proper synchronization
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Location column (fixed) - FIXED: Proper vertical sync
+              Container(
+                width: locationColumnWidth,
+                decoration: BoxDecoration(
+                  border: Border(
+                    right: BorderSide(color: borderColor, width: 1),
+                  ),
+                ),
+                child: _buildLocationColumn(locationColumnWidth),
+              ),
+              // Amount columns (scrollable) - FIXED: Proper horizontal and vertical sync
+              Expanded(
+                child: SingleChildScrollView(
+                  controller: dataHorizontalScrollController,
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: SizedBox(
+                    width: amountColumnWidth * 5,
+                    child: _buildAmountDataColumn(amountColumnWidth),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -1326,7 +1550,7 @@ class PharmacyStyleTable extends StatelessWidget {
         title,
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w900,
           color: Colors.black,
           fontSize: 11,
         ),
@@ -1334,83 +1558,72 @@ class PharmacyStyleTable extends StatelessWidget {
     );
   }
 
-  Widget _buildAmountDataRows(double amountColumnWidth) {
-    return Column(
-      children: pharmacyData.asMap().entries.map((entry) {
-        final index = entry.key;
-        final data = entry.value;
-        final isSummary = data.isSummary;
-        final bool isEvenRow = index % 2 == 0;
-        final Color rowColor = isEvenRow ? Colors.white : Colors.grey.shade100;
-        final bool isLastRow = index == pharmacyData.length - 1;
+  Widget _buildAmountDataColumn(double amountColumnWidth) {
+    return SingleChildScrollView(
+      controller: dataVerticalScrollController,
+      child: Column(
+        children: pharmacyData.asMap().entries.map((entry) {
+          final index = entry.key;
+          final data = entry.value;
+          final isSummary = data.isSummary;
+          final bool isEvenRow = index % 2 == 0;
+          final Color rowColor = isEvenRow
+              ? rowBackgroundEven
+              : rowBackgroundOdd;
 
-        return Container(
-          height: 50,
-          color: isSummary ? Colors.blue.shade50 : rowColor,
-          child: Row(
-            children: [
-              _buildAmountDataCell(
-                data.walkInAmt,
-                amountColumnWidth,
-                isSummary,
-                isLastRow,
-              ),
-              _buildAmountDataCell(
-                data.opAmt,
-                amountColumnWidth,
-                isSummary,
-                isLastRow,
-              ),
-              _buildAmountDataCell(
-                data.ipAmt,
-                amountColumnWidth,
-                isSummary,
-                isLastRow,
-              ),
-              _buildAmountDataCell(
-                data.daycareAmt,
-                amountColumnWidth,
-                isSummary,
-                isLastRow,
-              ),
-              _buildAmountDataCell(
-                data.totalAmt,
-                amountColumnWidth,
-                isSummary,
-                isLastRow,
-              ),
-            ],
-          ),
-        );
-      }).toList(),
+          return Container(
+            height: 45, // FIXED: Consistent row height
+            color: isSummary ? summaryBackgroundColor : rowColor,
+            child: Row(
+              children: [
+                _buildAmountDataCell(
+                  data.walkInAmt,
+                  amountColumnWidth,
+                  isSummary,
+                ),
+                _buildAmountDataCell(data.opAmt, amountColumnWidth, isSummary),
+                _buildAmountDataCell(data.ipAmt, amountColumnWidth, isSummary),
+                _buildAmountDataCell(
+                  data.daycareAmt,
+                  amountColumnWidth,
+                  isSummary,
+                ),
+                _buildAmountDataCell(
+                  data.totalAmt,
+                  amountColumnWidth,
+                  isSummary,
+                  isLastCell: true,
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
     );
   }
 
   Widget _buildAmountDataCell(
     String value,
     double width,
-    bool isSummary,
-    bool isLastRow,
-  ) {
+    bool isSummary, {
+    bool isLastCell = false,
+  }) {
     return Container(
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
       decoration: BoxDecoration(
         border: Border(
-          right: BorderSide(color: Colors.transparent, width: 0),
-          bottom: isLastRow
+          right: isLastCell
               ? BorderSide.none
-              : BorderSide(color: Colors.transparent, width: 0),
+              : BorderSide(color: borderColor, width: 1),
         ),
       ),
       child: Text(
         value,
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
-          fontWeight: isSummary
-              ? FontWeight.bold
-              : FontWeight.w600, // Increased boldness
-          color: isSummary ? Colors.blue.shade800 : Colors.deepPurple.shade800,
+          fontWeight: isSummary ? FontWeight.bold : FontWeight.w600,
+          color: isSummary ? summaryTextColor : dataTextColor,
           fontSize: 10,
         ),
       ),
@@ -1418,73 +1631,60 @@ class PharmacyStyleTable extends StatelessWidget {
   }
 
   Widget _buildLocationColumn(double locationColumnWidth) {
-    return SizedBox(
-      width: locationColumnWidth,
+    return SingleChildScrollView(
+      controller: locationVerticalScrollController,
       child: Column(
-        children: [
-          Container(
-            width: locationColumnWidth,
-            height: 45,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.grey.shade300,
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(8),
-              ),
-            ),
-            child: Text(
-              'LOCATION',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-                fontSize: 11,
-              ),
-            ),
-          ),
-          ...pharmacyData.asMap().entries.map((entry) {
-            final index = entry.key;
-            final data = entry.value;
-            final isSummary = data.isSummary;
-            final bool isEvenRow = index % 2 == 0;
-            final Color rowColor = isEvenRow
-                ? Colors.white
-                : Colors.grey.shade100;
-            final bool isLastRow = index == pharmacyData.length - 1;
+        children: pharmacyData.asMap().entries.map((entry) {
+          final index = entry.key;
+          final data = entry.value;
+          final isSummary = data.isSummary;
+          final bool isEvenRow = index % 2 == 0;
+          final Color backgroundColor = isEvenRow
+              ? rowBackgroundEven
+              : rowBackgroundOdd;
 
-            return Container(
-              height: 50,
-              width: locationColumnWidth,
-              decoration: BoxDecoration(
-                color: isSummary ? Colors.blue.shade50 : rowColor,
-                border: Border(
-                  bottom: isLastRow
-                      ? BorderSide.none
-                      : BorderSide(color: Colors.transparent, width: 0),
+          return Container(
+            height: 45, // FIXED: Consistent row height
+            width: locationColumnWidth,
+            color: isSummary ? summaryBackgroundColor : backgroundColor,
+            child: InkWell(
+              onTap: () => onLocationCellClicked(data.location, data),
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: !isSummary
+                      ? TextButton(
+                          onPressed: () =>
+                              onLocationCellClicked(data.location, data),
+                          style: TextButton.styleFrom(
+                            padding: EdgeInsets.zero,
+                            minimumSize: Size.zero,
+                          ),
+                          child: Text(
+                            data.location,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.bold,
+                              color: clickableLocationColor,
+                              fontSize: 10,
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                        )
+                      : Text(
+                          data.location,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.bold,
+                            color: summaryTextColor,
+                            fontSize: 10,
+                          ),
+                        ),
                 ),
               ),
-              child: InkWell(
-                onTap: () => onLocationCellClicked(data.location, data),
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    child: Text(
-                      data.location,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                        fontWeight: isSummary
-                            ? FontWeight.bold
-                            : FontWeight.w600, // Increased boldness
-                        color: Colors.blue.shade700,
-                        fontSize: 10,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          }),
-        ],
+            ),
+          );
+        }).toList(),
       ),
     );
   }
@@ -1493,14 +1693,14 @@ class PharmacyStyleTable extends StatelessWidget {
     double maxWidth = isHorizontalView ? 120.0 : 100.0;
     final textStyle = GoogleFonts.poppins(
       fontSize: isHorizontalView ? 12 : 10,
-      fontWeight: FontWeight.w600, // Added boldness for calculation
+      fontWeight: FontWeight.w600,
     );
     final textPainter = TextPainter(textDirection: ui.TextDirection.ltr);
 
     for (var data in pharmacyData) {
       textPainter.text = TextSpan(text: data.location, style: textStyle);
       textPainter.layout();
-      maxWidth = Math.max(maxWidth, textPainter.width + 24);
+      maxWidth = math.max(maxWidth, textPainter.width + 24);
     }
 
     return maxWidth;
@@ -1510,7 +1710,7 @@ class PharmacyStyleTable extends StatelessWidget {
     double maxWidth = isHorizontalView ? 100.0 : 80.0;
     final textStyle = GoogleFonts.poppins(
       fontSize: isHorizontalView ? 12 : 10,
-      fontWeight: FontWeight.w600, // Added boldness for calculation
+      fontWeight: FontWeight.w600,
     );
     final textPainter = TextPainter(textDirection: ui.TextDirection.ltr);
 
@@ -1526,7 +1726,7 @@ class PharmacyStyleTable extends StatelessWidget {
       for (var amount in amounts) {
         textPainter.text = TextSpan(text: amount, style: textStyle);
         textPainter.layout();
-        maxWidth = Math.max(maxWidth, textPainter.width + 20);
+        maxWidth = math.max(maxWidth, textPainter.width + 20);
       }
     }
 
@@ -1562,8 +1762,4 @@ class PharmacyData {
     this.rawTotalAmt = 0,
     this.isSummary = false,
   });
-}
-
-class Math {
-  static double max(double a, double b) => a > b ? a : b;
 }

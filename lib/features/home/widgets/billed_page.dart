@@ -209,55 +209,75 @@ class _BilledPageState extends State<BilledPage> {
   List<FinancialData> _parseApiResponse(dynamic apiData) {
     final List<FinancialData> allData = [];
 
+    print('=== START API RESPONSE PARSING ===');
     print('API Response type: ${apiData.runtimeType}');
 
     if (apiData is List && apiData.isNotEmpty) {
-      // Separate monthly data and summary data
       final List<FinancialData> monthlyData = [];
-      final List<FinancialData> summaryData = [];
+      FinancialData? totalRow;
+      FinancialData? averageRow;
+      FinancialData? projectionRow;
 
       for (var item in apiData) {
         if (item is Map<String, dynamic>) {
-          print('Processing item: $item');
+          print('\n=== PROCESSING ITEM ===');
+          print('ReportMonth: ${item['ReportMonth']}');
+          print('ReportPeriod: ${item['ReportPeriod']}');
 
           final reportMonth = item['ReportMonth']?.toString() ?? '';
           final reportPeriod = item['ReportPeriod']?.toString() ?? '';
 
-          // CORRECTED: Use the actual field names from your API response
-          double credit, cash, total;
+          // DEBUG: Print key financial fields
+          print('Billed: ${item['Billed']}');
+          print('Sales: ${item['Sales']}');
+          print('Collection: ${item['Collection']}');
 
-          // Based on your API response, the mapping is:
-          // CREDIT = Billed
-          // CASH = Sales
-          // TOTAL = Collection
-          credit = _parseAmount(item['Billed'] ?? 0);
-          cash = _parseAmount(item['Sales'] ?? 0);
-          total = _parseAmount(item['Collection'] ?? 0);
+          // Parse amounts - use the exact field names from API
+          double credit = _parseAmount(item['Billed'] ?? 0);
+          double cash = _parseAmount(item['Sales'] ?? 0);
+          double total = _parseAmount(item['Collection'] ?? 0);
 
-          print('Credit (Billed): $credit');
-          print('Cash (Sales): $cash');
-          print('Total (Collection): $total');
+          print('Parsed values - Credit: $credit, Cash: $cash, Total: $total');
 
           String period = 'UNKNOWN';
 
-          if (reportMonth.isNotEmpty) {
+          // FIXED: Handle projection specifically by checking ReportPeriod
+          if (reportPeriod.toUpperCase() == 'PROJECTION') {
+            period = 'PROJECTION';
+            print('✅ Identified as PROJECTION row');
+          } else if (reportPeriod.toUpperCase() == 'TOTAL' ||
+              reportPeriod.toUpperCase() == 'GRAND TOTAL') {
+            period = 'TOTAL';
+            print('Identified as TOTAL row');
+          } else if (reportPeriod.toUpperCase() == 'AVERAGE') {
+            period = 'AVERAGE';
+            print('Identified as AVERAGE row');
+          } else if (reportMonth.isNotEmpty && reportMonth != 'null') {
             try {
               final dateTime = DateTime.parse(reportMonth);
               period = _getMonthName(dateTime.month);
+              print('Identified as monthly data: $period');
             } catch (e) {
               print('Error parsing date: $e');
-              // If parsing fails, try to extract from reportPeriod
               period = _getMonthFromReportPeriod(reportPeriod);
             }
           } else if (reportPeriod.isNotEmpty) {
             period = _getMonthFromReportPeriod(reportPeriod);
           }
 
-          print('Period determined: $period');
+          print('Final period determination: $period');
 
-          // Skip if period is still unknown and values are 0
-          if (period == 'UNKNOWN' && credit == 0 && cash == 0 && total == 0) {
-            continue;
+          // FIXED: For projection rows, use current date or a specific date
+          final DateTime dateTime;
+          if (period == 'PROJECTION') {
+            // Use a future date or current date for projection
+            dateTime = DateTime.now().add(
+              Duration(days: 365),
+            ); // Future date for projection
+          } else if (reportMonth.isNotEmpty && reportMonth != 'null') {
+            dateTime = DateTime.parse(reportMonth);
+          } else {
+            dateTime = DateTime.now();
           }
 
           final financialDataItem = FinancialData(
@@ -268,15 +288,23 @@ class _BilledPageState extends State<BilledPage> {
             rawCredit: credit,
             rawCash: cash,
             rawTotal: total,
-            dateTime: reportMonth.isNotEmpty
-                ? DateTime.parse(reportMonth)
-                : DateTime.now(),
+            dateTime: dateTime,
           );
 
           if (!_isSummaryPeriod(period)) {
             monthlyData.add(financialDataItem);
-          } else if (_isSummaryPeriod(period)) {
-            summaryData.add(financialDataItem);
+            print('Added to monthly data');
+          } else {
+            if (period == 'TOTAL') {
+              totalRow = financialDataItem;
+              print('Stored as TOTAL row');
+            } else if (period == 'AVERAGE') {
+              averageRow = financialDataItem;
+              print('Stored as AVERAGE row');
+            } else if (period == 'PROJECTION') {
+              projectionRow = financialDataItem;
+              print('✅ Stored as PROJECTION row');
+            }
           }
         }
       }
@@ -284,15 +312,40 @@ class _BilledPageState extends State<BilledPage> {
       // Sort monthly data by date
       monthlyData.sort((a, b) => a.dateTime.compareTo(b.dateTime));
 
-      // Combine sorted months with summary rows
+      // FIXED: Add all monthly data first, then summary rows in correct order
       allData.addAll(monthlyData);
-      allData.addAll(summaryData);
 
-      print('Parsed ${allData.length} financial data items');
+      // Add summary rows if they exist
+      if (totalRow != null) allData.add(totalRow);
+      if (averageRow != null) allData.add(averageRow);
+      if (projectionRow != null) allData.add(projectionRow);
+
+      print('\n=== FINAL PARSED DATA SUMMARY ===');
+      print('Total items: ${allData.length}');
+      print('Monthly items: ${monthlyData.length}');
+      print('Projection row: ${projectionRow != null ? "EXISTS" : "MISSING"}');
+
+      if (projectionRow != null) {
+        print('✅ Projection Data:');
+        print('   Credit: ${projectionRow.credit}');
+        print('   Cash: ${projectionRow.cash}');
+        print('   Total: ${projectionRow.total}');
+        print(
+          '   Raw Values - Credit: ${projectionRow.rawCredit}, Cash: ${projectionRow.rawCash}, Total: ${projectionRow.rawTotal}',
+        );
+      }
+
+      // Debug: Print all final data
+      for (var data in allData) {
+        print(
+          '${data.period}: Credit=${data.credit}, Cash=${data.cash}, Total=${data.total}',
+        );
+      }
     } else {
-      print('API data is empty or not a list');
+      print('❌ API data is empty or not a list');
     }
 
+    print('=== END API RESPONSE PARSING ===');
     return allData;
   }
 
@@ -347,8 +400,13 @@ class _BilledPageState extends State<BilledPage> {
     if (amount == null) return 0.0;
 
     if (amount is String) {
+      // Handle null string
+      if (amount == 'null') return 0.0;
+
       // Remove any commas and non-numeric characters except decimal point
       final cleaned = amount.replaceAll(RegExp(r'[^\d.]'), '');
+      if (cleaned.isEmpty) return 0.0;
+
       final parsed = double.tryParse(cleaned) ?? 0.0;
       return parsed;
     } else if (amount is int) {

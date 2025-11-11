@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-// import 'package:kmh_my_app/features/home/widgets/billed_page.dart';
-
 import 'features/auth/pages/splash_page.dart';
 
 void main() {
@@ -50,3 +48,4 @@ class MyApp extends StatelessWidget {
 //adb tcpip 5555
 //adb devices
 //adb connect 192.168.137.140:5555
+//adb connect 192.168.137.26:5555
