@@ -48,14 +48,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
   final Color _primaryColor = Colors.deepPurple;
   final Color _dateColumnTextColor = Colors.grey.shade700;
   final Color _dataTextColor = Colors.black87;
-  final Color _summaryTextColor = Colors.deepPurple;
-  final Color _headerBackgroundColor = Colors.deepPurple;
-  final Color _headerTextColor = Colors.white;
   final Color _rowBackgroundEven = Colors.white;
   final Color _rowBackgroundOdd = Colors.grey.shade50;
-  final Color _summaryBackgroundColor = Colors.deepPurple.withOpacity(0.08);
-  final Color _borderColor = Colors.grey.shade300;
-  final Color _tableHeaderBackground = Colors.grey.shade100;
 
   // Scroll controllers for synchronized scrolling
   final ScrollController _verticalScrollController = ScrollController();
@@ -824,7 +818,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '${widget.selectedYear} - ${widget.monthName}',
+                '${widget.monthName} - ${widget.selectedYear}',
                 style: GoogleFonts.poppins(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,

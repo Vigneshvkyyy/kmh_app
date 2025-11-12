@@ -371,8 +371,8 @@ class _BilledNextPageState extends State<BilledNextPage> {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      String userId =
-          prefs.getString('firstId') ??
+      int userId =
+          prefs.getInt('firstId') ??
           ((userData != null) ? userData['LoginId'] : '');
       String authToken = (userData != null) ? userData['UserAuthToken'] : '';
 
@@ -386,7 +386,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
       Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
-        'registeredBy': userId,
+        'registeredBy': userId.toString(),
       };
 
       print('Query Params: $queryParams');

@@ -26,7 +26,7 @@ class _DialysisPageState extends State<DialysisPage> {
   late List<String> years;
   bool isHorizontalView = false;
   String selectedLocation = "Pallikaranai";
-  String selectedYear = "2025-2026";
+  String selectedYear = "2025";
   List<FinancialData> financialData = [];
   bool isLoading = true;
   String errorMessage = '';
@@ -50,16 +50,11 @@ class _DialysisPageState extends State<DialysisPage> {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   // Location mapping
-  final Map<String, String> locationCodes = {
-    "Pallikaranai": "300300",
-    "Adyar": "300301",
-    "Medavakkam": "300302",
-    "Siruseri": "900900",
-  };
+  final Map<String, String> locationCodes = {"Pallikaranai": "300300"};
 
-  // List of enabled locations
-  final List<String> enabledLocations = ["Pallikaranai"];
-  final List<String> disabledLocations = ["Adyar", "Medavakkam", "Siruseri"];
+  // Filter dialog variables
+  String _tempSelectedLocation = "Pallikaranai";
+  String _tempSelectedYear = "2025";
 
   // Enhanced Color Scheme - Professional & Readable
   final Color _primaryColor = Colors.deepPurple;
@@ -74,11 +69,13 @@ class _DialysisPageState extends State<DialysisPage> {
   final Color _borderColor = Colors.grey.shade300;
   final Color _clickableMonthColor = Colors.deepPurple;
   final Color _tableHeaderBackground = Colors.grey.shade100;
+  final Color _monthCellColor = Colors.yellow.withOpacity(0.2);
 
   @override
   void initState() {
     super.initState();
-    years = List.generate(12, (i) => '${2025 - i}-${2026 - i}');
+    // Generate years from 2025 down to 2014
+    years = List.generate(12, (i) => '${2025 - i}');
     selectedYear = years[selectedIndex];
 
     // Initialize connectivity check
@@ -232,7 +229,7 @@ class _DialysisPageState extends State<DialysisPage> {
     });
 
     try {
-      final year = selectedYear.split('-')[0];
+      final year = selectedYear;
       final locationCode = locationCodes[selectedLocation] ?? "300300";
 
       final prefs = await SharedPreferences.getInstance();
@@ -548,12 +545,16 @@ class _DialysisPageState extends State<DialysisPage> {
 
   void _onMonthCellClicked(String month, FinancialData data) {
     if (!data.isSummary) {
+      print(
+        'Clicked on month: $month, Year: $selectedYear, Location: $selectedLocation',
+      );
+
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (context) => DialysisNextPage(
             selectedMonth: month,
-            selectedYear: selectedYear.split('-')[0],
+            selectedYear: selectedYear,
             selectedLocation: selectedLocation,
           ),
         ),
@@ -562,13 +563,8 @@ class _DialysisPageState extends State<DialysisPage> {
   }
 
   void _showFilterDialog(BuildContext context) {
-    String tempSelectedLocation = selectedLocation;
-    String tempSelectedYear = selectedYear;
-    int tempSelectedIndex = selectedIndex;
-
-    final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
-    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
-        GlobalKey();
+    _tempSelectedLocation = selectedLocation;
+    _tempSelectedYear = selectedYear;
 
     showDialog(
       context: context,
@@ -600,89 +596,103 @@ class _DialysisPageState extends State<DialysisPage> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    Row(
+
+                    // Location Dropdown
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Location',
-                                style: GoogleFonts.poppins(
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.black87,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              AnimatedFancyDropdown(
-                                key: locationDropdownKey,
-                                selectedValue: tempSelectedLocation,
-                                enabledItems: enabledLocations,
-                                disabledItems: disabledLocations,
-                                onChanged: (value) {
-                                  if (value != null) {
-                                    setState(
-                                      () => tempSelectedLocation = value,
-                                    );
-                                  }
-                                },
-                                isExpanded: false,
-                                onExpand: () {
-                                  yearDropdownKey.currentState?.collapse();
-                                },
-                                otherDropdownKeys: [yearDropdownKey],
-                                maxDropdownHeight: 120,
-                                items: const [
-                                  "Pallikaranai",
-                                  "Adyar",
-                                  "Medavakkam",
-                                  "Siruseri",
-                                ],
-                              ),
-                            ],
+                        Text(
+                          'Location',
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                            fontSize: 14,
                           ),
                         ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Year',
-                                style: GoogleFonts.poppins(
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.black87,
-                                  fontSize: 14,
+                        const SizedBox(height: 8),
+                        Container(
+                          height: 50,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedLocation,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: locationCodes.keys.map((String location) {
+                              return DropdownMenuItem<String>(
+                                value: location,
+                                child: Text(
+                                  location,
+                                  style: GoogleFonts.poppins(fontSize: 14),
                                 ),
-                              ),
-                              const SizedBox(height: 8),
-                              AnimatedFancyDropdown(
-                                key: yearDropdownKey,
-                                selectedValue: tempSelectedYear,
-                                items: years,
-                                onChanged: (value) {
-                                  final newIndex = years.indexOf(value);
-                                  if (newIndex != -1) {
-                                    setState(() {
-                                      tempSelectedYear = value;
-                                      tempSelectedIndex = newIndex;
-                                    });
-                                  }
-                                },
-                                isExpanded: false,
-                                onExpand: () {
-                                  locationDropdownKey.currentState?.collapse();
-                                },
-                                otherDropdownKeys: [locationDropdownKey],
-                                maxDropdownHeight: 120,
-                              ),
-                            ],
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                setState(() {
+                                  _tempSelectedLocation = newValue;
+                                });
+                              }
+                            },
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 16),
+
+                    // Year Dropdown
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Year',
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          height: 50,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedYear,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: years.map((String year) {
+                              return DropdownMenuItem<String>(
+                                value: year,
+                                child: Text(
+                                  year,
+                                  style: GoogleFonts.poppins(fontSize: 14),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                setState(() {
+                                  _tempSelectedYear = newValue;
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+
                     const SizedBox(height: 24),
+
+                    // Buttons
                     Row(
                       children: [
                         Expanded(
@@ -712,9 +722,9 @@ class _DialysisPageState extends State<DialysisPage> {
                           child: ElevatedButton(
                             onPressed: () {
                               setState(() {
-                                selectedLocation = tempSelectedLocation;
-                                selectedYear = tempSelectedYear;
-                                selectedIndex = tempSelectedIndex;
+                                selectedLocation = _tempSelectedLocation;
+                                selectedYear = _tempSelectedYear;
+                                selectedIndex = years.indexOf(selectedYear);
                               });
                               Navigator.of(context).pop();
                               _fetchFinancialData();
@@ -1226,9 +1236,9 @@ class _DialysisPageState extends State<DialysisPage> {
             child: Text(
               'MONTH',
               style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w900, // Extra bold
+                fontWeight: FontWeight.w900,
                 fontSize: 12,
-                color: Colors.black, // Changed to black
+                color: Colors.black,
               ),
             ),
           ),
@@ -1259,20 +1269,23 @@ class _DialysisPageState extends State<DialysisPage> {
                 ),
                 child: Center(
                   child: !data.isSummary
-                      ? TextButton(
-                          onPressed: () =>
-                              _onMonthCellClicked(data.period, data),
-                          style: TextButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: Size.zero,
-                          ),
-                          child: Text(
-                            data.period,
-                            style: GoogleFonts.poppins(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 10,
-                              color: _clickableMonthColor,
-                              decoration: TextDecoration.underline,
+                      ? GestureDetector(
+                          onTap: () => _onMonthCellClicked(data.period, data),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color: _monthCellColor,
+                              borderRadius: BorderRadius.circular(4),
+                            ),
+                            child: Text(
+                              data.period,
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.poppins(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 10,
+                                color: Colors.deepPurple.shade800,
+                              ),
                             ),
                           ),
                         )
@@ -1308,9 +1321,9 @@ class _DialysisPageState extends State<DialysisPage> {
               Text(
                 'CASH',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900, // Extra bold
+                  fontWeight: FontWeight.w900,
                   fontSize: 12,
-                  color: Colors.black, // Changed to black
+                  color: Colors.black,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1323,9 +1336,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -1335,9 +1348,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -1356,9 +1369,9 @@ class _DialysisPageState extends State<DialysisPage> {
               Text(
                 'CREDIT',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900, // Extra bold
+                  fontWeight: FontWeight.w900,
                   fontSize: 12,
-                  color: Colors.black, // Changed to black
+                  color: Colors.black,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1371,9 +1384,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -1383,9 +1396,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -1404,9 +1417,9 @@ class _DialysisPageState extends State<DialysisPage> {
               Text(
                 'TOTAL',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900, // Extra bold
+                  fontWeight: FontWeight.w900,
                   fontSize: 12,
-                  color: Colors.black, // Changed to black
+                  color: Colors.black,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1419,9 +1432,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -1431,9 +1444,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -1663,10 +1676,9 @@ class _DialysisPageState extends State<DialysisPage> {
   }
 
   Widget _buildModernVerticalTable() {
-    // FIXED: Adjusted widths to prevent overflow
     final double monthColumnWidth = 80.0;
-    final double cntColumnWidth = 55.0; // Reduced to prevent overflow
-    final double amtColumnWidth = 85.0; // Reduced to prevent overflow
+    final double cntColumnWidth = 55.0;
+    final double amtColumnWidth = 85.0;
     final double totalDataWidth = (cntColumnWidth + amtColumnWidth) * 3;
     final double totalWidth = monthColumnWidth + totalDataWidth;
 
@@ -1690,7 +1702,7 @@ class _DialysisPageState extends State<DialysisPage> {
               width: totalWidth - monthColumnWidth,
               child: Column(
                 children: [
-                  // Header - FIXED: No overflow with adjusted widths
+                  // Header
                   Container(
                     height: 60,
                     decoration: BoxDecoration(
@@ -1735,9 +1747,9 @@ class _DialysisPageState extends State<DialysisPage> {
               child: Text(
                 'MONTH',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900, // Extra bold
+                  fontWeight: FontWeight.w900,
                   fontSize: 12,
-                  color: Colors.black, // Changed to black
+                  color: Colors.black,
                 ),
               ),
             ),
@@ -1764,20 +1776,30 @@ class _DialysisPageState extends State<DialysisPage> {
                         : backgroundColor,
                     child: Center(
                       child: !isSummary
-                          ? TextButton(
-                              onPressed: () =>
+                          ? GestureDetector(
+                              onTap: () =>
                                   _onMonthCellClicked(data.period, data),
-                              style: TextButton.styleFrom(
-                                padding: EdgeInsets.zero,
-                                minimumSize: Size.zero,
-                              ),
-                              child: Text(
-                                data.period,
-                                style: GoogleFonts.poppins(
-                                  fontWeight: FontWeight.bold,
-                                  color: _clickableMonthColor,
-                                  fontSize: isSummary ? 11 : 10,
-                                  decoration: TextDecoration.underline,
+                              child: Container(
+                                width: double.infinity,
+                                margin: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                  vertical: 4,
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _monthCellColor,
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: Text(
+                                  data.period,
+                                  textAlign: TextAlign.center,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.deepPurple.shade800,
+                                    fontSize: isSummary ? 11 : 10,
+                                  ),
                                 ),
                               ),
                             )
@@ -1815,9 +1837,9 @@ class _DialysisPageState extends State<DialysisPage> {
                 'CASH',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900, // Extra bold
+                  fontWeight: FontWeight.w900,
                   fontSize: 12,
-                  color: Colors.black, // Changed to black
+                  color: Colors.black,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1830,9 +1852,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -1842,9 +1864,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -1863,9 +1885,9 @@ class _DialysisPageState extends State<DialysisPage> {
                 'CREDIT',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900, // Extra bold
+                  fontWeight: FontWeight.w900,
                   fontSize: 12,
-                  color: Colors.black, // Changed to black
+                  color: Colors.black,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1878,9 +1900,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -1890,9 +1912,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -1911,9 +1933,9 @@ class _DialysisPageState extends State<DialysisPage> {
                 'TOTAL',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900, // Extra bold
+                  fontWeight: FontWeight.w900,
                   fontSize: 12,
-                  color: Colors.black, // Changed to black
+                  color: Colors.black,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1926,9 +1948,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -1938,9 +1960,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800, // Bold
+                        fontWeight: FontWeight.w800,
                         fontSize: 10,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                       ),
                     ),
                   ),
@@ -2079,328 +2101,6 @@ class _DialysisPageState extends State<DialysisPage> {
           width: 200,
           fit: BoxFit.contain,
         ),
-      ),
-    );
-  }
-}
-
-// ====================== ANIMATED DROPDOWN ======================
-class AnimatedFancyDropdown extends StatefulWidget {
-  final String? selectedValue;
-  final List<String> items;
-  final List<String>? enabledItems;
-  final List<String>? disabledItems;
-  final Function(String) onChanged;
-  final String? errorText;
-  final bool isExpanded;
-  final VoidCallback onExpand;
-  final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
-  final double maxDropdownHeight;
-
-  const AnimatedFancyDropdown({
-    super.key,
-    required this.selectedValue,
-    required this.items,
-    this.enabledItems,
-    this.disabledItems,
-    required this.onChanged,
-    required this.isExpanded,
-    required this.onExpand,
-    this.errorText,
-    this.otherDropdownKeys = const [],
-    this.maxDropdownHeight = 200,
-  });
-
-  @override
-  State<AnimatedFancyDropdown> createState() => _AnimatedFancyDropdownState();
-}
-
-class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _expandAnimation;
-  late Animation<double> _opacityAnimation;
-
-  String? _selected;
-  bool _isExpanded = false;
-  OverlayEntry? _overlayEntry;
-  final LayerLink _layerLink = LayerLink();
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = widget.selectedValue;
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _expandAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
-      ),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selectedValue != oldWidget.selectedValue) {
-      _selected = widget.selectedValue;
-    }
-  }
-
-  void _handleTap() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-      if (_isExpanded) {
-        _showOverlay();
-        _controller.forward();
-        widget.onExpand();
-        for (var key in widget.otherDropdownKeys) {
-          key.currentState?.collapse();
-        }
-      } else {
-        _removeOverlay();
-        _controller.reverse();
-      }
-    });
-  }
-
-  void _showOverlay() {
-    final overlay = Overlay.of(context);
-    final renderBox = context.findRenderObject() as RenderBox;
-    final size = renderBox.size;
-
-    _overlayEntry = OverlayEntry(
-      builder: (context) => Positioned(
-        width: size.width,
-        child: CompositedTransformFollower(
-          link: _layerLink,
-          showWhenUnlinked: false,
-          offset: Offset(0, size.height + 4),
-          child: Material(
-            elevation: 8,
-            borderRadius: BorderRadius.circular(14),
-            child: _buildDropdownItems(),
-          ),
-        ),
-      ),
-    );
-
-    overlay.insert(_overlayEntry!);
-  }
-
-  void _removeOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
-
-  void collapse() {
-    if (_isExpanded) {
-      setState(() {
-        _isExpanded = false;
-        _removeOverlay();
-        _controller.reverse();
-      });
-    }
-  }
-
-  void _select(String val) {
-    if (_isItemEnabled(val)) {
-      setState(() {
-        _selected = val;
-        _isExpanded = false;
-        _removeOverlay();
-        _controller.reverse();
-      });
-      widget.onChanged(val);
-    }
-  }
-
-  bool _isItemEnabled(String item) {
-    if (widget.enabledItems != null && widget.enabledItems!.isNotEmpty) {
-      return widget.enabledItems!.contains(item);
-    }
-    if (widget.disabledItems != null && widget.disabledItems!.isNotEmpty) {
-      return !widget.disabledItems!.contains(item);
-    }
-    return true;
-  }
-
-  @override
-  void dispose() {
-    _removeOverlay();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _buildDropdownItems() {
-    final itemHeight = 35.0;
-    final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
-    final visibleItems = widget.items.length > maxVisibleItems
-        ? maxVisibleItems
-        : widget.items.length;
-    final dropdownHeight = visibleItems * itemHeight;
-
-    return SizeTransition(
-      sizeFactor: _expandAnimation,
-      axisAlignment: -1.0,
-      child: FadeTransition(
-        opacity: _opacityAnimation,
-        child: Container(
-          height: dropdownHeight,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black12,
-                blurRadius: 8,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(scrollbars: true),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                children: widget.items.map((item) {
-                  final isSelected = item == _selected;
-                  final isEnabled = _isItemEnabled(item);
-
-                  return Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: isEnabled ? () => _select(item) : null,
-                      child: Container(
-                        height: itemHeight,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                item,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 11,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color: isEnabled
-                                      ? (isSelected
-                                            ? Colors.deepPurple
-                                            : Colors.black87)
-                                      : Colors.grey.shade400,
-                                ),
-                              ),
-                            ),
-                            if (isSelected && isEnabled)
-                              Icon(
-                                Icons.check,
-                                size: 16,
-                                color: Colors.deepPurple,
-                              ),
-                            if (!isEnabled)
-                              Icon(
-                                Icons.lock_outline,
-                                size: 14,
-                                color: Colors.grey.shade400,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasValue = _selected != null && _selected!.isNotEmpty;
-    final isSelectedItemEnabled = _isItemEnabled(_selected ?? '');
-
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: _handleTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
-                  width: _isExpanded ? 1.5 : 1,
-                ),
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selected ?? 'Select...',
-                      style: GoogleFonts.poppins(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                        color: hasValue
-                            ? (isSelectedItemEnabled
-                                  ? Colors.black
-                                  : Colors.grey)
-                            : Colors.grey,
-                      ),
-                    ),
-                  ),
-                  AnimatedRotation(
-                    duration: const Duration(milliseconds: 300),
-                    turns: _isExpanded ? 0.5 : 0,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 20,
-                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (widget.errorText != null) ...[
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.only(left: 14),
-              child: Text(
-                widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 11, color: Colors.red),
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }

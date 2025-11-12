@@ -429,9 +429,9 @@ class _ResponsiveStockMarketBannerState
     final isSmallScreen = screenWidth < 400;
 
     return Container(
-      height: isSmallScreen ? 110 : 120,
+      height: isSmallScreen ? 130 : 140, // INCREASED HEIGHT
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
+      padding: EdgeInsets.all(isSmallScreen ? 14 : 18), // INCREASED PADDING
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -457,20 +457,20 @@ class _ResponsiveStockMarketBannerState
               Icon(
                 item['icon'] as IconData,
                 color: Colors.white,
-                size: isSmallScreen ? 16 : 18,
+                size: isSmallScreen ? 18 : 20, // INCREASED ICON SIZE
               ),
-              SizedBox(width: isSmallScreen ? 6 : 8),
+              SizedBox(width: isSmallScreen ? 8 : 10), // INCREASED SPACING
               Text(
                 item['title'] as String,
                 style: GoogleFonts.poppins(
                   color: Colors.white,
-                  fontSize: isSmallScreen ? 12 : 14,
+                  fontSize: isSmallScreen ? 14 : 16, // INCREASED FONT SIZE
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ],
           ),
-          SizedBox(height: isSmallScreen ? 8 : 12),
+          SizedBox(height: isSmallScreen ? 12 : 16), // INCREASED SPACING
           Expanded(
             child: Row(
               children: [
@@ -482,14 +482,19 @@ class _ResponsiveStockMarketBannerState
                         'Total OS',
                         style: GoogleFonts.poppins(
                           color: Colors.white.withOpacity(0.9),
-                          fontSize: isSmallScreen ? 9 : 10,
+                          fontSize: isSmallScreen
+                              ? 11
+                              : 12, // INCREASED FONT SIZE
                         ),
                       ),
+                      SizedBox(height: 4), // ADDED SPACING
                       Text(
                         '₹ ${_formatCompactCurrency(item['totalOs'] as double)}',
                         style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: isSmallScreen ? 11 : 12,
+                          fontSize: isSmallScreen
+                              ? 13
+                              : 14, // INCREASED FONT SIZE
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -504,14 +509,19 @@ class _ResponsiveStockMarketBannerState
                         'Net OS',
                         style: GoogleFonts.poppins(
                           color: Colors.white.withOpacity(0.9),
-                          fontSize: isSmallScreen ? 9 : 10,
+                          fontSize: isSmallScreen
+                              ? 11
+                              : 12, // INCREASED FONT SIZE
                         ),
                       ),
+                      SizedBox(height: 4), // ADDED SPACING
                       Text(
                         '₹ ${_formatCompactCurrency(item['netOs'] as double)}',
                         style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: isSmallScreen ? 11 : 12,
+                          fontSize: isSmallScreen
+                              ? 13
+                              : 14, // INCREASED FONT SIZE
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -526,14 +536,19 @@ class _ResponsiveStockMarketBannerState
                         'On Account',
                         style: GoogleFonts.poppins(
                           color: Colors.white.withOpacity(0.9),
-                          fontSize: isSmallScreen ? 9 : 10,
+                          fontSize: isSmallScreen
+                              ? 11
+                              : 12, // INCREASED FONT SIZE
                         ),
                       ),
+                      SizedBox(height: 4), // ADDED SPACING
                       Text(
                         '₹ ${_formatCompactCurrency(item['onAccount'] as double)}',
                         style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: isSmallScreen ? 11 : 12,
+                          fontSize: isSmallScreen
+                              ? 13
+                              : 14, // INCREASED FONT SIZE
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -558,9 +573,9 @@ class _ResponsiveStockMarketBannerState
     final lowest = item['lowest'] as Map<String, dynamic>;
 
     return Container(
-      height: isSmallScreen ? 110 : 120,
+      height: isSmallScreen ? 130 : 140, // INCREASED HEIGHT
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
+      padding: EdgeInsets.all(isSmallScreen ? 14 : 18), // INCREASED PADDING
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -586,20 +601,20 @@ class _ResponsiveStockMarketBannerState
               Icon(
                 item['icon'] as IconData,
                 color: Colors.white,
-                size: isSmallScreen ? 16 : 18,
+                size: isSmallScreen ? 18 : 20, // INCREASED ICON SIZE
               ),
-              SizedBox(width: isSmallScreen ? 6 : 8),
+              SizedBox(width: isSmallScreen ? 8 : 10), // INCREASED SPACING
               Text(
                 item['title'] as String,
                 style: GoogleFonts.poppins(
                   color: Colors.white,
-                  fontSize: isSmallScreen ? 12 : 14,
+                  fontSize: isSmallScreen ? 14 : 16, // INCREASED FONT SIZE
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ],
           ),
-          SizedBox(height: isSmallScreen ? 6 : 8),
+          SizedBox(height: isSmallScreen ? 10 : 12), // INCREASED SPACING
           Expanded(
             child: Row(
               children: [
@@ -611,23 +626,31 @@ class _ResponsiveStockMarketBannerState
                         'Highest',
                         style: GoogleFonts.poppins(
                           color: Colors.white.withOpacity(0.9),
-                          fontSize: isSmallScreen ? 8 : 9,
+                          fontSize: isSmallScreen
+                              ? 10
+                              : 11, // INCREASED FONT SIZE
                         ),
                       ),
+                      SizedBox(height: 4), // ADDED SPACING
                       Text(
                         highest['age'] as String,
                         style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: isSmallScreen ? 9 : 10,
+                          fontSize: isSmallScreen
+                              ? 11
+                              : 12, // INCREASED FONT SIZE
                           fontWeight: FontWeight.w600,
                         ),
                         textAlign: TextAlign.center,
                       ),
+                      SizedBox(height: 2), // ADDED SPACING
                       Text(
                         '₹ ${_formatCompactCurrency(highest['value'] as double)}',
                         style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: isSmallScreen ? 9 : 10,
+                          fontSize: isSmallScreen
+                              ? 11
+                              : 12, // INCREASED FONT SIZE
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -642,23 +665,31 @@ class _ResponsiveStockMarketBannerState
                         'Lowest',
                         style: GoogleFonts.poppins(
                           color: Colors.white.withOpacity(0.9),
-                          fontSize: isSmallScreen ? 8 : 9,
+                          fontSize: isSmallScreen
+                              ? 10
+                              : 11, // INCREASED FONT SIZE
                         ),
                       ),
+                      SizedBox(height: 4), // ADDED SPACING
                       Text(
                         lowest['age'] as String,
                         style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: isSmallScreen ? 9 : 10,
+                          fontSize: isSmallScreen
+                              ? 11
+                              : 12, // INCREASED FONT SIZE
                           fontWeight: FontWeight.w600,
                         ),
                         textAlign: TextAlign.center,
                       ),
+                      SizedBox(height: 2), // ADDED SPACING
                       Text(
                         '₹ ${_formatCompactCurrency(lowest['value'] as double)}',
                         style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: isSmallScreen ? 9 : 10,
+                          fontSize: isSmallScreen
+                              ? 11
+                              : 12, // INCREASED FONT SIZE
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -673,14 +704,19 @@ class _ResponsiveStockMarketBannerState
                         'Total',
                         style: GoogleFonts.poppins(
                           color: Colors.white.withOpacity(0.9),
-                          fontSize: isSmallScreen ? 8 : 9,
+                          fontSize: isSmallScreen
+                              ? 10
+                              : 11, // INCREASED FONT SIZE
                         ),
                       ),
+                      SizedBox(height: 4), // ADDED SPACING
                       Text(
                         '₹ ${_formatCompactCurrency(item['total'] as double)}',
                         style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: isSmallScreen ? 9 : 10,
+                          fontSize: isSmallScreen
+                              ? 11
+                              : 12, // INCREASED FONT SIZE
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -738,9 +774,9 @@ class _ResponsiveStockMarketBannerState
     ];
 
     return Container(
-      height: isSmallScreen ? 110 : 120,
+      height: isSmallScreen ? 130 : 140, // INCREASED HEIGHT
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      padding: EdgeInsets.all(isSmallScreen ? 12 : 16),
+      padding: EdgeInsets.all(isSmallScreen ? 14 : 18), // INCREASED PADDING
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
@@ -766,20 +802,20 @@ class _ResponsiveStockMarketBannerState
               Icon(
                 item['icon'] as IconData,
                 color: Colors.white,
-                size: isSmallScreen ? 16 : 18,
+                size: isSmallScreen ? 18 : 20, // INCREASED ICON SIZE
               ),
-              SizedBox(width: isSmallScreen ? 6 : 8),
+              SizedBox(width: isSmallScreen ? 8 : 10), // INCREASED SPACING
               Text(
                 item['title'] as String,
                 style: GoogleFonts.poppins(
                   color: Colors.white,
-                  fontSize: isSmallScreen ? 12 : 14,
+                  fontSize: isSmallScreen ? 14 : 16, // INCREASED FONT SIZE
                   fontWeight: FontWeight.bold,
                 ),
               ),
             ],
           ),
-          SizedBox(height: isSmallScreen ? 6 : 8),
+          SizedBox(height: isSmallScreen ? 10 : 12), // INCREASED SPACING
           Expanded(
             child: ListView.builder(
               scrollDirection: Axis.horizontal,
@@ -787,8 +823,10 @@ class _ResponsiveStockMarketBannerState
               itemBuilder: (context, index) {
                 final bucket = ageBuckets[index];
                 return Container(
-                  width: isSmallScreen ? 70 : 80,
-                  margin: EdgeInsets.only(right: isSmallScreen ? 6 : 8),
+                  width: isSmallScreen ? 75 : 85, // INCREASED WIDTH
+                  margin: EdgeInsets.only(
+                    right: isSmallScreen ? 8 : 10,
+                  ), // INCREASED MARGIN
                   child: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
@@ -796,16 +834,20 @@ class _ResponsiveStockMarketBannerState
                         bucket['label'] as String,
                         style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: isSmallScreen ? 9 : 10,
+                          fontSize: isSmallScreen
+                              ? 11
+                              : 12, // INCREASED FONT SIZE
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      SizedBox(height: 2),
+                      SizedBox(height: 4), // ADDED SPACING
                       Text(
                         '₹ ${_formatCompactCurrency(bucket['total'] as double)}',
                         style: GoogleFonts.poppins(
                           color: Colors.white,
-                          fontSize: isSmallScreen ? 8 : 9,
+                          fontSize: isSmallScreen
+                              ? 10
+                              : 11, // INCREASED FONT SIZE
                         ),
                       ),
                     ],
@@ -850,7 +892,7 @@ class _ResponsiveStockMarketBannerState
     }
 
     return Container(
-      height: screenWidth < 400 ? 130 : 140,
+      height: screenWidth < 400 ? 150 : 160, // INCREASED CONTAINER HEIGHT
       margin: const EdgeInsets.fromLTRB(8, 4, 8, 8),
       child: Column(
         children: [
@@ -868,15 +910,15 @@ class _ResponsiveStockMarketBannerState
               },
             ),
           ),
-          SizedBox(height: screenWidth < 400 ? 4 : 6),
+          SizedBox(height: screenWidth < 400 ? 6 : 8), // INCREASED SPACING
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(_bannerItems.length, (index) {
               return Container(
-                width: screenWidth < 400 ? 5 : 6,
-                height: screenWidth < 400 ? 5 : 6,
+                width: screenWidth < 400 ? 6 : 7, // INCREASED DOT SIZE
+                height: screenWidth < 400 ? 6 : 7, // INCREASED DOT SIZE
                 margin: EdgeInsets.symmetric(
-                  horizontal: screenWidth < 400 ? 2 : 3,
+                  horizontal: screenWidth < 400 ? 3 : 4, // INCREASED MARGIN
                 ),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -896,7 +938,7 @@ class _ResponsiveStockMarketBannerState
     final isSmallScreen = screenWidth < 400;
 
     return Container(
-      height: isSmallScreen ? 130 : 140,
+      height: isSmallScreen ? 150 : 160, // INCREASED HEIGHT
       margin: const EdgeInsets.fromLTRB(8, 4, 8, 8),
       decoration: BoxDecoration(
         color: Colors.grey.shade100,
@@ -910,15 +952,15 @@ class _ResponsiveStockMarketBannerState
             Icon(
               Icons.analytics,
               color: Colors.grey,
-              size: isSmallScreen ? 28 : 32,
+              size: isSmallScreen ? 32 : 36, // INCREASED ICON SIZE
             ),
-            SizedBox(height: isSmallScreen ? 4 : 6),
+            SizedBox(height: isSmallScreen ? 6 : 8), // INCREASED SPACING
             Text(
               'Analyzing Data...',
               style: GoogleFonts.poppins(
                 color: Colors.grey,
                 fontWeight: FontWeight.w500,
-                fontSize: isSmallScreen ? 12 : 14,
+                fontSize: isSmallScreen ? 14 : 16, // INCREASED FONT SIZE
               ),
             ),
           ],
@@ -1698,7 +1740,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                     ),
                   ),
 
-                  // BANNER
+                  // BANNER - MOVED UP
                   if (_showBanner &&
                       _corporateData != null &&
                       _insuranceData != null &&
@@ -1709,26 +1751,24 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                       totalData: _totalData!,
                     ),
 
-                  // SPACER TO PUSH TABLE TO BOTTOM
-                  const Expanded(child: SizedBox()),
-
-                  // TABLE AT BOTTOM
-                  _buildTableSection(),
+                  // REDUCED SPACER TO PUSH TABLE UP
+                  const SizedBox(height: 8), // REDUCED FROM Expanded SizedBox
+                  // TABLE - MOVED UP
+                  Expanded(child: _buildTableSection()),
                 ],
               ),
       ),
     );
   }
 
-  // NEW METHOD: Build table section with fixed height
+  // UPDATED METHOD: Build table section with proper positioning
   Widget _buildTableSection() {
     return FutureBuilder<List<AgeWiseOsData>>(
       future: _futureData,
       builder: (context, snapshot) {
         if (_isLoading) {
           return Container(
-            height: 400, // Fixed height for loading state
-            alignment: Alignment.bottomCenter,
+            alignment: Alignment.center,
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -1771,8 +1811,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
         if (snapshot.hasError || _apiResponse.isNotEmpty) {
           return Container(
-            height: 400, // Fixed height for error state
-            alignment: Alignment.bottomCenter,
+            alignment: Alignment.center,
             child: Center(
               child: Container(
                 margin: const EdgeInsets.all(20),
@@ -1835,8 +1874,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
           return Container(
-            height: 400, // Fixed height for empty state
-            alignment: Alignment.bottomCenter,
+            alignment: Alignment.center,
             child: Center(
               child: Container(
                 padding: const EdgeInsets.all(24),

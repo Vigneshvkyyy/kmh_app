@@ -43,16 +43,11 @@ class _BilledPageState extends State<BilledPage> {
   ];
 
   // Location mapping
-  final Map<String, String> locationCodes = {
-    "Pallikaranai": "300300",
-    "Adyar": "200300",
-    "Medavakkam": "500500",
-    "Siruseri": "900900",
-  };
+  final Map<String, String> locationCodes = {"Pallikaranai": "300300"};
 
-  // List of enabled locations
-  final List<String> enabledLocations = ["Pallikaranai"];
-  final List<String> disabledLocations = ["Adyar", "Medavakkam", "Siruseri"];
+  // Filter dialog variables
+  String _tempSelectedLocation = "Pallikaranai";
+  String _tempSelectedYear = "2025-2026";
 
   @override
   void initState() {
@@ -418,15 +413,33 @@ class _BilledPageState extends State<BilledPage> {
   }
 
   String _formatNumber(double amount) {
-    // Format without Cr/L/K symbols, just plain numbers with commas
+    // Format with Indian numbering system (e.g., 4,65,837 instead of 465,837)
     if (amount == 0) return '0';
 
-    return amount
-        .toStringAsFixed(0)
-        .replaceAllMapped(
-          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (Match m) => '${m[1]},',
-        );
+    String amountStr = amount.toStringAsFixed(0);
+    String result = '';
+
+    // Handle the last 3 digits
+    int len = amountStr.length;
+    if (len > 3) {
+      result = amountStr.substring(len - 3);
+      amountStr = amountStr.substring(0, len - 3);
+    } else {
+      return amountStr;
+    }
+
+    // Handle the remaining digits in pairs of 2
+    while (amountStr.isNotEmpty) {
+      if (amountStr.length > 2) {
+        result = amountStr.substring(amountStr.length - 2) + ',' + result;
+        amountStr = amountStr.substring(0, amountStr.length - 2);
+      } else {
+        result = amountStr + ',' + result;
+        amountStr = '';
+      }
+    }
+
+    return result;
   }
 
   String _getMonthName(int month) {
@@ -448,13 +461,8 @@ class _BilledPageState extends State<BilledPage> {
   }
 
   void _showFilterDialog(BuildContext context) {
-    String tempSelectedLocation = selectedLocation;
-    String tempSelectedYear = selectedYear;
-    int tempSelectedIndex = selectedIndex;
-
-    final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
-    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
-        GlobalKey();
+    _tempSelectedLocation = selectedLocation;
+    _tempSelectedYear = selectedYear;
 
     showDialog(
       context: context,
@@ -477,98 +485,120 @@ class _BilledPageState extends State<BilledPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Filter',
-                      style: TextStyle(
+                      style: GoogleFonts.poppins(
                         fontSize: 18,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w600, // Reduced thickness
                         color: Colors.black87,
                       ),
                     ),
                     const SizedBox(height: 20),
-                    Row(
+
+                    // Location Dropdown
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Location',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.black87,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              AnimatedFancyDropdown(
-                                key: locationDropdownKey,
-                                selectedValue: tempSelectedLocation,
-                                enabledItems: enabledLocations,
-                                disabledItems: disabledLocations,
-                                onChanged: (value) {
-                                  if (value != null) {
-                                    setState(
-                                      () => tempSelectedLocation = value,
-                                    );
-                                  }
-                                },
-                                isExpanded: false,
-                                onExpand: () {
-                                  yearDropdownKey.currentState?.collapse();
-                                },
-                                otherDropdownKeys: [yearDropdownKey],
-                                maxDropdownHeight: 120,
-                                items: const [
-                                  "Pallikaranai",
-                                  "Adyar",
-                                  "Medavakkam",
-                                  "Siruseri",
-                                ],
-                              ),
-                            ],
+                        Text(
+                          'Location',
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w500, // Reduced thickness
+                            color: Colors.black87,
+                            fontSize: 14,
                           ),
                         ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Year',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.black87,
-                                  fontSize: 12,
+                        const SizedBox(height: 8),
+                        Container(
+                          height: 50,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedLocation,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: locationCodes.keys.map((String location) {
+                              return DropdownMenuItem<String>(
+                                value: location,
+                                child: Text(
+                                  location,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 14,
+                                    fontWeight:
+                                        FontWeight.w400, // Normal weight
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 8),
-                              AnimatedFancyDropdown(
-                                key: yearDropdownKey,
-                                selectedValue: tempSelectedYear,
-                                items: years,
-                                onChanged: (value) {
-                                  final newIndex = years.indexOf(value);
-                                  if (newIndex != -1) {
-                                    setState(() {
-                                      tempSelectedYear = value;
-                                      tempSelectedIndex = newIndex;
-                                    });
-                                  }
-                                },
-                                isExpanded: false,
-                                onExpand: () {
-                                  locationDropdownKey.currentState?.collapse();
-                                },
-                                otherDropdownKeys: [locationDropdownKey],
-                                maxDropdownHeight: 120,
-                              ),
-                            ],
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                setState(() {
+                                  _tempSelectedLocation = newValue;
+                                });
+                              }
+                            },
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 16),
+
+                    // Year Dropdown
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Year',
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w500, // Reduced thickness
+                            color: Colors.black87,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          height: 50,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedYear,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: years.map((String year) {
+                              return DropdownMenuItem<String>(
+                                value: year,
+                                child: Text(
+                                  year,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 14,
+                                    fontWeight:
+                                        FontWeight.w400, // Normal weight
+                                  ),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: (String? newValue) {
+                              if (newValue != null) {
+                                setState(() {
+                                  _tempSelectedYear = newValue;
+                                });
+                              }
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+
                     const SizedBox(height: 24),
+
+                    // Buttons
                     Row(
                       children: [
                         Expanded(
@@ -577,17 +607,18 @@ class _BilledPageState extends State<BilledPage> {
                             style: OutlinedButton.styleFrom(
                               foregroundColor: Colors.deepPurple,
                               side: BorderSide(
-                                color: Colors.deepPurple.shade200,
+                                color: Colors.deepPurple.withOpacity(0.5),
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               padding: const EdgeInsets.symmetric(vertical: 12),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Close',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
+                              style: GoogleFonts.poppins(
+                                fontWeight:
+                                    FontWeight.w500, // Reduced thickness
                                 fontSize: 14,
                               ),
                             ),
@@ -598,9 +629,9 @@ class _BilledPageState extends State<BilledPage> {
                           child: ElevatedButton(
                             onPressed: () {
                               setState(() {
-                                selectedLocation = tempSelectedLocation;
-                                selectedYear = tempSelectedYear;
-                                selectedIndex = tempSelectedIndex;
+                                selectedLocation = _tempSelectedLocation;
+                                selectedYear = _tempSelectedYear;
+                                selectedIndex = years.indexOf(selectedYear);
                               });
                               Navigator.of(context).pop();
                               _fetchFinancialData();
@@ -614,10 +645,11 @@ class _BilledPageState extends State<BilledPage> {
                               elevation: 3,
                               shadowColor: Colors.deepPurple.withOpacity(0.2),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Apply',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
+                              style: GoogleFonts.poppins(
+                                fontWeight:
+                                    FontWeight.w500, // Reduced thickness
                                 color: Colors.white,
                                 fontSize: 14,
                               ),
@@ -648,9 +680,9 @@ class _BilledPageState extends State<BilledPage> {
         shadowColor: Colors.deepPurple.withOpacity(0.1),
         title: Text(
           _dataTypes[_currentBottomNavIndex],
-          style: const TextStyle(
+          style: GoogleFonts.poppins(
             fontSize: 16,
-            fontWeight: FontWeight.bold,
+            fontWeight: FontWeight.w600, // Reduced thickness
             color: Colors.deepPurple,
           ),
         ),
@@ -756,9 +788,9 @@ class _BilledPageState extends State<BilledPage> {
                 const SizedBox(height: 16),
                 Text(
                   'Loading...',
-                  style: const TextStyle(
+                  style: GoogleFonts.poppins(
                     fontSize: 14,
-                    fontWeight: FontWeight.w600,
+                    fontWeight: FontWeight.w500, // Reduced thickness
                     color: Colors.deepPurple,
                   ),
                 ),
@@ -793,7 +825,11 @@ class _BilledPageState extends State<BilledPage> {
             const SizedBox(height: 16),
             Text(
               errorMessage,
-              style: const TextStyle(fontSize: 12, color: Colors.red),
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                color: Colors.red,
+                fontWeight: FontWeight.w400, // Normal weight
+              ),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 20),
@@ -810,7 +846,13 @@ class _BilledPageState extends State<BilledPage> {
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              child: const Text('Retry', style: TextStyle(fontSize: 12)),
+              child: Text(
+                'Retry',
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500, // Reduced thickness
+                ),
+              ),
             ),
           ],
         ),
@@ -838,9 +880,13 @@ class _BilledPageState extends State<BilledPage> {
           children: [
             Icon(Icons.inbox_outlined, size: 48, color: Colors.grey.shade400),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'No data available',
-              style: TextStyle(fontSize: 14, color: Colors.grey),
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                color: Colors.grey,
+                fontWeight: FontWeight.w400, // Normal weight
+              ),
             ),
           ],
         ),
@@ -874,17 +920,17 @@ class _BilledPageState extends State<BilledPage> {
                   children: [
                     Text(
                       selectedYear,
-                      style: const TextStyle(
+                      style: GoogleFonts.poppins(
                         fontSize: 16,
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w600, // Reduced thickness
                         color: Colors.white,
                       ),
                     ),
                     Text(
                       selectedLocation,
-                      style: const TextStyle(
+                      style: GoogleFonts.poppins(
                         fontSize: 16,
-                        fontWeight: FontWeight.w500,
+                        fontWeight: FontWeight.w500, // Reduced thickness
                         color: Colors.white,
                       ),
                     ),
@@ -917,11 +963,12 @@ class _BilledPageState extends State<BilledPage> {
                           children: [
                             SizedBox(
                               width: 120,
-                              child: const Center(
+                              child: Center(
                                 child: Text(
                                   'MONTH',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight:
+                                        FontWeight.w600, // Reduced thickness
                                     fontSize: 12,
                                     color: Colors.black,
                                   ),
@@ -930,11 +977,12 @@ class _BilledPageState extends State<BilledPage> {
                             ),
                             SizedBox(
                               width: 140,
-                              child: const Center(
+                              child: Center(
                                 child: Text(
                                   'CREDIT',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight:
+                                        FontWeight.w600, // Reduced thickness
                                     fontSize: 12,
                                     color: Colors.black,
                                   ),
@@ -943,11 +991,12 @@ class _BilledPageState extends State<BilledPage> {
                             ),
                             SizedBox(
                               width: 140,
-                              child: const Center(
+                              child: Center(
                                 child: Text(
                                   'CASH',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight:
+                                        FontWeight.w600, // Reduced thickness
                                     fontSize: 12,
                                     color: Colors.black,
                                   ),
@@ -956,11 +1005,12 @@ class _BilledPageState extends State<BilledPage> {
                             ),
                             SizedBox(
                               width: 140,
-                              child: const Center(
+                              child: Center(
                                 child: Text(
                                   'TOTAL',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight:
+                                        FontWeight.w600, // Reduced thickness
                                     fontSize: 12,
                                     color: Colors.black,
                                   ),
@@ -1001,7 +1051,7 @@ class _BilledPageState extends State<BilledPage> {
                               ),
                               decoration: BoxDecoration(
                                 color: isSummaryRow
-                                    ? Colors.blue.shade50
+                                    ? Colors.deepPurple.shade50
                                     : backgroundColor,
                                 border: Border(
                                   bottom: BorderSide(
@@ -1016,36 +1066,45 @@ class _BilledPageState extends State<BilledPage> {
                                     width: 120,
                                     child: Center(
                                       child: isMonthCell
-                                          ? TextButton(
-                                              onPressed: () =>
-                                                  _onMonthCellClicked(
-                                                    data.dateTime.month
-                                                        .toString()
-                                                        .padLeft(2, '0'),
-                                                    data.dateTime.year
-                                                        .toString(),
-                                                  ),
-                                              style: TextButton.styleFrom(
-                                                padding: EdgeInsets.zero,
-                                                minimumSize: Size.zero,
+                                          ? GestureDetector(
+                                              onTap: () => _onMonthCellClicked(
+                                                data.dateTime.month
+                                                    .toString()
+                                                    .padLeft(2, '0'),
+                                                data.dateTime.year.toString(),
                                               ),
-                                              child: Text(
-                                                data.period,
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w900,
-                                                  fontSize: 11,
-                                                  color: Colors.blue.shade800,
-                                                  decoration:
-                                                      TextDecoration.underline,
+                                              child: Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 4,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.yellow
+                                                      .withOpacity(0.2),
+                                                  borderRadius:
+                                                      BorderRadius.circular(4),
+                                                ),
+                                                child: Text(
+                                                  data.period,
+                                                  style: GoogleFonts.poppins(
+                                                    fontWeight: FontWeight
+                                                        .w600, // Reduced thickness
+                                                    fontSize: 11,
+                                                    color: Colors.black,
+                                                  ),
                                                 ),
                                               ),
                                             )
                                           : Text(
                                               data.period,
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.w900,
+                                              style: GoogleFonts.poppins(
+                                                fontWeight: FontWeight
+                                                    .w600, // Reduced thickness
                                                 fontSize: 11,
-                                                color: Colors.blue.shade800,
+                                                color: isSummaryRow
+                                                    ? Colors.deepPurple.shade800
+                                                    : Colors.black,
                                               ),
                                             ),
                                     ),
@@ -1055,12 +1114,13 @@ class _BilledPageState extends State<BilledPage> {
                                     child: Center(
                                       child: Text(
                                         data.credit,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
+                                        style: GoogleFonts.poppins(
+                                          fontWeight: FontWeight
+                                              .w600, // Reduced thickness
                                           fontSize: 11,
                                           color: isSummaryRow
-                                              ? Colors.blue.shade800
-                                              : Colors.deepPurple.shade800,
+                                              ? Colors.deepPurple.shade800
+                                              : Colors.black,
                                         ),
                                       ),
                                     ),
@@ -1070,12 +1130,13 @@ class _BilledPageState extends State<BilledPage> {
                                     child: Center(
                                       child: Text(
                                         data.cash,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
+                                        style: GoogleFonts.poppins(
+                                          fontWeight: FontWeight
+                                              .w600, // Reduced thickness
                                           fontSize: 11,
                                           color: isSummaryRow
-                                              ? Colors.blue.shade800
-                                              : Colors.deepPurple.shade700,
+                                              ? Colors.deepPurple.shade800
+                                              : Colors.black,
                                         ),
                                       ),
                                     ),
@@ -1085,12 +1146,13 @@ class _BilledPageState extends State<BilledPage> {
                                     child: Center(
                                       child: Text(
                                         data.total,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
+                                        style: GoogleFonts.poppins(
+                                          fontWeight: FontWeight
+                                              .w600, // Reduced thickness
                                           fontSize: 11,
                                           color: isSummaryRow
-                                              ? Colors.blue.shade800
-                                              : Colors.deepPurple.shade900,
+                                              ? Colors.deepPurple.shade800
+                                              : Colors.black,
                                         ),
                                       ),
                                     ),
@@ -1138,9 +1200,9 @@ class _BilledPageState extends State<BilledPage> {
             children: [
               Text(
                 selectedYear,
-                style: const TextStyle(
+                style: GoogleFonts.poppins(
                   fontSize: 18,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w600, // Reduced thickness
                   color: Colors.white,
                 ),
               ),
@@ -1155,9 +1217,9 @@ class _BilledPageState extends State<BilledPage> {
                 ),
                 child: Text(
                   selectedLocation,
-                  style: const TextStyle(
+                  style: GoogleFonts.poppins(
                     fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w500, // Reduced thickness
                     color: Colors.white,
                   ),
                 ),
@@ -1214,8 +1276,8 @@ class _BilledPageState extends State<BilledPage> {
                     alignment: Alignment.center,
                     child: Text(
                       'MONTH',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600, // Reduced thickness
                         fontSize: 12,
                         color: Colors.black,
                         letterSpacing: 0.5,
@@ -1243,7 +1305,7 @@ class _BilledPageState extends State<BilledPage> {
                               ].contains(data.period);
 
                           final backgroundColor = isSummaryRow
-                              ? Colors.blue.shade50
+                              ? Colors.deepPurple.shade50
                               : entry.key % 2 == 0
                               ? Colors.white
                               : Colors.grey.shade50;
@@ -1265,34 +1327,47 @@ class _BilledPageState extends State<BilledPage> {
                                 horizontal: 8,
                               ),
                               child: isMonthCell
-                                  ? TextButton(
-                                      onPressed: () => _onMonthCellClicked(
+                                  ? GestureDetector(
+                                      onTap: () => _onMonthCellClicked(
                                         data.dateTime.month.toString().padLeft(
                                           2,
                                           '0',
                                         ),
                                         data.dateTime.year.toString(),
                                       ),
-                                      style: TextButton.styleFrom(
-                                        padding: EdgeInsets.zero,
-                                        minimumSize: Size.zero,
-                                      ),
-                                      child: Text(
-                                        data.period,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          color: Colors.blue.shade800,
-                                          fontSize: isSummaryRow ? 11 : 10,
-                                          letterSpacing: 0.3,
-                                          decoration: TextDecoration.underline,
+                                      child: Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.yellow.withOpacity(0.2),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          data.period,
+                                          textAlign: TextAlign.center,
+                                          style: GoogleFonts.poppins(
+                                            fontWeight: FontWeight
+                                                .w600, // Reduced thickness
+                                            color: Colors.black,
+                                            fontSize: isSummaryRow ? 11 : 10,
+                                            letterSpacing: 0.3,
+                                          ),
                                         ),
                                       ),
                                     )
                                   : Text(
                                       data.period,
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.w900,
-                                        color: Colors.blue.shade800,
+                                      style: GoogleFonts.poppins(
+                                        fontWeight: FontWeight
+                                            .w600, // Reduced thickness
+                                        color: isSummaryRow
+                                            ? Colors.deepPurple.shade800
+                                            : Colors.black,
                                         fontSize: isSummaryRow ? 11 : 10,
                                         letterSpacing: 0.3,
                                       ),
@@ -1337,7 +1412,7 @@ class _BilledPageState extends State<BilledPage> {
                             'PROJECTION',
                           ].contains(data.period);
                           final backgroundColor = isSummaryRow
-                              ? Colors.blue.shade50
+                              ? Colors.deepPurple.shade50
                               : entry.key % 2 == 0
                               ? Colors.white
                               : Colors.grey.shade50;
@@ -1359,19 +1434,19 @@ class _BilledPageState extends State<BilledPage> {
                                   data.credit,
                                   dataColumnWidth,
                                   isSummaryRow,
-                                  Colors.deepPurple.shade800,
+                                  Colors.black,
                                 ),
                                 _buildVerticalDataCell(
                                   data.cash,
                                   dataColumnWidth,
                                   isSummaryRow,
-                                  Colors.deepPurple.shade700,
+                                  Colors.black,
                                 ),
                                 _buildVerticalDataCell(
                                   data.total,
                                   dataColumnWidth,
                                   isSummaryRow,
-                                  Colors.deepPurple.shade900,
+                                  Colors.black,
                                 ),
                               ],
                             ),
@@ -1395,8 +1470,8 @@ class _BilledPageState extends State<BilledPage> {
       alignment: Alignment.center,
       child: Text(
         text,
-        style: TextStyle(
-          fontWeight: FontWeight.w900,
+        style: GoogleFonts.poppins(
+          fontWeight: FontWeight.w600, // Reduced thickness
           fontSize: 12,
           color: Colors.black,
           letterSpacing: 0.5,
@@ -1416,9 +1491,9 @@ class _BilledPageState extends State<BilledPage> {
       alignment: Alignment.center,
       child: Text(
         text,
-        style: TextStyle(
-          fontWeight: FontWeight.w900,
-          color: isSummary ? Colors.blue.shade800 : textColor,
+        style: GoogleFonts.poppins(
+          fontWeight: FontWeight.w600, // Reduced thickness
+          color: isSummary ? Colors.deepPurple.shade800 : textColor,
           fontSize: 10,
           letterSpacing: 0.1,
         ),
@@ -1503,9 +1578,9 @@ class _BilledPageState extends State<BilledPage> {
                 const SizedBox(height: 4),
                 Text(
                   label,
-                  style: TextStyle(
+                  style: GoogleFonts.poppins(
                     fontSize: 10,
-                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+                    fontWeight: FontWeight.w500, // Reduced thickness
                     color: isSelected
                         ? Colors.deepPurple
                         : Colors.grey.shade700,
@@ -1515,328 +1590,6 @@ class _BilledPageState extends State<BilledPage> {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-// ====================== ANIMATED DROPDOWN ======================
-class AnimatedFancyDropdown extends StatefulWidget {
-  final String? selectedValue;
-  final List<String> items;
-  final List<String>? enabledItems;
-  final List<String>? disabledItems;
-  final Function(String) onChanged;
-  final String? errorText;
-  final bool isExpanded;
-  final VoidCallback onExpand;
-  final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
-  final double maxDropdownHeight;
-
-  const AnimatedFancyDropdown({
-    super.key,
-    required this.selectedValue,
-    required this.items,
-    this.enabledItems,
-    this.disabledItems,
-    required this.onChanged,
-    required this.isExpanded,
-    required this.onExpand,
-    this.errorText,
-    this.otherDropdownKeys = const [],
-    this.maxDropdownHeight = 200,
-  });
-
-  @override
-  State<AnimatedFancyDropdown> createState() => _AnimatedFancyDropdownState();
-}
-
-class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _expandAnimation;
-  late Animation<double> _opacityAnimation;
-
-  String? _selected;
-  bool _isExpanded = false;
-  OverlayEntry? _overlayEntry;
-  final LayerLink _layerLink = LayerLink();
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = widget.selectedValue;
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-    _expandAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
-      ),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selectedValue != oldWidget.selectedValue) {
-      _selected = widget.selectedValue;
-    }
-  }
-
-  void _handleTap() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-      if (_isExpanded) {
-        _showOverlay();
-        _controller.forward();
-        widget.onExpand();
-        for (var key in widget.otherDropdownKeys) {
-          key.currentState?.collapse();
-        }
-      } else {
-        _removeOverlay();
-        _controller.reverse();
-      }
-    });
-  }
-
-  void _showOverlay() {
-    final overlay = Overlay.of(context);
-    final renderBox = context.findRenderObject() as RenderBox;
-    final size = renderBox.size;
-
-    _overlayEntry = OverlayEntry(
-      builder: (context) => Positioned(
-        width: size.width,
-        child: CompositedTransformFollower(
-          link: _layerLink,
-          showWhenUnlinked: false,
-          offset: Offset(0, size.height + 4),
-          child: Material(
-            elevation: 8,
-            borderRadius: BorderRadius.circular(14),
-            child: _buildDropdownItems(),
-          ),
-        ),
-      ),
-    );
-
-    overlay.insert(_overlayEntry!);
-  }
-
-  void _removeOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
-
-  void collapse() {
-    if (_isExpanded) {
-      setState(() {
-        _isExpanded = false;
-        _removeOverlay();
-        _controller.reverse();
-      });
-    }
-  }
-
-  void _select(String val) {
-    if (_isItemEnabled(val)) {
-      setState(() {
-        _selected = val;
-        _isExpanded = false;
-        _removeOverlay();
-        _controller.reverse();
-      });
-      widget.onChanged(val);
-    }
-  }
-
-  bool _isItemEnabled(String item) {
-    if (widget.enabledItems != null && widget.enabledItems!.isNotEmpty) {
-      return widget.enabledItems!.contains(item);
-    }
-    if (widget.disabledItems != null && widget.disabledItems!.isNotEmpty) {
-      return !widget.disabledItems!.contains(item);
-    }
-    return true;
-  }
-
-  @override
-  void dispose() {
-    _removeOverlay();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _buildDropdownItems() {
-    final itemHeight = 35.0;
-    final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
-    final visibleItems = widget.items.length > maxVisibleItems
-        ? maxVisibleItems
-        : widget.items.length;
-    final dropdownHeight = visibleItems * itemHeight;
-
-    return SizeTransition(
-      sizeFactor: _expandAnimation,
-      axisAlignment: -1.0,
-      child: FadeTransition(
-        opacity: _opacityAnimation,
-        child: Container(
-          height: dropdownHeight,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black12,
-                blurRadius: 8,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(scrollbars: true),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                children: widget.items.map((item) {
-                  final isSelected = item == _selected;
-                  final isEnabled = _isItemEnabled(item);
-
-                  return Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: isEnabled ? () => _select(item) : null,
-                      child: Container(
-                        height: itemHeight,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                item,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 11,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color: isEnabled
-                                      ? (isSelected
-                                            ? Colors.deepPurple
-                                            : Colors.black87)
-                                      : Colors.grey.shade400,
-                                ),
-                              ),
-                            ),
-                            if (isSelected && isEnabled)
-                              Icon(
-                                Icons.check,
-                                size: 16,
-                                color: Colors.deepPurple,
-                              ),
-                            if (!isEnabled)
-                              Icon(
-                                Icons.lock_outline,
-                                size: 14,
-                                color: Colors.grey.shade400,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasValue = _selected != null && _selected!.isNotEmpty;
-    final isSelectedItemEnabled = _isItemEnabled(_selected ?? '');
-
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: _handleTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
-                  width: _isExpanded ? 1.5 : 1,
-                ),
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selected ?? 'Select...',
-                      style: GoogleFonts.poppins(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                        color: hasValue
-                            ? (isSelectedItemEnabled
-                                  ? Colors.black
-                                  : Colors.grey)
-                            : Colors.grey,
-                      ),
-                    ),
-                  ),
-                  AnimatedRotation(
-                    duration: const Duration(milliseconds: 300),
-                    turns: _isExpanded ? 0.5 : 0,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 20,
-                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (widget.errorText != null) ...[
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.only(left: 14),
-              child: Text(
-                widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 11, color: Colors.red),
-              ),
-            ),
-          ],
-        ],
       ),
     );
   }

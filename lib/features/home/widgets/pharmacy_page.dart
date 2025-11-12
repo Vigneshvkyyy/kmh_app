@@ -52,6 +52,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
   final Color _borderColor = Colors.grey.shade300;
   final Color _clickableLocationColor = Colors.deepPurple;
   final Color _tableHeaderBackground = Colors.grey.shade100;
+  final Color _locationCellColor = Colors.yellow.withOpacity(0.2);
 
   // Scroll controllers for synchronization
   final ScrollController _headerHorizontalScrollController = ScrollController();
@@ -300,11 +301,11 @@ class _PharmacyPageState extends State<PharmacyPage> {
           data.add(
             PharmacyData(
               location: location.isEmpty ? "Unknown" : location,
-              walkInAmt: _formatCurrency(walkInAmt),
-              opAmt: _formatCurrency(opAmt),
-              ipAmt: _formatCurrency(ipAmt),
-              daycareAmt: _formatCurrency(daycareAmt),
-              totalAmt: _formatCurrency(totalAmt),
+              walkInAmt: _formatIndianCurrency(walkInAmt),
+              opAmt: _formatIndianCurrency(opAmt),
+              ipAmt: _formatIndianCurrency(ipAmt),
+              daycareAmt: _formatIndianCurrency(daycareAmt),
+              totalAmt: _formatIndianCurrency(totalAmt),
               rawWalkInAmt: walkInAmt,
               rawOpAmt: opAmt,
               rawIpAmt: ipAmt,
@@ -341,15 +342,46 @@ class _PharmacyPageState extends State<PharmacyPage> {
     return 0.0;
   }
 
-  String _formatCurrency(double amount) {
+  // NEW: Indian currency format (4,65,837 instead of 465,837)
+  String _formatIndianCurrency(double amount) {
     if (amount == 0) return '0';
 
-    return amount
-        .toStringAsFixed(0)
-        .replaceAllMapped(
-          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (Match m) => '${m[1]},',
-        );
+    // Convert to string and remove decimals
+    String amountStr = amount.toStringAsFixed(0);
+
+    // Handle negative numbers
+    bool isNegative = false;
+    if (amountStr.startsWith('-')) {
+      isNegative = true;
+      amountStr = amountStr.substring(1);
+    }
+
+    // Indian numbering system: first 3 digits, then 2 digits groups
+    String result = '';
+    int length = amountStr.length;
+
+    if (length <= 3) {
+      result = amountStr;
+    } else {
+      // Last 3 digits
+      result = amountStr.substring(length - 3);
+
+      // Remaining digits
+      String remaining = amountStr.substring(0, length - 3);
+
+      // Add commas for remaining digits (groups of 2)
+      while (remaining.isNotEmpty) {
+        if (remaining.length > 2) {
+          result = remaining.substring(remaining.length - 2) + ',' + result;
+          remaining = remaining.substring(0, remaining.length - 2);
+        } else {
+          result = remaining + ',' + result;
+          remaining = '';
+        }
+      }
+    }
+
+    return isNegative ? '-$result' : result;
   }
 
   void _onLocationCellClicked(String location, PharmacyData data) {
@@ -990,6 +1022,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
                         summaryBackgroundColor: _summaryBackgroundColor,
                         borderColor: _borderColor,
                         clickableLocationColor: _clickableLocationColor,
+                        locationCellColor: _locationCellColor,
                       ),
                     ),
                   ),
@@ -1023,6 +1056,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
                   summaryBackgroundColor: _summaryBackgroundColor,
                   borderColor: _borderColor,
                   clickableLocationColor: _clickableLocationColor,
+                  locationCellColor: _locationCellColor,
                 ),
         ),
       ),
@@ -1055,6 +1089,7 @@ class PharmacyStyleTable extends StatelessWidget {
   final Color summaryBackgroundColor;
   final Color borderColor;
   final Color clickableLocationColor;
+  final Color locationCellColor;
 
   const PharmacyStyleTable({
     super.key,
@@ -1080,6 +1115,7 @@ class PharmacyStyleTable extends StatelessWidget {
     this.summaryBackgroundColor = Colors.deepPurple,
     this.borderColor = Colors.grey,
     this.clickableLocationColor = Colors.deepPurple,
+    this.locationCellColor = Colors.yellow,
   });
 
   @override
@@ -1108,7 +1144,7 @@ class PharmacyStyleTable extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '$selectedYear - $currentMonthName',
+                '$currentMonthName - $selectedYear ',
                 style: GoogleFonts.poppins(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,
@@ -1232,22 +1268,36 @@ class PharmacyStyleTable extends StatelessWidget {
                                   horizontal: 8,
                                   vertical: 12,
                                 ),
-                                child: Text(
-                                  data.location,
-                                  textAlign: TextAlign.center,
-                                  style: GoogleFonts.poppins(
-                                    fontWeight: isSummary
-                                        ? FontWeight.bold
-                                        : FontWeight.w600,
-                                    color: !isSummary
-                                        ? clickableLocationColor
-                                        : summaryTextColor,
-                                    fontSize: 11,
-                                    decoration: !isSummary
-                                        ? TextDecoration.underline
-                                        : TextDecoration.none,
-                                  ),
-                                ),
+                                child: !isSummary
+                                    ? Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: locationCellColor,
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          data.location,
+                                          textAlign: TextAlign.center,
+                                          style: GoogleFonts.poppins(
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.deepPurple.shade800,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      )
+                                    : Text(
+                                        data.location,
+                                        textAlign: TextAlign.center,
+                                        style: GoogleFonts.poppins(
+                                          fontWeight: FontWeight.bold,
+                                          color: summaryTextColor,
+                                          fontSize: 11,
+                                        ),
+                                      ),
                               ),
                             ),
                           ),
@@ -1394,8 +1444,8 @@ class PharmacyStyleTable extends StatelessWidget {
               'LOCATION',
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w900, // Extra bold like DialysisPage
-                color: Colors.black, // Changed to black like DialysisPage
+                fontWeight: FontWeight.w900,
+                color: Colors.black,
                 fontSize: 11,
               ),
             ),
@@ -1417,8 +1467,8 @@ class PharmacyStyleTable extends StatelessWidget {
               'TOTAL',
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w900, // Extra bold like DialysisPage
-                color: Colors.black, // Changed to black like DialysisPage
+                fontWeight: FontWeight.w900,
+                color: Colors.black,
                 fontSize: 11,
               ),
             ),
@@ -1437,8 +1487,8 @@ class PharmacyStyleTable extends StatelessWidget {
         title,
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
-          fontWeight: FontWeight.w900, // Extra bold like DialysisPage
-          color: Colors.black, // Changed to black like DialysisPage
+          fontWeight: FontWeight.w900,
+          color: Colors.black,
           fontSize: 11,
         ),
       ),
@@ -1453,7 +1503,7 @@ class PharmacyStyleTable extends StatelessWidget {
       children: [
         // Header row - FIXED: Now properly synchronized with data
         Container(
-          height: 50, // FIXED: Consistent height
+          height: 50,
           decoration: BoxDecoration(
             color: tableHeaderBackground,
             borderRadius: const BorderRadius.only(
@@ -1572,7 +1622,7 @@ class PharmacyStyleTable extends StatelessWidget {
               : rowBackgroundOdd;
 
           return Container(
-            height: 45, // FIXED: Consistent row height
+            height: 45,
             color: isSummary ? summaryBackgroundColor : rowColor,
             child: Row(
               children: [
@@ -1644,43 +1694,42 @@ class PharmacyStyleTable extends StatelessWidget {
               : rowBackgroundOdd;
 
           return Container(
-            height: 45, // FIXED: Consistent row height
+            height: 45,
             width: locationColumnWidth,
             color: isSummary ? summaryBackgroundColor : backgroundColor,
-            child: InkWell(
-              onTap: () => onLocationCellClicked(data.location, data),
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: !isSummary
-                      ? TextButton(
-                          onPressed: () =>
-                              onLocationCellClicked(data.location, data),
-                          style: TextButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: Size.zero,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: !isSummary
+                    ? GestureDetector(
+                        onTap: () => onLocationCellClicked(data.location, data),
+                        child: Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          decoration: BoxDecoration(
+                            color: locationCellColor,
+                            borderRadius: BorderRadius.circular(4),
                           ),
                           child: Text(
                             data.location,
                             textAlign: TextAlign.center,
                             style: GoogleFonts.poppins(
                               fontWeight: FontWeight.bold,
-                              color: clickableLocationColor,
+                              color: Colors.deepPurple.shade800,
                               fontSize: 10,
-                              decoration: TextDecoration.underline,
                             ),
                           ),
-                        )
-                      : Text(
-                          data.location,
-                          textAlign: TextAlign.center,
-                          style: GoogleFonts.poppins(
-                            fontWeight: FontWeight.bold,
-                            color: summaryTextColor,
-                            fontSize: 10,
-                          ),
                         ),
-                ),
+                      )
+                    : Text(
+                        data.location,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontWeight: FontWeight.bold,
+                          color: summaryTextColor,
+                          fontSize: 10,
+                        ),
+                      ),
               ),
             ),
           );

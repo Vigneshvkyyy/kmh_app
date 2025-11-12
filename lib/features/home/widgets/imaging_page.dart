@@ -3,13 +3,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
 import 'package:kmh_my_app/features/home/widgets/imaging_next_page.dart';
-import 'dart:ui' as ui;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ImagingPage extends StatefulWidget {
@@ -1579,8 +1577,8 @@ class ImagingStyleTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final double dateColumnWidth = 80.0; // Increased from 70.0
-    final double modalityColumnWidth = 150.0; // Increased from 140.0
+    final double dateColumnWidth = 80.0;
+    final double modalityColumnWidth = 140.0; // Reduced to prevent overflow
     final double totalWidth = dateColumnWidth + (modalityColumnWidth * 6);
 
     return Row(
@@ -1701,17 +1699,45 @@ class ImagingStyleTable extends StatelessWidget {
         _buildModalityHeader('MRI', modalityColumnWidth),
         _buildModalityHeader('X-Ray', modalityColumnWidth),
         _buildModalityHeader('OTHERS', modalityColumnWidth),
+        // FIXED: TOT header with CNT/AMT labels like other headers
         Container(
           width: modalityColumnWidth,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          child: Text(
-            'TOT',
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(
-              fontWeight: FontWeight.bold,
-              fontSize: 12,
-              color: Colors.black,
-            ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'TOT',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 11,
+                  color: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  Text(
+                    'CNT',
+                    style: GoogleFonts.poppins(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 10,
+                      color: Colors.black,
+                    ),
+                  ),
+                  Text(
+                    'AMT',
+                    style: GoogleFonts.poppins(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 10,
+                      color: Colors.black,
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ],
@@ -1723,6 +1749,7 @@ class ImagingStyleTable extends StatelessWidget {
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Text(
             title,

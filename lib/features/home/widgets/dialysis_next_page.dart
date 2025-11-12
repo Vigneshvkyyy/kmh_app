@@ -34,7 +34,10 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   bool isHorizontalView = false;
   String selectedLocation = "Pallikaranai";
   String selectedMonth = "January";
+  String selectedYear = "2025";
   late List<String> months;
+  late List<String> years;
+  late List<String> locations;
   int selectedIndex = 0;
 
   // Error handling states
@@ -53,13 +56,8 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   final ScrollController _dataHorizontalScrollController = ScrollController();
   final ScrollController _dataVerticalScrollController = ScrollController();
 
-  // Location to endpoint mapping
-  final Map<String, String> locationEndpoints = {
-    "Pallikaranai": "300300",
-    "Siruseri": "900900",
-    "Adyar": "400400",
-    "Medavakkam": "500500",
-  };
+  // Location to endpoint mapping - FIXED: Only Pallikaranai
+  final Map<String, String> locationEndpoints = {"Pallikaranai": "300300"};
 
   // Enhanced Color Scheme - Professional & Readable
   final Color _primaryColor = Colors.deepPurple;
@@ -74,31 +72,33 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   final Color _borderColor = Colors.grey.shade300;
   final Color _tableHeaderBackground = Colors.grey.shade100;
 
-  // Column widths - Increased to prevent text overflow
+  // Column widths - Adjusted to prevent overflow
   final double _dateColumnWidth = 100.0;
   final double _cntColumnWidth = 70.0;
-  final double _amtColumnWidth = 120.0; // Increased for better amount display
+  final double _amtColumnWidth = 110.0;
+
+  // Temporary variables for filter dialog
+  String? _tempSelectedLocation;
+  String? _tempSelectedYear;
+  String? _tempSelectedMonth;
 
   @override
   void initState() {
     super.initState();
-    // Generate months
-    months = [
-      "January",
-      "February",
-      "March",
-      "April",
-      "May",
-      "June",
-      "July",
-      "August",
-      "September",
-      "October",
-      "November",
-      "December",
-    ];
+    // Initialize with values passed from previous page
     selectedMonth = widget.selectedMonth;
     selectedLocation = widget.selectedLocation;
+    selectedYear = widget.selectedYear;
+
+    // Generate months, years, and locations
+    months = _getUniqueMonths();
+    years = _getUniqueYears();
+    locations = _getLocations();
+
+    // Initialize temp variables with validation
+    _tempSelectedLocation = _validateInitialValue(selectedLocation, locations);
+    _tempSelectedYear = _validateInitialValue(selectedYear, years);
+    _tempSelectedMonth = _validateInitialValue(selectedMonth, months);
 
     // Initialize connectivity
     _initConnectivity();
@@ -109,6 +109,67 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
     // Setup scroll synchronization
     _setupScrollSync();
     _fetchDailyData();
+  }
+
+  // -------------------- Dropdown Fix Methods --------------------
+  List<String> _getUniqueMonths() {
+    return [
+      "JAN",
+      "FEB",
+      "MAR",
+      "APR",
+      "MAY",
+      "JUN",
+      "JUL",
+      "AUG",
+      "SEP",
+      "OCT",
+      "NOV",
+      "DEC",
+    ];
+  }
+
+  List<String> _getUniqueYears() {
+    // Generate years from 2025 down to 2014
+    final List<String> years = [];
+    for (int year = 2025; year >= 2014; year--) {
+      years.add(year.toString());
+    }
+    return years.toSet().toList();
+  }
+
+  List<String> _getLocations() {
+    return ["Pallikaranai"];
+  }
+
+  String? _validateInitialValue(String value, List<String> availableValues) {
+    if (availableValues.contains(value)) {
+      return value;
+    } else if (availableValues.isNotEmpty) {
+      return availableValues.first;
+    }
+    return null;
+  }
+
+  // Safe dropdown items creation with duplicate prevention
+  List<DropdownMenuItem<String>> _createDropdownItems(List<String> items) {
+    final uniqueItems = items.toSet().toList();
+    return uniqueItems.map((item) {
+      return DropdownMenuItem<String>(
+        value: item,
+        child: Text(item, style: GoogleFonts.poppins(fontSize: 14)),
+      );
+    }).toList();
+  }
+
+  // Safe dropdown value setter
+  void _safeSetDropdownValue(
+    String? newValue,
+    Function(String) setStateCallback,
+  ) {
+    if (newValue != null) {
+      setStateCallback(newValue);
+    }
   }
 
   // -------------------- Connectivity Methods --------------------
@@ -211,8 +272,8 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
     });
 
     try {
-      // Extract year from selectedYear (e.g., "2025 - 2026" -> 2025)
-      final year = widget.selectedYear.split(' - ')[0];
+      // Extract year from selectedYear
+      final year = selectedYear;
 
       // Convert month name to number with better handling
       final monthNumber = _getMonthNumber(selectedMonth);
@@ -253,6 +314,11 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
         'AuthToken': authToken,
         'registeredBy': userId,
       };
+
+      print('API Parameters:');
+      print('Month: $selectedMonth -> $monthNumber');
+      print('Year: $year');
+      print('Location: $selectedLocation -> $endpoint');
 
       final apiResponse = await ApiService().get(
         ApiEndpoints.dailysisDayWise,
@@ -374,6 +440,18 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 
   String _getMonthNumber(String monthName) {
     final months = {
+      'JAN': '01',
+      'FEB': '02',
+      'MAR': '03',
+      'APR': '04',
+      'MAY': '05',
+      'JUN': '06',
+      'JUL': '07',
+      'AUG': '08',
+      'SEP': '09',
+      'OCT': '10',
+      'NOV': '11',
+      'DEC': '12',
       'January': '01',
       'February': '02',
       'March': '03',
@@ -386,21 +464,9 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
       'October': '10',
       'November': '11',
       'December': '12',
-      'Jan': '01',
-      'Feb': '02',
-      'Mar': '03',
-      'Apr': '04',
-      'May': '05',
-      'Jun': '06',
-      'Jul': '07',
-      'Aug': '08',
-      'Sep': '09',
-      'Oct': '10',
-      'Nov': '11',
-      'Dec': '12',
     };
 
-    String cleanMonthName = monthName.trim().split(' ')[0];
+    String cleanMonthName = monthName.trim().toUpperCase();
     return months[cleanMonthName] ?? '01';
   }
 
@@ -447,9 +513,9 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
           data.add(
             DailyFinancialData(
               date: reportPeriod.isEmpty ? "Unknown" : reportPeriod,
-              creditAmount: _formatCurrency(creditAmount),
-              cashAmount: _formatCurrency(cashAmount),
-              totalAmount: _formatCurrency(totalAmount),
+              creditAmount: _formatIndianCurrency(creditAmount),
+              cashAmount: _formatIndianCurrency(cashAmount),
+              totalAmount: _formatIndianCurrency(totalAmount),
               rawCreditAmount: creditAmount,
               rawCashAmount: cashAmount,
               rawTotalAmount: totalAmount,
@@ -492,12 +558,51 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   }
 
   // Format currency with Indian numbering system - replace 0 with '-'
-  String _formatCurrency(double amount) {
+  String _formatIndianCurrency(double amount) {
     if (amount == 0) {
       return '-';
     }
-    // Show full number with commas (Indian numbering system)
-    return '₹${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
+
+    // Handle negative numbers
+    bool isNegative = false;
+    if (amount < 0) {
+      isNegative = true;
+      amount = amount.abs();
+    }
+
+    // Convert to string without decimals
+    String amountStr = amount.toStringAsFixed(0);
+
+    // Indian numbering system: 4,65,837 format
+    String result = '';
+    int len = amountStr.length;
+
+    // Process last 3 digits
+    if (len > 3) {
+      result = ',' + amountStr.substring(len - 3);
+      len = len - 3;
+    } else {
+      result = amountStr;
+      len = 0;
+    }
+
+    // Process remaining digits in pairs of 2
+    while (len > 0) {
+      if (len > 2) {
+        result = ',' + amountStr.substring(len - 2, len) + result;
+        len = len - 2;
+      } else {
+        result = amountStr.substring(0, len) + result;
+        len = 0;
+      }
+    }
+
+    // Add negative sign if needed
+    if (isNegative) {
+      result = '-' + result;
+    }
+
+    return '₹$result';
   }
 
   // Format count - replace 0 with '-'
@@ -506,18 +611,25 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   }
 
   void _showFilterDialog(BuildContext context) {
-    String tempSelectedLocation = selectedLocation;
-    String tempSelectedMonth = selectedMonth;
-    int tempSelectedIndex = months.indexOf(selectedMonth);
-
-    final GlobalKey<_AnimatedFancyDropdownState> monthDropdownKey = GlobalKey();
-    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
-        GlobalKey();
+    // Ensure temp values are valid before showing dialog
+    if (_tempSelectedLocation == null ||
+        !locations.contains(_tempSelectedLocation)) {
+      _tempSelectedLocation = locations.isNotEmpty
+          ? locations.first
+          : "Pallikaranai";
+    }
+    if (_tempSelectedYear == null || !years.contains(_tempSelectedYear)) {
+      _tempSelectedYear = years.isNotEmpty ? years.first : "2025";
+    }
+    if (_tempSelectedMonth == null || !months.contains(_tempSelectedMonth)) {
+      _tempSelectedMonth = months.isNotEmpty ? months.first : "JAN";
+    }
 
     showDialog(
       context: context,
+      barrierDismissible: true,
       builder: (context) => StatefulBuilder(
-        builder: (context, setState) {
+        builder: (context, setDialogState) {
           return Dialog(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
@@ -525,8 +637,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
             child: Container(
               width: MediaQuery.of(context).size.width * 0.9,
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.4,
-                minHeight: 200,
+                maxHeight: MediaQuery.of(context).size.height * 0.6,
               ),
               child: Padding(
                 padding: const EdgeInsets.all(20),
@@ -543,87 +654,126 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                       ),
                     ),
                     const SizedBox(height: 20),
-                    Row(
+
+                    // Location Dropdown - FIXED: Only shows Pallikaranai
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Location',
-                                style: GoogleFonts.poppins(
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.black87,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              AnimatedFancyDropdown(
-                                key: locationDropdownKey,
-                                selectedValue: tempSelectedLocation,
-                                items: const [
-                                  "Pallikaranai",
-                                  "Siruseri",
-                                  "Adyar",
-                                  "Medavakkam",
-                                ],
-                                onChanged: (value) {
-                                  if (value != null) {
-                                    setState(
-                                      () => tempSelectedLocation = value,
-                                    );
-                                  }
-                                },
-                                isExpanded: false,
-                                onExpand: () {
-                                  monthDropdownKey.currentState?.collapse();
-                                },
-                                otherDropdownKeys: [monthDropdownKey],
-                                maxDropdownHeight: 120,
-                              ),
-                            ],
+                        Text(
+                          'Location',
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                            fontSize: 14,
                           ),
                         ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'Month',
-                                style: GoogleFonts.poppins(
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.black87,
-                                  fontSize: 14,
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              AnimatedFancyDropdown(
-                                key: monthDropdownKey,
-                                selectedValue: tempSelectedMonth,
-                                items: months,
-                                onChanged: (value) {
-                                  final newIndex = months.indexOf(value);
-                                  if (newIndex != -1) {
-                                    setState(() {
-                                      tempSelectedMonth = value;
-                                      tempSelectedIndex = newIndex;
-                                    });
-                                  }
-                                },
-                                isExpanded: false,
-                                onExpand: () {
-                                  locationDropdownKey.currentState?.collapse();
-                                },
-                                otherDropdownKeys: [locationDropdownKey],
-                                maxDropdownHeight: 120,
-                              ),
-                            ],
+                        const SizedBox(height: 8),
+                        Container(
+                          height: 50,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedLocation,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: _createDropdownItems(locations),
+                            onChanged: (String? newValue) {
+                              _safeSetDropdownValue(newValue, (value) {
+                                setDialogState(() {
+                                  _tempSelectedLocation = value;
+                                });
+                              });
+                            },
                           ),
                         ),
                       ],
                     ),
+                    const SizedBox(height: 16),
+
+                    // Year Dropdown
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Year',
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          height: 50,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedYear,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: _createDropdownItems(years),
+                            onChanged: (String? newValue) {
+                              _safeSetDropdownValue(newValue, (value) {
+                                setDialogState(() {
+                                  _tempSelectedYear = value;
+                                });
+                              });
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                    // Month Dropdown
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Month',
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w600,
+                            color: Colors.black87,
+                            fontSize: 14,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Container(
+                          height: 50,
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: Colors.grey.shade400),
+                          ),
+                          child: DropdownButton<String>(
+                            value: _tempSelectedMonth,
+                            isExpanded: true,
+                            underline: const SizedBox(),
+                            items: _createDropdownItems(months),
+                            onChanged: (String? newValue) {
+                              _safeSetDropdownValue(newValue, (value) {
+                                setDialogState(() {
+                                  _tempSelectedMonth = value;
+                                });
+                              });
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+
                     const SizedBox(height: 24),
+
+                    // Buttons
                     Row(
                       children: [
                         Expanded(
@@ -652,10 +802,23 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                         Expanded(
                           child: ElevatedButton(
                             onPressed: () {
+                              // Validate all values before applying
+                              final validLocation =
+                                  _tempSelectedLocation ??
+                                  (locations.isNotEmpty
+                                      ? locations.first
+                                      : "Pallikaranai");
+                              final validYear =
+                                  _tempSelectedYear ??
+                                  (years.isNotEmpty ? years.first : "2025");
+                              final validMonth =
+                                  _tempSelectedMonth ??
+                                  (months.isNotEmpty ? months.first : "JAN");
+
                               setState(() {
-                                selectedLocation = tempSelectedLocation;
-                                selectedMonth = tempSelectedMonth;
-                                selectedIndex = tempSelectedIndex;
+                                selectedLocation = validLocation;
+                                selectedYear = validYear;
+                                selectedMonth = validMonth;
                               });
                               Navigator.of(context).pop();
                               _fetchDailyData();
@@ -709,7 +872,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
           elevation: 4,
           shadowColor: _primaryColor.withOpacity(0.1),
           title: Text(
-            'Dialysis - (DV)',
+            'Dialysis - Daily View',
             style: GoogleFonts.poppins(
               fontSize: 16,
               fontWeight: FontWeight.bold,
@@ -1044,7 +1207,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      selectedMonth,
+                      '$selectedMonth $selectedYear',
                       style: GoogleFonts.poppins(
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
@@ -1072,6 +1235,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                   ),
                   child: Column(
                     children: [
+                      // Fixed header with proper width constraints
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
@@ -1478,7 +1642,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                selectedMonth,
+                '$selectedMonth $selectedYear',
                 style: GoogleFonts.poppins(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,
@@ -1528,8 +1692,13 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   }
 
   Widget _buildModernVerticalTable() {
+    // Calculate total width to prevent overflow
     final double totalDataWidth = (_cntColumnWidth + _amtColumnWidth) * 3;
     final double totalWidth = _dateColumnWidth + totalDataWidth;
+
+    // Get screen width to check for overflow
+    final double screenWidth = MediaQuery.of(context).size.width;
+    final bool needsHorizontalScroll = totalWidth > screenWidth;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1548,7 +1717,9 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
             child: SizedBox(
-              width: totalWidth - _dateColumnWidth,
+              width: needsHorizontalScroll
+                  ? totalWidth - _dateColumnWidth
+                  : screenWidth - _dateColumnWidth - 32,
               child: Column(
                 children: [
                   // Header
@@ -1560,13 +1731,175 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                         topRight: Radius.circular(16),
                       ),
                     ),
-                    child: _buildVerticalDataHeaders(),
+                    child: Row(
+                      children: [
+                        // CASH Header
+                        Container(
+                          width: _cntColumnWidth + _amtColumnWidth,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 8,
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                'CASH',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12,
+                                  color: Colors.black,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                children: [
+                                  SizedBox(
+                                    width: _cntColumnWidth,
+                                    child: Text(
+                                      'CNT',
+                                      textAlign: TextAlign.center,
+                                      style: GoogleFonts.poppins(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10,
+                                        color: Colors.black,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: _amtColumnWidth,
+                                    child: Text(
+                                      'AMT',
+                                      textAlign: TextAlign.center,
+                                      style: GoogleFonts.poppins(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10,
+                                        color: Colors.black,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        // CREDIT Header
+                        Container(
+                          width: _cntColumnWidth + _amtColumnWidth,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 8,
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                'CREDIT',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12,
+                                  color: Colors.black,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                children: [
+                                  SizedBox(
+                                    width: _cntColumnWidth,
+                                    child: Text(
+                                      'CNT',
+                                      textAlign: TextAlign.center,
+                                      style: GoogleFonts.poppins(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10,
+                                        color: Colors.black,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: _amtColumnWidth,
+                                    child: Text(
+                                      'AMT',
+                                      textAlign: TextAlign.center,
+                                      style: GoogleFonts.poppins(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10,
+                                        color: Colors.black,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        // TOTAL Header
+                        Container(
+                          width: _cntColumnWidth + _amtColumnWidth,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 4,
+                            vertical: 8,
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                'TOTAL',
+                                textAlign: TextAlign.center,
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 12,
+                                  color: Colors.black,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                children: [
+                                  SizedBox(
+                                    width: _cntColumnWidth,
+                                    child: Text(
+                                      'CNT',
+                                      textAlign: TextAlign.center,
+                                      style: GoogleFonts.poppins(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10,
+                                        color: Colors.black,
+                                      ),
+                                    ),
+                                  ),
+                                  SizedBox(
+                                    width: _amtColumnWidth,
+                                    child: Text(
+                                      'AMT',
+                                      textAlign: TextAlign.center,
+                                      style: GoogleFonts.poppins(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 10,
+                                        color: Colors.black,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   // Data Rows
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _dataVerticalScrollController,
-                      child: _buildVerticalDataRows(),
+                      child: SizedBox(
+                        width: _cntColumnWidth * 3 + _amtColumnWidth * 3,
+                        child: _buildVerticalDataRows(),
+                      ),
                     ),
                   ),
                 ],
@@ -1647,162 +1980,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
     );
   }
 
-  Widget _buildVerticalDataHeaders() {
-    final double sectionWidth = _cntColumnWidth + _amtColumnWidth;
-
-    return Row(
-      children: [
-        // CASH Header
-        Container(
-          width: sectionWidth,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          child: Column(
-            children: [
-              Text(
-                'CASH',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: Colors.black,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  SizedBox(
-                    width: _cntColumnWidth,
-                    child: Text(
-                      'CNT',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: _amtColumnWidth,
-                    child: Text(
-                      'AMT',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        // CREDIT Header
-        Container(
-          width: sectionWidth,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          child: Column(
-            children: [
-              Text(
-                'CREDIT',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: Colors.black,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  SizedBox(
-                    width: _cntColumnWidth,
-                    child: Text(
-                      'CNT',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: _amtColumnWidth,
-                    child: Text(
-                      'AMT',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-        // TOTAL Header
-        Container(
-          width: sectionWidth,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
-          child: Column(
-            children: [
-              Text(
-                'TOTAL',
-                textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: Colors.black,
-                ),
-              ),
-              const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  SizedBox(
-                    width: _cntColumnWidth,
-                    child: Text(
-                      'CNT',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: _amtColumnWidth,
-                    child: Text(
-                      'AMT',
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
   Widget _buildVerticalDataRows() {
-    final double sectionWidth = _cntColumnWidth + _amtColumnWidth;
-
     return Column(
       children: dailyData.asMap().entries.map((entry) {
         final index = entry.key;
@@ -1952,302 +2130,4 @@ class DailyFinancialData {
     this.totalCount = 0,
     this.isSummary = false,
   });
-}
-
-class AnimatedFancyDropdown extends StatefulWidget {
-  final String? selectedValue;
-  final List<String> items;
-  final Function(String) onChanged;
-  final String? errorText;
-  final bool isExpanded;
-  final VoidCallback onExpand;
-  final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
-  final double maxDropdownHeight;
-  final bool enabled;
-
-  const AnimatedFancyDropdown({
-    super.key,
-    required this.selectedValue,
-    required this.items,
-    required this.onChanged,
-    required this.isExpanded,
-    required this.onExpand,
-    this.errorText,
-    this.otherDropdownKeys = const [],
-    this.maxDropdownHeight = 150,
-    this.enabled = true,
-  });
-
-  @override
-  State<AnimatedFancyDropdown> createState() => _AnimatedFancyDropdownState();
-}
-
-class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _expandAnimation;
-  late Animation<double> _opacityAnimation;
-
-  String? _selected;
-  bool _isExpanded = false;
-  OverlayEntry? _overlayEntry;
-  final LayerLink _layerLink = LayerLink();
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = widget.selectedValue;
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-
-    _expandAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
-
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
-      ),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
-    super.didUpdateWidget(oldWidget);
-
-    if (widget.selectedValue != oldWidget.selectedValue) {
-      _selected = widget.selectedValue;
-    }
-  }
-
-  void _handleTap() {
-    if (!widget.enabled) return;
-
-    setState(() {
-      _isExpanded = !_isExpanded;
-      if (_isExpanded) {
-        _showOverlay();
-        _controller.forward();
-        widget.onExpand();
-        for (var key in widget.otherDropdownKeys) {
-          key.currentState?.collapse();
-        }
-      } else {
-        _removeOverlay();
-        _controller.reverse();
-      }
-    });
-  }
-
-  void _showOverlay() {
-    final overlay = Overlay.of(context);
-    final renderBox = context.findRenderObject() as RenderBox;
-    final size = renderBox.size;
-
-    _overlayEntry = OverlayEntry(
-      builder: (context) => Positioned(
-        width: size.width,
-        child: CompositedTransformFollower(
-          link: _layerLink,
-          showWhenUnlinked: false,
-          offset: Offset(0, size.height + 4),
-          child: Material(
-            elevation: 8,
-            borderRadius: BorderRadius.circular(14),
-            child: _buildDropdownItems(),
-          ),
-        ),
-      ),
-    );
-
-    overlay.insert(_overlayEntry!);
-  }
-
-  void _removeOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
-
-  void collapse() {
-    if (_isExpanded) {
-      setState(() {
-        _isExpanded = false;
-        _removeOverlay();
-        _controller.reverse();
-      });
-    }
-  }
-
-  void _select(String val) {
-    setState(() {
-      _selected = val;
-      _isExpanded = false;
-      _removeOverlay();
-      _controller.reverse();
-    });
-    widget.onChanged(val);
-  }
-
-  @override
-  void dispose() {
-    _removeOverlay();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _buildDropdownItems() {
-    final itemHeight = 35.0;
-    final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
-    final visibleItems = widget.items.length > maxVisibleItems
-        ? maxVisibleItems
-        : widget.items.length;
-    final dropdownHeight = visibleItems * itemHeight;
-
-    return SizeTransition(
-      sizeFactor: _expandAnimation,
-      axisAlignment: -1.0,
-      child: FadeTransition(
-        opacity: _opacityAnimation,
-        child: Container(
-          height: dropdownHeight,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: const [
-              BoxShadow(
-                color: Colors.black12,
-                blurRadius: 8,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(scrollbars: true),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Column(
-                children: widget.items.map((item) {
-                  final isSelected = item == _selected;
-
-                  return Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: () => _select(item),
-                      child: Container(
-                        height: itemHeight,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                item,
-                                style: GoogleFonts.poppins(
-                                  fontSize: 11,
-                                  fontWeight: isSelected
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
-                                  color: isSelected
-                                      ? Colors.deepPurple
-                                      : Colors.black87,
-                                ),
-                              ),
-                            ),
-                            if (isSelected)
-                              Icon(
-                                Icons.check,
-                                size: 16,
-                                color: Colors.deepPurple,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasValue = _selected != null && _selected!.isNotEmpty;
-
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: _handleTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 250),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
-                  width: _isExpanded ? 1.5 : 1,
-                ),
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selected ?? 'Select...',
-                      style: GoogleFonts.poppins(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w500,
-                        color: hasValue ? Colors.black : Colors.grey,
-                      ),
-                    ),
-                  ),
-                  AnimatedRotation(
-                    duration: const Duration(milliseconds: 300),
-                    turns: _isExpanded ? 0.5 : 0,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 20,
-                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (widget.errorText != null) ...[
-            const SizedBox(height: 4),
-            Padding(
-              padding: const EdgeInsets.only(left: 14),
-              child: Text(
-                widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 11, color: Colors.red),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
 }
