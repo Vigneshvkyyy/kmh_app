@@ -142,11 +142,11 @@ class _EditPageState extends State<EditPage> {
         if (times.length >= 1) {
           final startTimeStr = times[0].trim();
           final startTime = parseCustomTime(startTimeStr);
-          
+
           // Convert 24-hour format to 12-hour format for display
           int hour12 = startTime.hour % 12;
           if (hour12 == 0) hour12 = 12;
-          
+
           setState(() {
             _selectedHour = hour12;
             _selectedMinute = startTime.minute;
@@ -586,7 +586,9 @@ class _EditPageState extends State<EditPage> {
         "VisitId": (widget.consultant["VisitId"] ?? "").toString(),
         "ScheduleId": (widget.consultant["ScheduleId"] ?? "").toString(),
         "VisitDate": formatDateTime(startTime), // Format as MM-dd-yyyy HH:mm:ss
-        "VisitEndDate": formatDateTime(endTime), // Format as MM-dd-yyyy HH:mm:ss
+        "VisitEndDate": formatDateTime(
+          endTime,
+        ), // Format as MM-dd-yyyy HH:mm:ss
         "VisitStatus": statusCode,
         "VisitRemarks": customReason.trim().isEmpty
             ? selectedReasonValue
@@ -692,7 +694,6 @@ class _EditPageState extends State<EditPage> {
     } on Exception catch (e) {
       // Any other exception
       _showErrorDialog(
-        
         'Unexpected Error',
         'An unexpected error occurred. Please try again.',
       );
@@ -826,7 +827,8 @@ class _EditPageState extends State<EditPage> {
 
     setState(() {
       // Reset all manual error messages
-      statusError = reasonError = customReasonError = timeErrorText = durationErrorText = stopBookingError = null;
+      statusError = reasonError = customReasonError = timeErrorText =
+          durationErrorText = stopBookingError = null;
 
       // Validate Status dropdown
       if (selectedValue == 'Select Status') {
@@ -856,7 +858,9 @@ class _EditPageState extends State<EditPage> {
 
       // Validate Deferred time & duration
       if (selectedValue == "Deferred") {
-        if (_selectedHour == null || _selectedMinute == null || _selectedAmPm == null) {
+        if (_selectedHour == null ||
+            _selectedMinute == null ||
+            _selectedAmPm == null) {
           timeErrorText = 'Please select OP Time';
           isFormValid = false;
         }
@@ -1016,15 +1020,21 @@ class _EditPageState extends State<EditPage> {
                                 ),
                                 border: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(color: Colors.grey.shade300),
+                                  borderSide: BorderSide(
+                                    color: Colors.grey.shade300,
+                                  ),
                                 ),
                                 enabledBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(color: Colors.grey.shade300),
+                                  borderSide: BorderSide(
+                                    color: Colors.grey.shade300,
+                                  ),
                                 ),
                                 focusedBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
-                                  borderSide: BorderSide(color: Colors.grey.shade300),
+                                  borderSide: BorderSide(
+                                    color: Colors.grey.shade300,
+                                  ),
                                 ),
                                 errorBorder: OutlineInputBorder(
                                   borderRadius: BorderRadius.circular(12),
@@ -1158,7 +1168,8 @@ class _EditPageState extends State<EditPage> {
                                         color: Colors.black,
                                       ),
                                       decoration: InputDecoration(
-                                        hintText: selectedReasonValue == "Others"
+                                        hintText:
+                                            selectedReasonValue == "Others"
                                             ? "Enter your remarks here..."
                                             : "Enter your remarks here... (optional)",
                                         hintStyle: TextStyle(
@@ -1167,10 +1178,11 @@ class _EditPageState extends State<EditPage> {
                                         ),
                                         filled: true,
                                         fillColor: Colors.white,
-                                        contentPadding: const EdgeInsets.symmetric(
-                                          horizontal: 18,
-                                          vertical: 14,
-                                        ),
+                                        contentPadding:
+                                            const EdgeInsets.symmetric(
+                                              horizontal: 18,
+                                              vertical: 14,
+                                            ),
                                         border: InputBorder.none,
                                       ),
                                     ),
@@ -1275,9 +1287,9 @@ class _EditPageState extends State<EditPage> {
             ),
           ),
         ),
-       if (timeErrorText != null)
+        if (timeErrorText != null)
           Padding(
-            padding: const EdgeInsets.only(left: 8, top: 4 ),
+            padding: const EdgeInsets.only(left: 8, top: 4),
             child: Text(
               timeErrorText!,
               style: TextStyle(color: Colors.red, fontSize: 12),
@@ -1354,7 +1366,9 @@ class _EditButtonsState extends State<_EditButtons> {
                         width: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            Colors.white,
+                          ),
                         ),
                       )
                     : Text("Update"),

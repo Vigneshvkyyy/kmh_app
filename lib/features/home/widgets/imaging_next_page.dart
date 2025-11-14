@@ -89,6 +89,9 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
   void initState() {
     super.initState();
     _fetchImagingStudies();
+    print("mmmmmmmmmmmmmmmmmmmm${widget.selectedMonth}");
+    print("mmmmmmmmmmmmmmmmmmmm${widget.selectedYear}");
+    print("mmmmmmmmmmmmmmmmmmmm${widget.selectedYear}");
 
     // Initialize with widget values
     _selectedLocation = widget.selectedLocation;
@@ -148,9 +151,9 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
     });
 
     try {
-      final year = _selectedYear;
-      final month = _selectedMonth.padLeft(2, '0');
-      final day = _selectedDay.padLeft(2, '0');
+      final year = widget.selectedYear;
+      final month = widget.selectedMonth.padLeft(2, '0');
+      final day = widget.selectedDay.padLeft(2, '0');
       final locationCode = locationCodes[_selectedLocation] ?? "300300";
       final category = _selectedCategory;
 
@@ -160,7 +163,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      Int userId =
+      int userId =
           prefs.getInt('firstId') ??
           (userData.isNotEmpty ? userData['LoginId']?.toint() ?? '' : '');
       String authToken = userData.isNotEmpty

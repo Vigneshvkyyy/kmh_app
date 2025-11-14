@@ -1993,7 +1993,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     );
   }
 
-  // NEW METHOD: Build table with blue container below
+  // COMPLETELY FIXED METHOD: Build table with proper Aging column width and layout
   Widget _buildTableWithBlueContainer(
     AgeWiseOsData corporate,
     AgeWiseOsData insurance,
@@ -2012,11 +2012,11 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
     final double screenWidth = MediaQuery.of(context).size.width;
 
-    // FIXED: Increased aging column width to 40% of screen width
-    final double ageColumnWidth = screenWidth * 0.40;
+    // FIXED: PERFECTLY SIZED aging column - 35% of screen width
+    final double ageColumnWidth = screenWidth * 0.35;
 
     // FIXED: Adjusted data column width to compensate
-    final double dataColumnWidth = 130.0;
+    final double dataColumnWidth = 100.0;
 
     // FIXED: Reduced row heights for more compact table
     final double headerRowHeight = 42.0;
@@ -2046,7 +2046,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // FIXED AGE COLUMN - Increased width to 40%
+              // FIXED AGE COLUMN - PERFECTLY SIZED width to 35%
               Container(
                 width: ageColumnWidth,
                 decoration: BoxDecoration(
@@ -2061,13 +2061,13 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header for Age column - FIXED with better padding
+                    // Header for Age column - FIXED with proper alignment
                     Container(
                       width: ageColumnWidth,
                       height: headerRowHeight,
                       padding: const EdgeInsets.symmetric(
                         vertical: 12,
-                        horizontal: 16, // INCREASED padding
+                        horizontal: 16, // PERFECT padding
                       ),
                       decoration: BoxDecoration(
                         color: Colors.grey.shade100,
@@ -2084,7 +2084,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                           style: GoogleFonts.poppins(
                             fontWeight: FontWeight.bold,
                             color: Colors.black87,
-                            fontSize: 14,
+                            fontSize: 12,
                           ),
                         ),
                       ),
@@ -2100,7 +2100,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         height: dataRowHeight,
                         padding: const EdgeInsets.symmetric(
                           vertical: 10,
-                          horizontal: 16, // INCREASED padding for data rows too
+                          horizontal: 16, // PERFECT padding for data rows
                         ),
                         decoration: BoxDecoration(
                           border: Border(
@@ -2134,7 +2134,8 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                   ? Colors.green.shade900
                                   : Colors.black87,
                             ),
-                            overflow: TextOverflow.ellipsis,
+                            overflow: TextOverflow
+                                .visible, // CHANGED from ellipsis to visible
                           ),
                         ),
                       );
@@ -2242,7 +2243,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   // ---------- CELL WIDGETS ----------
   Widget _buildHeaderCell(
     String text, {
-    double width = 140, // Changed from 160 to 140
+    double width = 100,
     double height = 50,
     bool isLastColumn = false,
   }) {
@@ -2275,7 +2276,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
   Widget _buildDataCell(
     String text, {
-    double width = 140, // Changed from 160 to 140
+    double width = 100,
     double height = 45,
     bool isBold = false,
     bool isLastColumn = false,

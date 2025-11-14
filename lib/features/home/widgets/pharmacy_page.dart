@@ -66,6 +66,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
   String _tempSelectedMonth = "";
   String _tempSelectedMonthName = "";
 
+  // FIXED: Location codes for main locations
   final Map<String, String> locationCodes = {
     "Pallikaranai": "300300",
     "Adyar": "200300",
@@ -73,18 +74,18 @@ class _PharmacyPageState extends State<PharmacyPage> {
   };
 
   final List<Map<String, String>> months = [
-    {"name": "January", "number": "01"},
-    {"name": "February", "number": "02"},
-    {"name": "March", "number": "03"},
-    {"name": "April", "number": "04"},
-    {"name": "May", "number": "05"},
-    {"name": "June", "number": "06"},
-    {"name": "July", "number": "07"},
-    {"name": "August", "number": "08"},
-    {"name": "September", "number": "09"},
-    {"name": "October", "number": "10"},
-    {"name": "November", "number": "11"},
-    {"name": "December", "number": "12"},
+    {"name": "January", "shortName": "Jan", "number": "01"},
+    {"name": "February", "shortName": "Feb", "number": "02"},
+    {"name": "March", "shortName": "Mar", "number": "03"},
+    {"name": "April", "shortName": "Apr", "number": "04"},
+    {"name": "May", "shortName": "May", "number": "05"},
+    {"name": "June", "shortName": "Jun", "number": "06"},
+    {"name": "July", "shortName": "Jul", "number": "07"},
+    {"name": "August", "shortName": "Aug", "number": "08"},
+    {"name": "September", "shortName": "Sep", "number": "09"},
+    {"name": "October", "shortName": "Oct", "number": "10"},
+    {"name": "November", "shortName": "Nov", "number": "11"},
+    {"name": "December", "shortName": "Dec", "number": "12"},
   ];
 
   String get currentMonth {
@@ -92,7 +93,16 @@ class _PharmacyPageState extends State<PharmacyPage> {
   }
 
   String get currentMonthName {
-    return DateFormat('MMMM').format(DateTime.now());
+    return DateFormat('MMM').format(DateTime.now());
+  }
+
+  // Helper method to get short month name from month number
+  String _getShortMonthName(String monthNumber) {
+    final month = months.firstWhere(
+      (m) => m["number"] == monthNumber,
+      orElse: () => {"name": "", "shortName": "", "number": ""},
+    );
+    return month["shortName"] ?? monthNumber;
   }
 
   @override
@@ -115,9 +125,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
     _fetchPharmacyData();
   }
 
-  // FIXED: Proper scroll synchronization like DialysisPage
   void _setupScrollSync() {
-    // Sync header and data horizontal scrolling
     _headerHorizontalScrollController.addListener(() {
       if (_headerHorizontalScrollController.hasClients &&
           _dataHorizontalScrollController.hasClients) {
@@ -142,7 +150,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
       }
     });
 
-    // Sync location column vertical scrolling with data vertical scrolling
     _locationVerticalScrollController.addListener(() {
       if (_locationVerticalScrollController.hasClients &&
           _dataVerticalScrollController.hasClients) {
@@ -189,6 +196,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
     try {
       final year = selectedYear;
       final month = selectedMonth;
+      // FIXED: Get location code from the map based on selected main location
       final locationCode = locationCodes[selectedLocation] ?? "300300";
 
       final prefs = await SharedPreferences.getInstance();
@@ -229,7 +237,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
         });
       } else if (apiResponse.statusCode == 401 ||
           apiResponse.statusCode == 403) {
-        // Handle token expiration
         final responseBody =
             apiResponse.responce?.toString().toLowerCase() ?? '';
 
@@ -242,7 +249,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
             errorMessage = 'Application token expired. Please update the app.';
           });
         } else {
-          // User token expiration
           setState(() {
             _sessionExpired = true;
             isLoading = false;
@@ -284,7 +290,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
     if (apiData is List) {
       for (var item in apiData) {
         if (item is Map<String, dynamic>) {
-          // FIXED: Properly handle different data types
           final location = _toString(item['Location']) ?? '';
           final walkInAmt = _parseAmount(item['WalkInAmt']);
           final opAmt = _parseAmount(item['OPAmt']);
@@ -321,7 +326,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
     return data;
   }
 
-  // FIXED: Helper method to safely convert any type to String
   String? _toString(dynamic value) {
     if (value == null) return null;
     if (value is String) return value;
@@ -342,34 +346,25 @@ class _PharmacyPageState extends State<PharmacyPage> {
     return 0.0;
   }
 
-  // NEW: Indian currency format (4,65,837 instead of 465,837)
   String _formatIndianCurrency(double amount) {
     if (amount == 0) return '0';
 
-    // Convert to string and remove decimals
     String amountStr = amount.toStringAsFixed(0);
-
-    // Handle negative numbers
     bool isNegative = false;
     if (amountStr.startsWith('-')) {
       isNegative = true;
       amountStr = amountStr.substring(1);
     }
 
-    // Indian numbering system: first 3 digits, then 2 digits groups
     String result = '';
     int length = amountStr.length;
 
     if (length <= 3) {
       result = amountStr;
     } else {
-      // Last 3 digits
       result = amountStr.substring(length - 3);
-
-      // Remaining digits
       String remaining = amountStr.substring(0, length - 3);
 
-      // Add commas for remaining digits (groups of 2)
       while (remaining.isNotEmpty) {
         if (remaining.length > 2) {
           result = '${remaining.substring(remaining.length - 2)},$result';
@@ -384,18 +379,30 @@ class _PharmacyPageState extends State<PharmacyPage> {
     return isNegative ? '-$result' : result;
   }
 
+  // FIXED: Always pass the MAIN location code based on filter selection
   void _onLocationCellClicked(String location, PharmacyData data) {
     if (!data.isSummary && !_sessionExpired && !_appTokenExpired) {
+      // FIXED: Always use the main location code from filter selection
+      final String mainLocationCode =
+          locationCodes[selectedLocation] ?? "300300";
+
+      print('Navigating to next page with:');
+      print('  - Sub Location: $location');
+      print('  - Main Location: $selectedLocation');
+      print('  - Location Code: $mainLocationCode');
+      print('  - Year: $selectedYear');
+      print('  - Month: $selectedMonth');
+
       Navigator.push(
         context,
         MaterialPageRoute(
           builder: (context) => PharmacyNextPage(
-            selectedLocation: location,
+            selectedLocation: location, // Sub-location like "IP PHARMACY"
             selectedYear: selectedYear,
             selectedMonth: selectedMonth,
             monthName: selectedMonthName,
-            locationCode: locationCodes[location] ?? "300300",
-            locationRawData: selectedLocation,
+            locationCode: mainLocationCode, // Always main location code
+            locationRawData: selectedLocation, // Main location name
           ),
         ),
       );
@@ -589,12 +596,16 @@ class _PharmacyPageState extends State<PharmacyPage> {
                               if (newValue != null) {
                                 final selectedMonthData = months.firstWhere(
                                   (month) => month["number"] == newValue,
-                                  orElse: () => {"name": "", "number": ""},
+                                  orElse: () => {
+                                    "name": "",
+                                    "shortName": "",
+                                    "number": "",
+                                  },
                                 );
                                 setDialogState(() {
                                   _tempSelectedMonth = newValue;
                                   _tempSelectedMonthName =
-                                      selectedMonthData["name"]!;
+                                      selectedMonthData["shortName"]!;
                                 });
                               }
                             },
@@ -1003,7 +1014,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
                         isHorizontalView: true,
                         screenSize: screenSize,
                         onLocationCellClicked: _onLocationCellClicked,
-                        // Pass scroll controllers
                         headerHorizontalScrollController:
                             _headerHorizontalScrollController,
                         dataHorizontalScrollController:
@@ -1012,7 +1022,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
                             _locationVerticalScrollController,
                         dataVerticalScrollController:
                             _dataVerticalScrollController,
-                        // Pass color scheme
                         primaryColor: _primaryColor,
                         dataTextColor: _dataTextColor,
                         summaryTextColor: _summaryTextColor,
@@ -1038,7 +1047,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
                   isHorizontalView: false,
                   screenSize: screenSize,
                   onLocationCellClicked: _onLocationCellClicked,
-                  // Pass scroll controllers
                   headerHorizontalScrollController:
                       _headerHorizontalScrollController,
                   dataHorizontalScrollController:
@@ -1046,7 +1054,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
                   locationVerticalScrollController:
                       _locationVerticalScrollController,
                   dataVerticalScrollController: _dataVerticalScrollController,
-                  // Pass color scheme
                   primaryColor: _primaryColor,
                   dataTextColor: _dataTextColor,
                   summaryTextColor: _summaryTextColor,
@@ -1073,13 +1080,11 @@ class PharmacyStyleTable extends StatelessWidget {
   final Size screenSize;
   final Function(String, PharmacyData) onLocationCellClicked;
 
-  // Scroll controllers
   final ScrollController headerHorizontalScrollController;
   final ScrollController dataHorizontalScrollController;
   final ScrollController locationVerticalScrollController;
   final ScrollController dataVerticalScrollController;
 
-  // Color scheme properties
   final Color primaryColor;
   final Color dataTextColor;
   final Color summaryTextColor;
@@ -1100,12 +1105,10 @@ class PharmacyStyleTable extends StatelessWidget {
     required this.isHorizontalView,
     required this.screenSize,
     required this.onLocationCellClicked,
-    // Scroll controller parameters
     required this.headerHorizontalScrollController,
     required this.dataHorizontalScrollController,
     required this.locationVerticalScrollController,
     required this.dataVerticalScrollController,
-    // Color scheme parameters
     this.primaryColor = Colors.deepPurple,
     this.dataTextColor = Colors.black87,
     this.summaryTextColor = Colors.deepPurple,
@@ -1501,7 +1504,6 @@ class PharmacyStyleTable extends StatelessWidget {
 
     return Column(
       children: [
-        // Header row - FIXED: Now properly synchronized with data
         Container(
           height: 50,
           decoration: BoxDecoration(
@@ -1513,7 +1515,6 @@ class PharmacyStyleTable extends StatelessWidget {
           ),
           child: Row(
             children: [
-              // Location header
               Container(
                 width: locationColumnWidth,
                 padding: const EdgeInsets.symmetric(
@@ -1535,7 +1536,6 @@ class PharmacyStyleTable extends StatelessWidget {
                   ),
                 ),
               ),
-              // Amount headers - FIXED: Now scrollable and synchronized
               Expanded(
                 child: SingleChildScrollView(
                   controller: headerHorizontalScrollController,
@@ -1558,12 +1558,10 @@ class PharmacyStyleTable extends StatelessWidget {
             ],
           ),
         ),
-        // Data rows - FIXED: Proper synchronization
         Expanded(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Location column (fixed) - FIXED: Proper vertical sync
               Container(
                 width: locationColumnWidth,
                 decoration: BoxDecoration(
@@ -1573,7 +1571,6 @@ class PharmacyStyleTable extends StatelessWidget {
                 ),
                 child: _buildLocationColumn(locationColumnWidth),
               ),
-              // Amount columns (scrollable) - FIXED: Proper horizontal and vertical sync
               Expanded(
                 child: SingleChildScrollView(
                   controller: dataHorizontalScrollController,

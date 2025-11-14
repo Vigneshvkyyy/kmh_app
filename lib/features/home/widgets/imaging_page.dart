@@ -47,18 +47,18 @@ class _ImagingPageState extends State<ImagingPage> {
   };
 
   final List<Map<String, String>> months = [
-    {"name": "January", "number": "01"},
-    {"name": "February", "number": "02"},
-    {"name": "March", "number": "03"},
-    {"name": "April", "number": "04"},
-    {"name": "May", "number": "05"},
-    {"name": "June", "number": "06"},
-    {"name": "July", "number": "07"},
-    {"name": "August", "number": "08"},
-    {"name": "September", "number": "09"},
-    {"name": "October", "number": "10"},
-    {"name": "November", "number": "11"},
-    {"name": "December", "number": "12"},
+    {"name": "January", "abbr": "Jan", "number": "01"},
+    {"name": "February", "abbr": "Feb", "number": "02"},
+    {"name": "March", "abbr": "Mar", "number": "03"},
+    {"name": "April", "abbr": "Apr", "number": "04"},
+    {"name": "May", "abbr": "May", "number": "05"},
+    {"name": "June", "abbr": "Jun", "number": "06"},
+    {"name": "July", "abbr": "Jul", "number": "07"},
+    {"name": "August", "abbr": "Aug", "number": "08"},
+    {"name": "September", "abbr": "Sep", "number": "09"},
+    {"name": "October", "abbr": "Oct", "number": "10"},
+    {"name": "November", "abbr": "Nov", "number": "11"},
+    {"name": "December", "abbr": "Dec", "number": "12"},
   ];
 
   String get currentMonth {
@@ -66,7 +66,16 @@ class _ImagingPageState extends State<ImagingPage> {
   }
 
   String get currentMonthName {
-    return DateFormat('MMMM').format(DateTime.now());
+    return _getMonthAbbreviation(DateFormat('MMMM').format(DateTime.now()));
+  }
+
+  // Helper method to get month abbreviation
+  String _getMonthAbbreviation(String fullMonthName) {
+    final month = months.firstWhere(
+      (m) => m["name"] == fullMonthName,
+      orElse: () => {"abbr": fullMonthName.substring(0, 3)},
+    );
+    return month["abbr"] ?? fullMonthName.substring(0, 3);
   }
 
   // Add this to track if the widget is mounted
@@ -617,7 +626,7 @@ class _ImagingPageState extends State<ImagingPage> {
                               return DropdownMenuItem<String>(
                                 value: month["number"],
                                 child: Text(
-                                  month["name"]!,
+                                  month["abbr"]!, // Use abbreviated month name
                                   style: GoogleFonts.poppins(fontSize: 14),
                                 ),
                               );
@@ -626,12 +635,12 @@ class _ImagingPageState extends State<ImagingPage> {
                               if (newValue != null) {
                                 final selectedMonthData = months.firstWhere(
                                   (month) => month["number"] == newValue,
-                                  orElse: () => {"name": "", "number": ""},
+                                  orElse: () => {"abbr": "", "number": ""},
                                 );
                                 setDialogState(() {
                                   _tempSelectedMonth = newValue;
                                   _tempSelectedMonthName =
-                                      selectedMonthData["name"]!;
+                                      selectedMonthData["abbr"]!;
                                 });
                               }
                             },
@@ -994,7 +1003,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '$selectedMonthName $selectedYear',
+                    '$selectedMonthName - $selectedYear', // Now shows "Nov 2025" format
                     style: GoogleFonts.poppins(
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
@@ -1479,7 +1488,7 @@ class _ImagingPageState extends State<ImagingPage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '$selectedMonthName $selectedYear',
+                '$selectedMonthName - $selectedYear', // Now shows "Nov 2025" format
                 style: GoogleFonts.poppins(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,
