@@ -235,9 +235,9 @@ class _DialysisPageState extends State<DialysisPage> {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      String userId =
-          prefs.getString('firstId') ??
-          ((userData.isNotEmpty) ? userData['LoginId']?.toString() ?? '' : '');
+      int userId =
+          prefs.getInt('firstId') ??
+          ((userData.isNotEmpty) ? userData['LoginId']?.toSt() ?? '' : '');
       String authToken = (userData.isNotEmpty)
           ? userData['UserAuthToken']?.toString() ?? ''
           : '';
@@ -249,7 +249,7 @@ class _DialysisPageState extends State<DialysisPage> {
       Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
-        'registeredBy': userId,
+        'registeredBy': userId.toString(),
       };
 
       final apiResponse = await ApiService().get(

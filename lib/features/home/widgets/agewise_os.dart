@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'package:intl/intl.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -1985,13 +1984,17 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           }
         });
 
-        return _buildFixedColumnTable(corporateData, insuranceData, totalData);
+        return _buildTableWithBlueContainer(
+          corporateData,
+          insuranceData,
+          totalData,
+        );
       },
     );
   }
 
-  // ---------- BUILD FIXED COLUMN TABLE ----------
-  Widget _buildFixedColumnTable(
+  // NEW METHOD: Build table with blue container below
+  Widget _buildTableWithBlueContainer(
     AgeWiseOsData corporate,
     AgeWiseOsData insurance,
     AgeWiseOsData total,
@@ -2009,230 +2012,237 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
     final double screenWidth = MediaQuery.of(context).size.width;
 
-    // ADJUSTED: Reduced age column width from 0.45 to 0.38
-    final double ageColumnWidth = screenWidth * 0.38;
-    final double dataColumnWidth = 160.0;
+    // FIXED: Increased aging column width to 40% of screen width
+    final double ageColumnWidth = screenWidth * 0.40;
 
-    // ADJUSTED: Reduced row heights for compact table
-    final double headerRowHeight = 44.0;
-    final double dataRowHeight = 38.0;
+    // FIXED: Adjusted data column width to compensate
+    final double dataColumnWidth = 130.0;
 
-    // ADJUSTED: Calculate exact table height without extra space
+    // FIXED: Reduced row heights for more compact table
+    final double headerRowHeight = 42.0;
+    final double dataRowHeight = 36.0;
+
+    // FIXED: Calculate exact table height without extra space
     final double totalTableHeight =
         headerRowHeight + (dataRowHeight * rows.length);
 
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      height: totalTableHeight, // Fixed height to prevent extra space
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withOpacity(0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+    return Column(
+      children: [
+        // Table Container
+        Container(
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          height: totalTableHeight,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.grey.withOpacity(0.1),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
           ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // FIXED AGE COLUMN - Reduced width
-          Container(
-            width: ageColumnWidth,
-            decoration: BoxDecoration(
-              border: Border(
-                right: BorderSide(color: Colors.grey.shade400, width: 2),
-              ),
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(16),
-                bottomLeft: Radius.circular(16),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Header for Age column
-                Container(
-                  width: ageColumnWidth,
-                  height: headerRowHeight,
-                  padding: const EdgeInsets.symmetric(
-                    vertical: 12,
-                    horizontal: 12,
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // FIXED AGE COLUMN - Increased width to 40%
+              Container(
+                width: ageColumnWidth,
+                decoration: BoxDecoration(
+                  border: Border(
+                    right: BorderSide(color: Colors.grey.shade400, width: 2),
                   ),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(16),
-                    ),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      'Age',
-                      textAlign: TextAlign.left,
-                      style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                        fontSize: 14,
-                      ),
-                    ),
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(16),
+                    bottomLeft: Radius.circular(16),
                   ),
                 ),
-                // Age rows
-                ...rows.asMap().entries.map((entry) {
-                  final index = entry.key;
-                  final row = entry.value;
-                  final isLastRow = index == rows.length - 1;
-
-                  return Container(
-                    width: ageColumnWidth,
-                    height: dataRowHeight,
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 10,
-                      horizontal: 12,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: isLastRow
-                            ? BorderSide.none
-                            : BorderSide(color: Colors.grey.shade300),
-                        right: BorderSide(color: Colors.grey.shade300),
-                      ),
-                      color: row[0] == 'Net OS'
-                          ? Colors.green.shade100
-                          : (row[0] == 'GT' || row[0] == 'On Account'
-                                ? Colors.grey.shade50
-                                : Colors.white),
-                      borderRadius: isLastRow
-                          ? const BorderRadius.only(
-                              bottomLeft: Radius.circular(16),
-                            )
-                          : null,
-                    ),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        row[0] as String,
-                        textAlign: TextAlign.left,
-                        style: GoogleFonts.poppins(
-                          fontWeight: row[0] == 'Net OS'
-                              ? FontWeight.bold
-                              : FontWeight.w500,
-                          fontSize: 12,
-                          color: row[0] == 'Net OS'
-                              ? Colors.green.shade900
-                              : Colors.black87,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  );
-                }),
-              ],
-            ),
-          ),
-
-          // SCROLLABLE DATA COLUMNS
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: SizedBox(
-                width: dataColumnWidth * 3,
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header Row
+                    // Header for Age column - FIXED with better padding
                     Container(
+                      width: ageColumnWidth,
                       height: headerRowHeight,
+                      padding: const EdgeInsets.symmetric(
+                        vertical: 12,
+                        horizontal: 16, // INCREASED padding
+                      ),
                       decoration: BoxDecoration(
                         color: Colors.grey.shade100,
                         borderRadius: const BorderRadius.only(
-                          topRight: Radius.circular(16),
+                          topLeft: Radius.circular(16),
+                        ),
+                        border: Border.all(color: Colors.grey.shade300),
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Aging',
+                          textAlign: TextAlign.left,
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
-                      child: Row(
-                        children: [
-                          _buildHeaderCell(
-                            'Corporate',
-                            width: dataColumnWidth,
-                            height: headerRowHeight,
-                          ),
-                          _buildHeaderCell(
-                            'Insurance',
-                            width: dataColumnWidth,
-                            height: headerRowHeight,
-                          ),
-                          _buildHeaderCell(
-                            'Total',
-                            width: dataColumnWidth,
-                            height: headerRowHeight,
-                            isLastColumn: true,
-                          ),
-                        ],
-                      ),
                     ),
-                    // Data Rows
+                    // Age rows
                     ...rows.asMap().entries.map((entry) {
                       final index = entry.key;
                       final row = entry.value;
                       final isLastRow = index == rows.length - 1;
 
                       return Container(
+                        width: ageColumnWidth,
                         height: dataRowHeight,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: 10,
+                          horizontal: 16, // INCREASED padding for data rows too
+                        ),
                         decoration: BoxDecoration(
+                          border: Border(
+                            bottom: isLastRow
+                                ? BorderSide.none
+                                : BorderSide(color: Colors.grey.shade300),
+                            right: BorderSide(color: Colors.grey.shade300),
+                          ),
                           color: row[0] == 'Net OS'
-                              ? Colors.green.shade50
+                              ? Colors.green.shade100
                               : (row[0] == 'GT' || row[0] == 'On Account'
                                     ? Colors.grey.shade50
                                     : Colors.white),
                           borderRadius: isLastRow
                               ? const BorderRadius.only(
-                                  bottomRight: Radius.circular(16),
+                                  bottomLeft: Radius.circular(16),
                                 )
                               : null,
                         ),
-                        child: Row(
-                          children: [
-                            _buildDataCell(
-                              corporate.formatCurrency(row[1] as double),
-                              width: dataColumnWidth,
-                              height: dataRowHeight,
-                              isBold: row[0] == 'Net OS',
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            row[0] as String,
+                            textAlign: TextAlign.left,
+                            style: GoogleFonts.poppins(
+                              fontWeight: row[0] == 'Net OS'
+                                  ? FontWeight.bold
+                                  : FontWeight.w500,
+                              fontSize: 12,
+                              color: row[0] == 'Net OS'
+                                  ? Colors.green.shade900
+                                  : Colors.black87,
                             ),
-                            _buildDataCell(
-                              insurance.formatCurrency(row[2] as double),
-                              width: dataColumnWidth,
-                              height: dataRowHeight,
-                              isBold: row[0] == 'Net OS',
-                            ),
-                            _buildDataCell(
-                              total.formatCurrency(row[3] as double),
-                              width: dataColumnWidth,
-                              height: dataRowHeight,
-                              isBold: row[0] == 'Net OS',
-                              isLastColumn: true,
-                              isLastRow: isLastRow,
-                            ),
-                          ],
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
                       );
                     }),
                   ],
                 ),
               ),
-            ),
+
+              // SCROLLABLE DATA COLUMNS - Adjusted width
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: SizedBox(
+                    width: dataColumnWidth * 3,
+                    child: Column(
+                      children: [
+                        // Header Row
+                        Container(
+                          height: headerRowHeight,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade100,
+                            borderRadius: const BorderRadius.only(
+                              topRight: Radius.circular(16),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              _buildHeaderCell(
+                                'Corporate',
+                                width: dataColumnWidth,
+                                height: headerRowHeight,
+                              ),
+                              _buildHeaderCell(
+                                'Insurance',
+                                width: dataColumnWidth,
+                                height: headerRowHeight,
+                              ),
+                              _buildHeaderCell(
+                                'Total',
+                                width: dataColumnWidth,
+                                height: headerRowHeight,
+                                isLastColumn: true,
+                              ),
+                            ],
+                          ),
+                        ),
+                        // Data Rows
+                        ...rows.asMap().entries.map((entry) {
+                          final index = entry.key;
+                          final row = entry.value;
+                          final isLastRow = index == rows.length - 1;
+
+                          return Container(
+                            height: dataRowHeight,
+                            decoration: BoxDecoration(
+                              color: row[0] == 'Net OS'
+                                  ? Colors.green.shade50
+                                  : (row[0] == 'GT' || row[0] == 'On Account'
+                                        ? Colors.grey.shade50
+                                        : Colors.white),
+                              borderRadius: isLastRow
+                                  ? const BorderRadius.only(
+                                      bottomRight: Radius.circular(16),
+                                    )
+                                  : null,
+                            ),
+                            child: Row(
+                              children: [
+                                _buildDataCell(
+                                  corporate.formatCurrency(row[1] as double),
+                                  width: dataColumnWidth,
+                                  height: dataRowHeight,
+                                  isBold: row[0] == 'Net OS',
+                                ),
+                                _buildDataCell(
+                                  insurance.formatCurrency(row[2] as double),
+                                  width: dataColumnWidth,
+                                  height: dataRowHeight,
+                                  isBold: row[0] == 'Net OS',
+                                ),
+                                _buildDataCell(
+                                  total.formatCurrency(row[3] as double),
+                                  width: dataColumnWidth,
+                                  height: dataRowHeight,
+                                  isBold: row[0] == 'Net OS',
+                                  isLastColumn: true,
+                                  isLastRow: isLastRow,
+                                ),
+                              ],
+                            ),
+                          );
+                        }),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
   // ---------- CELL WIDGETS ----------
   Widget _buildHeaderCell(
     String text, {
-    double width = 160,
+    double width = 140, // Changed from 160 to 140
     double height = 50,
     bool isLastColumn = false,
   }) {
@@ -2265,7 +2275,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
   Widget _buildDataCell(
     String text, {
-    double width = 160,
+    double width = 140, // Changed from 160 to 140
     double height = 45,
     bool isBold = false,
     bool isLastColumn = false,

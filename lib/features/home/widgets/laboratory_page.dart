@@ -299,7 +299,12 @@ class _LaboratoryPageState extends State<LaboratoryPage> {
 
   String _formatCurrency(double amount) {
     if (amount == 0) return '-';
-    return '${amount.toStringAsFixed(0).replaceAllMapped(RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'), (Match m) => '${m[1]},')}';
+    return amount
+        .toStringAsFixed(0)
+        .replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (Match m) => '${m[1]},',
+        );
   }
 
   void _showFilterDialog(BuildContext context) {

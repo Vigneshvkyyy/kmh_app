@@ -579,7 +579,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 
     // Process last 3 digits
     if (len > 3) {
-      result = ',' + amountStr.substring(len - 3);
+      result = ',${amountStr.substring(len - 3)}';
       len = len - 3;
     } else {
       result = amountStr;
@@ -589,7 +589,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
     // Process remaining digits in pairs of 2
     while (len > 0) {
       if (len > 2) {
-        result = ',' + amountStr.substring(len - 2, len) + result;
+        result = ',${amountStr.substring(len - 2, len)}$result';
         len = len - 2;
       } else {
         result = amountStr.substring(0, len) + result;
@@ -599,7 +599,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 
     // Add negative sign if needed
     if (isNegative) {
-      result = '-' + result;
+      result = '-$result';
     }
 
     return '₹$result';
@@ -1264,7 +1264,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                               ),
                             ),
                             // CASH Section
-                            Container(
+                            SizedBox(
                               width: (_cntColumnWidth + _amtColumnWidth),
                               child: Center(
                                 child: Text(
@@ -1278,7 +1278,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                               ),
                             ),
                             // CREDIT Section
-                            Container(
+                            SizedBox(
                               width: (_cntColumnWidth + _amtColumnWidth),
                               child: Center(
                                 child: Text(
@@ -1292,7 +1292,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                               ),
                             ),
                             // TOTAL Section
-                            Container(
+                            SizedBox(
                               width: (_cntColumnWidth + _amtColumnWidth),
                               child: Center(
                                 child: Text(
@@ -1325,7 +1325,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                               width: _dateColumnWidth,
                             ), // Spacer for DATE column
                             // CASH sub-headers
-                            Container(
+                            SizedBox(
                               width: (_cntColumnWidth + _amtColumnWidth),
                               child: Row(
                                 mainAxisAlignment:
@@ -1361,7 +1361,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                               ),
                             ),
                             // CREDIT sub-headers
-                            Container(
+                            SizedBox(
                               width: (_cntColumnWidth + _amtColumnWidth),
                               child: Row(
                                 mainAxisAlignment:
@@ -1397,7 +1397,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                               ),
                             ),
                             // TOTAL sub-headers
-                            Container(
+                            SizedBox(
                               width: (_cntColumnWidth + _amtColumnWidth),
                               child: Row(
                                 mainAxisAlignment:
@@ -1481,7 +1481,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                     ),
                                   ),
                                   // CASH data
-                                  Container(
+                                  SizedBox(
                                     width: (_cntColumnWidth + _amtColumnWidth),
                                     child: Row(
                                       mainAxisAlignment:
@@ -1521,7 +1521,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                     ),
                                   ),
                                   // CREDIT data
-                                  Container(
+                                  SizedBox(
                                     width: (_cntColumnWidth + _amtColumnWidth),
                                     child: Row(
                                       mainAxisAlignment:
@@ -1561,7 +1561,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                                     ),
                                   ),
                                   // TOTAL data
-                                  Container(
+                                  SizedBox(
                                     width: (_cntColumnWidth + _amtColumnWidth),
                                     child: Row(
                                       mainAxisAlignment:

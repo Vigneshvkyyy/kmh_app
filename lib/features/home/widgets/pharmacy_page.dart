@@ -194,8 +194,8 @@ class _PharmacyPageState extends State<PharmacyPage> {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      String userId =
-          prefs.getString('firstId') ??
+      Object userId =
+          prefs.getInt('firstId') ??
           ((userData.isNotEmpty) ? userData['LoginId']?.toString() ?? '' : '');
       String authToken = (userData.isNotEmpty)
           ? userData['UserAuthToken']?.toString() ?? ''
@@ -209,7 +209,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
       Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
-        'registeredBy': userId,
+        'registeredBy': userId.toString(),
       };
 
       final apiResponse = await ApiService().get(
@@ -372,10 +372,10 @@ class _PharmacyPageState extends State<PharmacyPage> {
       // Add commas for remaining digits (groups of 2)
       while (remaining.isNotEmpty) {
         if (remaining.length > 2) {
-          result = remaining.substring(remaining.length - 2) + ',' + result;
+          result = '${remaining.substring(remaining.length - 2)},$result';
           remaining = remaining.substring(0, remaining.length - 2);
         } else {
-          result = remaining + ',' + result;
+          result = '$remaining,$result';
           remaining = '';
         }
       }

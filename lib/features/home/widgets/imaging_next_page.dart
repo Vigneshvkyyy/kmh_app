@@ -1,5 +1,7 @@
 // ignore_for_file: unused_element
 
+import 'dart:ffi';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:http/http.dart' as http;
@@ -86,6 +88,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
   @override
   void initState() {
     super.initState();
+    _fetchImagingStudies();
 
     // Initialize with widget values
     _selectedLocation = widget.selectedLocation;
@@ -102,8 +105,6 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
     _tempSelectedMonthName = _selectedMonthName;
     _tempSelectedDay = _selectedDay;
     _tempSelectedCategory = _selectedCategory;
-
-    _fetchImagingStudies();
   }
 
   // Generate days based on selected month and year
@@ -159,9 +160,9 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      String userId =
-          prefs.getString('firstId') ??
-          (userData.isNotEmpty ? userData['LoginId']?.toString() ?? '' : '');
+      Int userId =
+          prefs.getInt('firstId') ??
+          (userData.isNotEmpty ? userData['LoginId']?.toint() ?? '' : '');
       String authToken = userData.isNotEmpty
           ? userData['UserAuthToken']?.toString() ?? ''
           : '';
@@ -176,7 +177,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
       Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
-        'registeredBy': userId,
+        'registeredBy': userId.toString(),
       };
 
       final apiResponse = await ApiService().get(
@@ -187,6 +188,9 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
 
       if (apiResponse.statusCode == 200) {
         final responseData = apiResponse.responce;
+        print(
+          "77777777777777777777777777777777777777777777777777777777777$responseData",
+        );
 
         // Handle different response formats
         List<dynamic> studiesList = [];
@@ -696,6 +700,8 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    print("999999999999999999999999999999999========================");
+
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
@@ -716,7 +722,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
               ),
             ),
             Text(
-              '${_selectedCategory} - $_selectedDay $_selectedMonthName $_selectedYear',
+              '$_selectedCategory - $_selectedDay $_selectedMonthName $_selectedYear',
               style: TextStyle(
                 fontSize: 12,
                 color: Colors.deepPurple.withOpacity(0.7),

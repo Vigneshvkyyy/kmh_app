@@ -44,7 +44,7 @@ class DoctorDetailsWidget extends StatelessWidget {
     if (value == null) return DateTime.now();
 
     final s = value.toString().trim();
-    if (s.isEmpty || s.toLowerCase() == "unknown") {
+    if (s.isEmpty || s.toLowerCase() == "unknown" || s == "-") {
       return DateTime.now();
     }
 
@@ -91,7 +91,7 @@ class DoctorDetailsWidget extends StatelessWidget {
 
       for (final p in patterns) {
         try {
-          return DateFormat(p).parse(s);
+          return DateFormat(s).parse(p);
         } catch (_) {}
       }
 

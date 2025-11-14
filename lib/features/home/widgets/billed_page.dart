@@ -106,9 +106,7 @@ class _BilledPageState extends State<BilledPage> {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      String userId =
-          prefs.getString('firstId') ??
-          ((userData.isNotEmpty) ? userData['LoginId']?.toString() ?? '' : '');
+      String userId = prefs.getInt('firstId').toString();
       String authToken = (userData.isNotEmpty)
           ? userData['UserAuthToken']?.toString() ?? ''
           : '';
@@ -431,10 +429,10 @@ class _BilledPageState extends State<BilledPage> {
     // Handle the remaining digits in pairs of 2
     while (amountStr.isNotEmpty) {
       if (amountStr.length > 2) {
-        result = amountStr.substring(amountStr.length - 2) + ',' + result;
+        result = '${amountStr.substring(amountStr.length - 2)},$result';
         amountStr = amountStr.substring(0, amountStr.length - 2);
       } else {
-        result = amountStr + ',' + result;
+        result = '$amountStr,$result';
         amountStr = '';
       }
     }
