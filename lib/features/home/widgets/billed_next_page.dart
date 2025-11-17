@@ -488,6 +488,14 @@ class _BilledNextPageState extends State<BilledNextPage> {
               String reportPeriod = item['ReportPeriod']?.toString() ?? '';
               String displayDate = reportPeriod;
 
+              // Remove year from date format (convert "01 Jun 2025" to "01 Jun")
+              if (displayDate.contains(' ')) {
+                final parts = displayDate.split(' ');
+                if (parts.length >= 2) {
+                  displayDate = '${parts[0]} ${parts[1]}';
+                }
+              }
+
               // DEBUG: Print all available fields
               if (i == 0) {
                 print('📋 Available fields in response: ${item.keys}');
@@ -541,6 +549,14 @@ class _BilledNextPageState extends State<BilledNextPage> {
         try {
           String reportPeriod = apiData['ReportPeriod']?.toString() ?? '';
           String displayDate = reportPeriod;
+
+          // Remove year from date format
+          if (displayDate.contains(' ')) {
+            final parts = displayDate.split(' ');
+            if (parts.length >= 2) {
+              displayDate = '${parts[0]} ${parts[1]}';
+            }
+          }
 
           print('📋 Available fields in response: ${apiData.keys}');
 
@@ -1169,16 +1185,14 @@ class _BilledNextPageState extends State<BilledNextPage> {
                   ),
                   child: Column(
                     children: [
-                      // Table Header - Updated to black text
+                      // Table Header - Updated to black text with bold font weight
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors
-                              .grey
-                              .shade100, // Changed from gradient to solid color
+                          color: Colors.grey.shade100,
                           borderRadius: const BorderRadius.only(
                             topLeft: Radius.circular(8),
                             topRight: Radius.circular(8),
@@ -1194,7 +1208,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
                                     fontSize: 12,
-                                    color: Colors.black, // Changed to black
+                                    color: Colors.black,
                                   ),
                                 ),
                               ),
@@ -1207,7 +1221,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
                                     fontSize: 12,
-                                    color: Colors.black, // Changed to black
+                                    color: Colors.black,
                                   ),
                                 ),
                               ),
@@ -1220,7 +1234,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
                                     fontSize: 12,
-                                    color: Colors.black, // Changed to black
+                                    color: Colors.black,
                                   ),
                                 ),
                               ),
@@ -1233,7 +1247,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                   style: TextStyle(
                                     fontWeight: FontWeight.w900,
                                     fontSize: 12,
-                                    color: Colors.black, // Changed to black
+                                    color: Colors.black,
                                   ),
                                 ),
                               ),
@@ -1278,7 +1292,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                           fontWeight: FontWeight.w900,
                                           fontSize: 11,
                                           color: data.isSummary
-                                              ? Colors.blue.shade800
+                                              ? Colors.deepPurple
                                               : Colors.black,
                                         ),
                                         textAlign: TextAlign.center,
@@ -1294,8 +1308,8 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                           fontWeight: FontWeight.w900,
                                           fontSize: 11,
                                           color: data.isSummary
-                                              ? Colors.blue.shade800
-                                              : Colors.deepPurple.shade800,
+                                              ? Colors.deepPurple
+                                              : Colors.black,
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -1310,8 +1324,8 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                           fontWeight: FontWeight.w900,
                                           fontSize: 11,
                                           color: data.isSummary
-                                              ? Colors.blue.shade800
-                                              : Colors.deepPurple.shade700,
+                                              ? Colors.deepPurple
+                                              : Colors.black,
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -1326,8 +1340,8 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                           fontWeight: FontWeight.w900,
                                           fontSize: 11,
                                           color: data.isSummary
-                                              ? Colors.blue.shade800
-                                              : Colors.deepPurple.shade900,
+                                              ? Colors.deepPurple
+                                              : Colors.black,
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -1380,7 +1394,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                selectedYear, // Updated to show year and month
+                selectedYear,
                 style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,
@@ -1439,40 +1453,37 @@ class _BilledNextPageState extends State<BilledNextPage> {
 
         return Row(
           children: [
-            // Date Column - Updated to sky blue color
+            // Date Column - REMOVED SKY BLUE BACKGROUND
             Container(
               width: dateColumnWidth,
               decoration: BoxDecoration(
-                color: Colors.lightBlue.shade50, // Sky blue background
                 border: Border(
                   right: BorderSide(color: Colors.grey.shade300, width: 1),
                 ),
               ),
               child: Column(
                 children: [
-                  // Date Header - Updated to black text
+                  // Date Header - Updated to black text with bold font weight
                   Container(
                     height: 50,
                     decoration: BoxDecoration(
-                      color: Colors
-                          .grey
-                          .shade100, // Changed from gradient to solid color
+                      color: Colors.grey.shade100,
                       borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(16),
                       ),
                     ),
                     alignment: Alignment.center,
-                    child: Text(
+                    child: const Text(
                       'DATE',
                       style: TextStyle(
                         fontWeight: FontWeight.w900,
                         fontSize: 12,
-                        color: Colors.black, // Changed to black
+                        color: Colors.black,
                         letterSpacing: 0.5,
                       ),
                     ),
                   ),
-                  // Date Data - Sky blue background
+                  // Date Data - REMOVED SKY BLUE BACKGROUND
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _dateScrollController,
@@ -1482,9 +1493,9 @@ class _BilledNextPageState extends State<BilledNextPage> {
                           final isSummary = data.isSummary;
                           final backgroundColor = isSummary
                               ? Colors.blue.shade50
-                              : Colors
-                                    .lightBlue
-                                    .shade50; // Sky blue background for all date cells
+                              : entry.key % 2 == 0
+                              ? Colors.white
+                              : Colors.grey.shade50;
 
                           return Container(
                             height: 45,
@@ -1507,7 +1518,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                 style: TextStyle(
                                   fontWeight: FontWeight.w900,
                                   color: isSummary
-                                      ? Colors.blue.shade800
+                                      ? Colors.deepPurple
                                       : Colors.black,
                                   fontSize: isSummary ? 11 : 10,
                                   letterSpacing: 0.3,
@@ -1530,13 +1541,11 @@ class _BilledNextPageState extends State<BilledNextPage> {
             Expanded(
               child: Column(
                 children: [
-                  // Data Headers - Updated to black text
+                  // Data Headers - Updated to black text with bold font weight
                   Container(
                     height: 50,
                     decoration: BoxDecoration(
-                      color: Colors
-                          .grey
-                          .shade100, // Changed from gradient to solid color
+                      color: Colors.grey.shade100,
                       borderRadius: const BorderRadius.only(
                         topRight: Radius.circular(16),
                       ),
@@ -1581,19 +1590,19 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                   data.cashAmount,
                                   dataColumnWidth,
                                   isSummary,
-                                  Colors.deepPurple.shade800,
+                                  Colors.black,
                                 ),
                                 _buildVerticalDataCell(
                                   data.creditAmount,
                                   dataColumnWidth,
                                   isSummary,
-                                  Colors.deepPurple.shade700,
+                                  Colors.black,
                                 ),
                                 _buildVerticalDataCell(
                                   data.totalAmount,
                                   dataColumnWidth,
                                   isSummary,
-                                  Colors.deepPurple.shade900,
+                                  Colors.black,
                                 ),
                               ],
                             ),
@@ -1617,10 +1626,10 @@ class _BilledNextPageState extends State<BilledNextPage> {
       alignment: Alignment.center,
       child: Text(
         text,
-        style: TextStyle(
+        style: const TextStyle(
           fontWeight: FontWeight.w900,
           fontSize: 12,
-          color: Colors.black, // Changed to black
+          color: Colors.black,
           letterSpacing: 0.5,
         ),
       ),
@@ -1640,7 +1649,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
         text,
         style: TextStyle(
           fontWeight: FontWeight.w900,
-          color: isSummary ? Colors.blue.shade800 : textColor,
+          color: isSummary ? Colors.deepPurple : textColor,
           fontSize: 10,
           letterSpacing: 0.1,
         ),
@@ -1833,7 +1842,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                 BoxShadow(
                   color: Colors.black12,
                   blurRadius: 6,
-                  offset: Offset(0, 3),
+                  offset: const Offset(0, 3),
                 ),
               ],
             ),

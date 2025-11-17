@@ -99,38 +99,42 @@ class _DialysisPageState extends State<DialysisPage> {
           .checkConnectivity();
       await _updateConnectionStatus(result);
     } catch (e) {
-      print("Couldn't check connectivity status: $e");
+      _handleError("Couldn't check connectivity status: $e");
     }
   }
 
   Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
-    final previouslyConnected = _isConnected;
+    try {
+      final previouslyConnected = _isConnected;
 
-    // Check if any of the connectivity results indicate a connection
-    final isConnected =
-        results.isNotEmpty &&
-        results.any((result) => result != ConnectivityResult.none);
+      // Check if any of the connectivity results indicate a connection
+      final isConnected =
+          results.isNotEmpty &&
+          results.any((result) => result != ConnectivityResult.none);
 
-    if (mounted) {
-      setState(() {
-        _isConnected = isConnected;
-      });
-    }
+      if (mounted) {
+        setState(() {
+          _isConnected = isConnected;
+        });
+      }
 
-    // If we just regained connectivity, fetch data immediately
-    if (!previouslyConnected && _isConnected && mounted) {
-      setState(() {
-        errorMessage = ''; // Clear error message
-        isLoading = true; // Show loading
-      });
-      await _fetchFinancialData();
-    }
-    // If we lost connectivity, show error message
-    else if (previouslyConnected && !_isConnected && mounted) {
-      setState(() {
-        errorMessage = 'No internet connection.';
-        isLoading = false;
-      });
+      // If we just regained connectivity, fetch data immediately
+      if (!previouslyConnected && _isConnected && mounted) {
+        setState(() {
+          errorMessage = ''; // Clear error message
+          isLoading = true; // Show loading
+        });
+        await _fetchFinancialData();
+      }
+      // If we lost connectivity, show error message
+      else if (previouslyConnected && !_isConnected && mounted) {
+        setState(() {
+          errorMessage = 'No internet connection.';
+          isLoading = false;
+        });
+      }
+    } catch (e) {
+      _handleError("Error updating connection status: $e");
     }
   }
 
@@ -198,6 +202,7 @@ class _DialysisPageState extends State<DialysisPage> {
     super.dispose();
   }
 
+  // FIXED: Proper error handling for userId parsing
   Future<void> _fetchFinancialData() async {
     // First, check the current connectivity status
     final connectivityResult = await _connectivity.checkConnectivity();
@@ -235,9 +240,18 @@ class _DialysisPageState extends State<DialysisPage> {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      int userId =
-          prefs.getInt('firstId') ??
-          ((userData.isNotEmpty) ? userData['LoginId']?.toSt() ?? '' : '');
+
+      // FIXED: Proper userId parsing with toString()
+      int userId = prefs.getInt('firstId') ?? 0;
+      if (userId == 0 && userData.isNotEmpty && userData['LoginId'] != null) {
+        final loginId = userData['LoginId'];
+        if (loginId is int) {
+          userId = loginId;
+        } else if (loginId is String) {
+          userId = int.tryParse(loginId) ?? 0;
+        }
+      }
+
       String authToken = (userData.isNotEmpty)
           ? userData['UserAuthToken']?.toString() ?? ''
           : '';
@@ -301,12 +315,12 @@ class _DialysisPageState extends State<DialysisPage> {
 
         if (isSessionExpiry) {
           final responseBody = apiResponse.responce?.toString() ?? '';
-          var errorMessage = responseBody.toLowerCase();
+          var errorMessageText = responseBody.toLowerCase();
 
           // Check if it's app token expiration
-          if (errorMessage.contains('invalid application token') ||
-              errorMessage.contains('app token') ||
-              errorMessage.contains('application token')) {
+          if (errorMessageText.contains('invalid application token') ||
+              errorMessageText.contains('app token') ||
+              errorMessageText.contains('application token')) {
             if (mounted) {
               setState(() {
                 financialData = [];
@@ -376,84 +390,98 @@ class _DialysisPageState extends State<DialysisPage> {
         });
       }
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          isLoading = false;
-          _sessionExpired = false;
-          _appTokenExpired = false;
-          errorMessage = 'An error occurred: ${e.toString()}';
-        });
-      }
+      _handleError("An error occurred while fetching data: ${e.toString()}");
+    }
+  }
+
+  void _handleError(String error) {
+    if (mounted) {
+      setState(() {
+        isLoading = false;
+        _sessionExpired = false;
+        _appTokenExpired = false;
+        errorMessage = error;
+      });
     }
   }
 
   void _navigateToLogin() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.clear();
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
 
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (context) => LoginPage()),
-      (route) => false,
-    );
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => const LoginPage()),
+          (route) => false,
+        );
+      }
+    } catch (e) {
+      _handleError("Error during logout: $e");
+    }
   }
 
   List<FinancialData> _parseApiResponse(dynamic apiData) {
     final List<FinancialData> allData = [];
 
-    if (apiData is List && apiData.isNotEmpty) {
-      final List<FinancialData> monthlyData = [];
-      final List<FinancialData> summaryData = [];
+    try {
+      if (apiData is List && apiData.isNotEmpty) {
+        final List<FinancialData> monthlyData = [];
+        final List<FinancialData> summaryData = [];
 
-      for (var item in apiData) {
-        if (item is Map<String, dynamic>) {
-          final reportPeriod = item['ReportPeriod']?.toString() ?? '';
-          final cashAmount = _parseAmount(item['CashAmount'] ?? 0);
-          final creditAmount = _parseAmount(item['CreditAmount'] ?? 0);
-          final totalAmount = _parseAmount(item['TotalAmount'] ?? 0);
-          final cashCount = _parseInt(item['CashCnt'] ?? 0);
-          final creditCount = _parseInt(item['CreditCnt'] ?? 0);
-          final totalCount = _parseInt(item['Total'] ?? 0);
+        for (var item in apiData) {
+          if (item is Map<String, dynamic>) {
+            final reportPeriod = item['ReportPeriod']?.toString() ?? '';
+            final cashAmount = _parseAmount(item['CashAmount'] ?? 0);
+            final creditAmount = _parseAmount(item['CreditAmount'] ?? 0);
+            final totalAmount = _parseAmount(item['TotalAmount'] ?? 0);
+            final cashCount = _parseInt(item['CashCnt'] ?? 0);
+            final creditCount = _parseInt(item['CreditCnt'] ?? 0);
+            final totalCount = _parseInt(item['Total'] ?? 0);
 
-          String period = 'UNKNOWN';
+            String period = 'UNKNOWN';
 
-          if (reportPeriod.isNotEmpty) {
-            period = _getMonthFromReportPeriod(reportPeriod);
-          }
+            if (reportPeriod.isNotEmpty) {
+              period = _getMonthFromReportPeriod(reportPeriod);
+            }
 
-          // Skip if period is still unknown and values are 0
-          if (period == 'UNKNOWN' &&
-              creditAmount == 0 &&
-              cashAmount == 0 &&
-              totalAmount == 0) {
-            continue;
-          }
+            // Skip if period is still unknown and values are 0
+            if (period == 'UNKNOWN' &&
+                creditAmount == 0 &&
+                cashAmount == 0 &&
+                totalAmount == 0) {
+              continue;
+            }
 
-          final financialDataItem = FinancialData(
-            period: period,
-            creditAmount: _formatNumber(creditAmount),
-            cashAmount: _formatNumber(cashAmount),
-            totalAmount: _formatNumber(totalAmount),
-            rawCreditAmount: creditAmount,
-            rawCashAmount: cashAmount,
-            rawTotalAmount: totalAmount,
-            cashCount: cashCount,
-            creditCount: creditCount,
-            totalCount: totalCount,
-            isSummary: _isSummaryPeriod(period),
-          );
+            final financialDataItem = FinancialData(
+              period: period,
+              creditAmount: _formatNumber(creditAmount),
+              cashAmount: _formatNumber(cashAmount),
+              totalAmount: _formatNumber(totalAmount),
+              rawCreditAmount: creditAmount,
+              rawCashAmount: cashAmount,
+              rawTotalAmount: totalAmount,
+              cashCount: cashCount,
+              creditCount: creditCount,
+              totalCount: totalCount,
+              isSummary: _isSummaryPeriod(period),
+            );
 
-          if (!_isSummaryPeriod(period)) {
-            monthlyData.add(financialDataItem);
-          } else {
-            summaryData.add(financialDataItem);
+            if (!_isSummaryPeriod(period)) {
+              monthlyData.add(financialDataItem);
+            } else {
+              summaryData.add(financialDataItem);
+            }
           }
         }
-      }
 
-      // Combine months with summary rows
-      allData.addAll(monthlyData);
-      allData.addAll(summaryData);
+        // Combine months with summary rows
+        allData.addAll(monthlyData);
+        allData.addAll(summaryData);
+      }
+    } catch (e) {
+      _handleError("Error parsing API response: $e");
     }
 
     return allData;
@@ -507,58 +535,70 @@ class _DialysisPageState extends State<DialysisPage> {
   }
 
   double _parseAmount(dynamic amount) {
-    if (amount == null) return 0.0;
+    try {
+      if (amount == null) return 0.0;
 
-    if (amount is String) {
-      final cleaned = amount.replaceAll(RegExp(r'[^\d.]'), '');
-      final parsed = double.tryParse(cleaned) ?? 0.0;
-      return parsed;
-    } else if (amount is int) {
-      return amount.toDouble();
-    } else if (amount is double) {
-      return amount;
+      if (amount is String) {
+        final cleaned = amount.replaceAll(RegExp(r'[^\d.]'), '');
+        final parsed = double.tryParse(cleaned) ?? 0.0;
+        return parsed;
+      } else if (amount is int) {
+        return amount.toDouble();
+      } else if (amount is double) {
+        return amount;
+      }
+      return 0.0;
+    } catch (e) {
+      return 0.0;
     }
-    return 0.0;
   }
 
   int _parseInt(dynamic value) {
-    if (value is String) {
-      return int.tryParse(value.replaceAll(',', '')) ?? 0;
-    } else if (value is int) {
-      return value;
-    } else if (value is double) {
-      return value.round();
+    try {
+      if (value is String) {
+        return int.tryParse(value.replaceAll(',', '')) ?? 0;
+      } else if (value is int) {
+        return value;
+      } else if (value is double) {
+        return value.round();
+      }
+      return 0;
+    } catch (e) {
+      return 0;
     }
-    return 0;
   }
 
   String _formatNumber(double amount) {
-    if (amount == 0) return '0';
+    try {
+      if (amount == 0) return '0';
 
-    return amount
-        .toStringAsFixed(0)
-        .replaceAllMapped(
-          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-          (Match m) => '${m[1]},',
-        );
+      return amount
+          .toStringAsFixed(0)
+          .replaceAllMapped(
+            RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+            (Match m) => '${m[1]},',
+          );
+    } catch (e) {
+      return '0';
+    }
   }
 
   void _onMonthCellClicked(String month, FinancialData data) {
-    if (!data.isSummary) {
-      print(
-        'Clicked on month: $month, Year: $selectedYear, Location: $selectedLocation',
-      );
-
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => DialysisNextPage(
-            selectedMonth: month,
-            selectedYear: selectedYear,
-            selectedLocation: selectedLocation,
+    try {
+      if (!data.isSummary) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => DialysisNextPage(
+              selectedMonth: month,
+              selectedYear: selectedYear,
+              selectedLocation: selectedLocation,
+            ),
           ),
-        ),
-      );
+        );
+      }
+    } catch (e) {
+      _handleError("Error navigating to details: $e");
     }
   }
 

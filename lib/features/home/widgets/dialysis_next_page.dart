@@ -64,8 +64,6 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   final Color _dateColumnTextColor = Colors.grey.shade700;
   final Color _dataTextColor = Colors.black87;
   final Color _summaryTextColor = Colors.deepPurple;
-  final Color _headerBackgroundColor = Colors.deepPurple;
-  final Color _headerTextColor = Colors.white;
   final Color _rowBackgroundEven = Colors.white;
   final Color _rowBackgroundOdd = Colors.grey.shade50;
   final Color _summaryBackgroundColor = Colors.deepPurple.withOpacity(0.08);

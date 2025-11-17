@@ -1,10 +1,7 @@
 // ignore_for_file: unused_element
 
-import 'dart:ffi';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:http/http.dart' as http;
 import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
@@ -88,20 +85,62 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
   @override
   void initState() {
     super.initState();
+    _initializeFilters();
     _fetchImagingStudies();
-    print("mmmmmmmmmmmmmmmmmmmm${widget.selectedMonth}");
-    print("mmmmmmmmmmmmmmmmmmmm${widget.selectedYear}");
-    print("mmmmmmmmmmmmmmmmmmmm${widget.selectedYear}");
+  }
 
-    // Initialize with widget values
-    _selectedLocation = widget.selectedLocation;
-    _selectedYear = widget.selectedYear;
-    _selectedMonth = widget.selectedMonth;
-    _selectedMonthName = widget.monthName;
-    _selectedDay = widget.selectedDay;
-    _selectedCategory = widget.selectedCategory;
+  void _initializeFilters() {
+    try {
+      // Initialize with widget values with fallbacks
+      _selectedLocation = widget.selectedLocation.isNotEmpty
+          ? widget.selectedLocation
+          : "Pallikaranai";
+      _selectedYear = widget.selectedYear.isNotEmpty
+          ? widget.selectedYear
+          : DateTime.now().year.toString();
+      _selectedMonth = widget.selectedMonth.isNotEmpty
+          ? widget.selectedMonth
+          : DateTime.now().month.toString().padLeft(2, '0');
+      _selectedMonthName = widget.monthName.isNotEmpty
+          ? widget.monthName
+          : _getMonthName(_selectedMonth);
+      _selectedDay = widget.selectedDay.isNotEmpty
+          ? widget.selectedDay
+          : DateTime.now().day.toString().padLeft(2, '0');
+      _selectedCategory = widget.selectedCategory.isNotEmpty
+          ? widget.selectedCategory
+          : "CT";
 
-    // Initialize temp variables
+      // Initialize temp variables
+      _tempSelectedLocation = _selectedLocation;
+      _tempSelectedYear = _selectedYear;
+      _tempSelectedMonth = _selectedMonth;
+      _tempSelectedMonthName = _selectedMonthName;
+      _tempSelectedDay = _selectedDay;
+      _tempSelectedCategory = _selectedCategory;
+
+      print("Initialized filters:");
+      print("Month: $_selectedMonth");
+      print("Year: $_selectedYear");
+      print("Day: $_selectedDay");
+      print("Location: $_selectedLocation");
+      print("Category: $_selectedCategory");
+    } catch (e) {
+      print("Error initializing filters: $e");
+      // Set default values if initialization fails
+      _setDefaultFilters();
+    }
+  }
+
+  void _setDefaultFilters() {
+    final now = DateTime.now();
+    _selectedLocation = "Pallikaranai";
+    _selectedYear = now.year.toString();
+    _selectedMonth = now.month.toString().padLeft(2, '0');
+    _selectedMonthName = _getMonthName(_selectedMonth);
+    _selectedDay = now.day.toString().padLeft(2, '0');
+    _selectedCategory = "CT";
+
     _tempSelectedLocation = _selectedLocation;
     _tempSelectedYear = _selectedYear;
     _tempSelectedMonth = _selectedMonth;
@@ -110,20 +149,40 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
     _tempSelectedCategory = _selectedCategory;
   }
 
+  String _getMonthName(String monthNumber) {
+    try {
+      final month = months.firstWhere(
+        (m) => m["number"] == monthNumber,
+        orElse: () => {"name": "Unknown", "number": monthNumber},
+      );
+      return month["name"]!;
+    } catch (e) {
+      return "Unknown";
+    }
+  }
+
   // Generate days based on selected month and year
   List<String> _getDaysForMonth() {
-    if (_tempSelectedMonth.isEmpty || _tempSelectedYear.isEmpty) {
-      return List.generate(
-        31,
-        (index) => (index + 1).toString().padLeft(2, '0'),
-      );
-    }
-
     try {
+      if (_tempSelectedMonth.isEmpty || _tempSelectedYear.isEmpty) {
+        return List.generate(
+          31,
+          (index) => (index + 1).toString().padLeft(2, '0'),
+        );
+      }
+
       final month = int.tryParse(_tempSelectedMonth);
       final year = int.tryParse(_tempSelectedYear);
 
       if (month == null || year == null) {
+        return List.generate(
+          31,
+          (index) => (index + 1).toString().padLeft(2, '0'),
+        );
+      }
+
+      // Validate month range
+      if (month < 1 || month > 12) {
         return List.generate(
           31,
           (index) => (index + 1).toString().padLeft(2, '0'),
@@ -137,6 +196,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
         (index) => (index + 1).toString().padLeft(2, '0'),
       );
     } catch (e) {
+      print("Error generating days: $e");
       return List.generate(
         31,
         (index) => (index + 1).toString().padLeft(2, '0'),
@@ -145,143 +205,248 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
   }
 
   Future<void> _fetchImagingStudies() async {
-    setState(() {
-      _isLoading = true;
-      _errorMessage = '';
-    });
+    if (mounted) {
+      setState(() {
+        _isLoading = true;
+        _errorMessage = '';
+      });
+    }
 
     try {
-      final year = widget.selectedYear;
-      final month = widget.selectedMonth.padLeft(2, '0');
-      final day = widget.selectedDay.padLeft(2, '0');
+      // Validate required parameters
+      if (_selectedYear.isEmpty ||
+          _selectedMonth.isEmpty ||
+          _selectedDay.isEmpty) {
+        throw Exception('Please select year, month, and day');
+      }
+
+      final year = _selectedYear;
+      final month = _selectedMonth.padLeft(2, '0');
+      final day = _selectedDay.padLeft(2, '0');
       final locationCode = locationCodes[_selectedLocation] ?? "300300";
       final category = _selectedCategory;
 
-      // Format date as YYYY-MM-DD for repdate parameter
+      // Validate date
       final repDate = '$year-$month-$day';
+      final parsedDate = DateTime.tryParse(repDate);
+      if (parsedDate == null) {
+        throw Exception('Invalid date selected');
+      }
+
+      // Format date as YYYY-MM-DD for repdate parameter
+      final formattedRepDate = DateFormat('yyyy-MM-dd').format(parsedDate);
 
       final prefs = await SharedPreferences.getInstance();
+
+      // Safely get user data
       String userJsonData = prefs.getString('loginData') ?? "{}";
-      Map<String, dynamic> userData = jsonDecode(userJsonData);
-      int userId =
-          prefs.getInt('firstId') ??
-          (userData.isNotEmpty ? userData['LoginId']?.toint() ?? '' : '');
-      String authToken = userData.isNotEmpty
-          ? userData['UserAuthToken']?.toString() ?? ''
-          : '';
+      Map<String, dynamic> userData = {};
+
+      try {
+        userData = jsonDecode(userJsonData);
+      } catch (e) {
+        print("Error parsing user data: $e");
+        userData = {};
+      }
+
+      // Safely get user ID with proper error handling
+      int userId = 0;
+      try {
+        // Try to get from prefs first
+        userId = prefs.getInt('firstId') ?? 0;
+
+        // If not found in prefs, try from userData
+        if (userId == 0 && userData.isNotEmpty) {
+          final loginId = userData['LoginId'];
+          if (loginId != null) {
+            if (loginId is int) {
+              userId = loginId;
+            } else if (loginId is String) {
+              userId = int.tryParse(loginId) ?? 0;
+            } else if (loginId is double) {
+              userId = loginId.toInt();
+            }
+          }
+        }
+
+        // If still 0, set a default or throw error
+        if (userId == 0) {
+          print("Warning: User ID not found, using default");
+          userId = 1; // Default fallback
+        }
+      } catch (e) {
+        print("Error getting user ID: $e");
+        userId = 1; // Default fallback
+      }
+
+      // Safely get auth token
+      String authToken = "";
+      try {
+        final token = userData['UserAuthToken'];
+        if (token != null) {
+          authToken = token.toString();
+        }
+      } catch (e) {
+        print("Error getting auth token: $e");
+      }
 
       // Updated query parameters to match Postman screenshot
       Map<String, String> queryParams = {
-        "repdate": repDate, // Format: YYYY-MM-DD
+        "repdate": formattedRepDate, // Format: YYYY-MM-DD
         "category": category,
         "locationId": locationCode,
       };
 
       Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
-        'AuthToken': authToken,
+        if (authToken.isNotEmpty) 'AuthToken': authToken,
         'registeredBy': userId.toString(),
       };
 
-      final apiResponse = await ApiService().get(
-        ApiEndpoints.imageList,
-        queryParams: queryParams,
-        headers: headers,
-      );
+      print("API Request:");
+      print("Endpoint: ${ApiEndpoints.imageList}");
+      print("Query Params: $queryParams");
+      print("Headers: $headers");
+
+      final apiResponse = await ApiService()
+          .get(
+            ApiEndpoints.imageList,
+            queryParams: queryParams,
+            headers: headers,
+          )
+          .timeout(const Duration(seconds: 30));
 
       if (apiResponse.statusCode == 200) {
         final responseData = apiResponse.responce;
-        print(
-          "77777777777777777777777777777777777777777777777777777777777$responseData",
-        );
+        print("API Response: $responseData");
 
         // Handle different response formats
         List<dynamic> studiesList = [];
 
-        if (responseData is List) {
-          studiesList = responseData;
-        } else if (responseData is Map) {
-          if (responseData.containsKey('data')) {
-            studiesList = responseData['data'] is List
-                ? responseData['data']
-                : [];
-          } else if (responseData.containsKey('studies')) {
-            studiesList = responseData['studies'] is List
-                ? responseData['studies']
-                : [];
-          } else if (responseData.containsKey('imagingList')) {
-            studiesList = responseData['imagingList'] is List
-                ? responseData['imagingList']
-                : [];
-          } else {
-            responseData.forEach((key, value) {
-              if (value is List) {
-                studiesList = value;
-              }
-            });
+        try {
+          if (responseData is List) {
+            studiesList = responseData;
+          } else if (responseData is Map) {
+            if (responseData.containsKey('data')) {
+              studiesList = responseData['data'] is List
+                  ? responseData['data']
+                  : [];
+            } else if (responseData.containsKey('studies')) {
+              studiesList = responseData['studies'] is List
+                  ? responseData['studies']
+                  : [];
+            } else if (responseData.containsKey('imagingList')) {
+              studiesList = responseData['imagingList'] is List
+                  ? responseData['imagingList']
+                  : [];
+            } else {
+              // Try to find any list in the response
+              responseData.forEach((key, value) {
+                if (value is List && studiesList.isEmpty) {
+                  studiesList = value;
+                }
+              });
+            }
           }
+        } catch (e) {
+          print("Error parsing response data: $e");
+          studiesList = [];
         }
 
         final List<Map<String, dynamic>> parsedData = _parseApiResponse(
           studiesList,
         );
 
-        setState(() {
-          _imagingStudies = parsedData;
-          _isLoading = false;
-        });
+        if (mounted) {
+          setState(() {
+            _imagingStudies = parsedData;
+            _isLoading = false;
+          });
+        }
       } else {
         throw Exception('Failed to load data: ${apiResponse.statusCode}');
       }
     } catch (e) {
-      setState(() {
-        _errorMessage = 'Error loading data: $e';
-        _isLoading = false;
-        _imagingStudies = [];
-      });
+      print("Error fetching imaging studies: $e");
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Error loading data: ${e.toString()}';
+          _isLoading = false;
+          _imagingStudies = [];
+        });
+      }
     }
   }
 
   List<Map<String, dynamic>> _parseApiResponse(List<dynamic> apiData) {
     final List<Map<String, dynamic>> data = [];
 
-    for (var item in apiData) {
-      try {
-        final study = {
-          'patientName': item['PatientName']?.toString() ?? 'Unknown Patient',
-          'doctorName':
-              item['RefphysicianName']?.toString() ?? 'Unknown Doctor',
-          'studyType': item['DeptName']?.toString() ?? _selectedCategory,
-          'date': _formatDateForDisplay(item['BillDate'] ?? ''),
-          'amount': item['BilledAmount']?.toString() ?? '0',
-          // Store original data for details view
-          'PatientName': item['PatientName']?.toString() ?? 'Unknown Patient',
-          'ClientName':
-              item['RefphysicianName']?.toString() ?? 'Unknown Doctor',
-          'DeptName': item['DeptName']?.toString() ?? _selectedCategory,
-          'BillDate': item['BillDate']?.toString() ?? '',
-          'BilledAmount': item['BilledAmount']?.toString() ?? '0',
-          'PatientId': item['PatientId']?.toString() ?? '',
-          'BillNo': item['BillNo']?.toString() ?? '',
-          'Age': item['Age']?.toString() ?? '',
-          'Gender': item['Gender']?.toString() ?? '',
-          'ReferredBy': item['ReferredBy']?.toString() ?? '',
-          'StudyDescription': item['StudyDescription']?.toString() ?? '',
-        };
-        data.add(study);
-      } catch (e) {
-        continue;
+    try {
+      for (var item in apiData) {
+        try {
+          if (item is Map<String, dynamic>) {
+            final study = {
+              'patientName': _safeString(
+                item['PatientName'],
+                'Unknown Patient',
+              ),
+              'doctorName': _safeString(
+                item['RefphysicianName'],
+                'Unknown Doctor',
+              ),
+              'studyType': _safeString(item['DeptName'], _selectedCategory),
+              'date': _formatDateForDisplay(item['BillDate'] ?? ''),
+              'amount': _safeString(item['BilledAmount'], '0'),
+              // Store original data for details view
+              'PatientName': _safeString(
+                item['PatientName'],
+                'Unknown Patient',
+              ),
+              'ClientName': _safeString(
+                item['RefphysicianName'],
+                'Unknown Doctor',
+              ),
+              'DeptName': _safeString(item['DeptName'], _selectedCategory),
+              'BillDate': _safeString(item['BillDate'], ''),
+              'BilledAmount': _safeString(item['BilledAmount'], '0'),
+              'PatientId': _safeString(item['PatientId'], ''),
+              'BillNo': _safeString(item['BillNo'], ''),
+              'Age': _safeString(item['Age'], ''),
+              'Gender': _safeString(item['Gender'], ''),
+              'ReferredBy': _safeString(item['ReferredBy'], ''),
+              'StudyDescription': _safeString(item['StudyDescription'], ''),
+            };
+            data.add(study);
+          }
+        } catch (e) {
+          print("Error parsing study item: $e");
+          continue;
+        }
       }
+    } catch (e) {
+      print("Error parsing API response: $e");
     }
 
     return data;
+  }
+
+  String _safeString(dynamic value, String defaultValue) {
+    try {
+      if (value == null) return defaultValue;
+      if (value.toString().trim().isEmpty) return defaultValue;
+      if (value.toString().toLowerCase() == 'null') return defaultValue;
+      return value.toString().trim();
+    } catch (e) {
+      return defaultValue;
+    }
   }
 
   String _formatDateForDisplay(dynamic date) {
     if (date == null || date.toString().isEmpty) return 'Unknown Date';
 
     try {
-      final dateStr = date.toString();
+      final dateStr = date.toString().trim();
+      if (dateStr.isEmpty) return 'Unknown Date';
 
       // Handle the format "03.11.2025" (DD.MM.YYYY)
       if (dateStr.contains('.')) {
@@ -292,8 +457,10 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
           final year = parts[2];
 
           // Create DateTime object and format for display
-          final parsedDate = DateTime.parse('$year-$month-$day');
-          return DateFormat('dd/MMM/yyyy').format(parsedDate);
+          final parsedDate = DateTime.tryParse('$year-$month-$day');
+          if (parsedDate != null) {
+            return DateFormat('dd/MMM/yyyy').format(parsedDate);
+          }
         }
       }
 
@@ -303,6 +470,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
         DateFormat('dd/MM/yyyy'),
         DateFormat('MM/dd/yyyy'),
         DateFormat('dd-MM-yyyy'),
+        DateFormat('yyyy/MM/dd'),
       ];
 
       for (var format in formats) {
@@ -317,11 +485,20 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
       // If it's already in the correct format for display, return as is
       return dateStr;
     } catch (e) {
+      print("Error formatting date: $e");
       return 'Invalid Date';
     }
   }
 
   void _showFilterDialog(BuildContext context) {
+    // Initialize temp variables with current values
+    _tempSelectedLocation = _selectedLocation;
+    _tempSelectedYear = _selectedYear;
+    _tempSelectedMonth = _selectedMonth;
+    _tempSelectedMonthName = _selectedMonthName;
+    _tempSelectedDay = _selectedDay;
+    _tempSelectedCategory = _selectedCategory;
+
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -438,7 +615,12 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                                 setDialogState(() {
                                   _tempSelectedYear = newValue;
                                   // Update days when year changes
-                                  _tempSelectedDay = _getDaysForMonth().first;
+                                  final days = _getDaysForMonth();
+                                  if (!days.contains(_tempSelectedDay)) {
+                                    _tempSelectedDay = days.isNotEmpty
+                                        ? days.first
+                                        : '01';
+                                  }
                                 });
                               }
                             },
@@ -502,7 +684,12 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                                   _tempSelectedMonthName =
                                       selectedMonthData["name"]!;
                                   // Update days when month changes
-                                  _tempSelectedDay = _getDaysForMonth().first;
+                                  final days = _getDaysForMonth();
+                                  if (!days.contains(_tempSelectedDay)) {
+                                    _tempSelectedDay = days.isNotEmpty
+                                        ? days.first
+                                        : '01';
+                                  }
                                 });
                               }
                             },
@@ -703,8 +890,6 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
 
   @override
   Widget build(BuildContext context) {
-    print("999999999999999999999999999999999========================");
-
     return Scaffold(
       backgroundColor: Colors.grey.shade50,
       appBar: AppBar(
@@ -722,13 +907,6 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                 fontWeight: FontWeight.bold,
                 fontSize: 16,
                 color: Colors.deepPurple,
-              ),
-            ),
-            Text(
-              '$_selectedCategory - $_selectedDay $_selectedMonthName $_selectedYear',
-              style: TextStyle(
-                fontSize: 12,
-                color: Colors.deepPurple.withOpacity(0.7),
               ),
             ),
           ],
@@ -987,32 +1165,6 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
         ),
 
         // Filter summary chip
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.deepPurple.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.deepPurple.withOpacity(0.3)),
-                ),
-                child: Text(
-                  '$_selectedLocation • $_selectedDay $_selectedMonthName $_selectedYear • $_selectedCategory',
-                  style: TextStyle(
-                    color: Colors.deepPurple,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
         const SizedBox(height: 8),
 
         // Studies count
@@ -1064,7 +1216,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
             border: Border.all(color: Colors.grey.shade200, width: 1),
           ),
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(14), // Reduced padding
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1110,8 +1262,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-
+                const SizedBox(height: 10), // Reduced spacing
                 // Patient Name
                 Text(
                   study['patientName'],
@@ -1123,18 +1274,19 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: 8),
-
-                // Patient Details Row
-                Row(
+                const SizedBox(height: 6), // Reduced spacing
+                // Patient Details Row - Made more compact
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
                   children: [
                     // Age
                     if ((study['Age']?.toString().isNotEmpty ?? false) &&
                         study['Age'] != '0')
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+                          horizontal: 6,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
                           color: Colors.blue.shade50,
@@ -1142,17 +1294,18 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                           border: Border.all(color: Colors.blue.shade100),
                         ),
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
                               Icons.cake_outlined,
-                              size: 12,
+                              size: 10,
                               color: Colors.blue.shade700,
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 3),
                             Text(
                               '${study['Age']} yrs',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w600,
                                 color: Colors.blue.shade700,
                               ),
@@ -1165,10 +1318,9 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                     if ((study['Gender']?.toString().isNotEmpty ?? false) &&
                         study['Gender'] != 'null')
                       Container(
-                        margin: const EdgeInsets.only(left: 6),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+                          horizontal: 6,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
                           color: Colors.pink.shade50,
@@ -1176,17 +1328,18 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                           border: Border.all(color: Colors.pink.shade100),
                         ),
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
                               Icons.person_outline,
-                              size: 12,
+                              size: 10,
                               color: Colors.pink.shade700,
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 3),
                             Text(
                               study['Gender'] ?? '',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w600,
                                 color: Colors.pink.shade700,
                               ),
@@ -1198,10 +1351,9 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                     // Patient ID
                     if ((study['PatientId']?.toString().isNotEmpty ?? false))
                       Container(
-                        margin: const EdgeInsets.only(left: 6),
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+                          horizontal: 6,
+                          vertical: 3,
                         ),
                         decoration: BoxDecoration(
                           color: Colors.green.shade50,
@@ -1209,17 +1361,18 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                           border: Border.all(color: Colors.green.shade100),
                         ),
                         child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
                               Icons.badge_outlined,
-                              size: 12,
+                              size: 10,
                               color: Colors.green.shade700,
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 3),
                             Text(
                               'ID: ${study['PatientId']}',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w600,
                                 color: Colors.green.shade700,
                               ),
@@ -1229,11 +1382,10 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 12),
-
-                // Doctor and Referral Information
+                const SizedBox(height: 10), // Reduced spacing
+                // Doctor and Referral Information - Made more compact
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(10), // Reduced padding
                   decoration: BoxDecoration(
                     color: Colors.grey.shade50,
                     borderRadius: BorderRadius.circular(10),
@@ -1243,13 +1395,14 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                     children: [
                       // Referring Doctor
                       Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
                             Icons.medical_services_outlined,
-                            size: 14,
+                            size: 12, // Smaller icon
                             color: Colors.deepPurple.shade600,
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6), // Reduced spacing
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1257,7 +1410,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                                 Text(
                                   'Referring Doctor',
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 10, // Smaller font
                                     color: Colors.grey.shade600,
                                     fontWeight: FontWeight.w500,
                                   ),
@@ -1266,7 +1419,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                                 Text(
                                   study['doctorName'],
                                   style: const TextStyle(
-                                    fontSize: 13,
+                                    fontSize: 12, // Smaller font
                                     fontWeight: FontWeight.w700,
                                     color: Colors.black87,
                                   ),
@@ -1278,8 +1431,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                           ),
                         ],
                       ),
-                      const SizedBox(height: 8),
-
+                      const SizedBox(height: 6), // Reduced spacing
                       // Study Description (if available)
                       if ((study['StudyDescription']?.toString().isNotEmpty ??
                               false) &&
@@ -1289,10 +1441,10 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                           children: [
                             Icon(
                               Icons.description_outlined,
-                              size: 14,
+                              size: 12, // Smaller icon
                               color: Colors.orange.shade600,
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 6), // Reduced spacing
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1300,7 +1452,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                                   Text(
                                     'Study Description',
                                     style: TextStyle(
-                                      fontSize: 11,
+                                      fontSize: 10, // Smaller font
                                       color: Colors.grey.shade600,
                                       fontWeight: FontWeight.w500,
                                     ),
@@ -1309,11 +1461,11 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                                   Text(
                                     study['StudyDescription'],
                                     style: TextStyle(
-                                      fontSize: 12,
+                                      fontSize: 11, // Smaller font
                                       fontWeight: FontWeight.w600,
                                       color: Colors.orange.shade700,
                                     ),
-                                    maxLines: 2,
+                                    maxLines: 1, // Reduced to single line
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
@@ -1324,11 +1476,10 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 12),
-
-                // Bottom section with Bill Info and Amount
+                const SizedBox(height: 10), // Reduced spacing
+                // Bottom section with Bill Info and Amount - Made more compact
                 Container(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.all(10), // Reduced padding
                   decoration: BoxDecoration(
                     color: Colors.deepPurple.shade50,
                     borderRadius: BorderRadius.circular(10),
@@ -1344,43 +1495,49 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                             Text(
                               'Bill Information',
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 10, // Smaller font
                                 color: Colors.deepPurple.shade600,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
                             const SizedBox(height: 4),
-                            Row(
+                            Wrap(
+                              spacing: 8,
                               children: [
-                                Icon(
-                                  Icons.calendar_today,
-                                  size: 12,
-                                  color: Colors.deepPurple.shade600,
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.calendar_today,
+                                      size: 10, // Smaller icon
+                                      color: Colors.deepPurple.shade600,
+                                    ),
+                                    const SizedBox(width: 3),
+                                    Text(
+                                      study['date'],
+                                      style: TextStyle(
+                                        fontSize: 10, // Smaller font
+                                        color: Colors.deepPurple.shade700,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  study['date'],
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: Colors.deepPurple.shade700,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
                                 if ((study['BillNo']?.toString().isNotEmpty ??
                                     false))
                                   Row(
+                                    mainAxisSize: MainAxisSize.min,
                                     children: [
                                       Icon(
                                         Icons.receipt_outlined,
-                                        size: 12,
+                                        size: 10, // Smaller icon
                                         color: Colors.deepPurple.shade600,
                                       ),
-                                      const SizedBox(width: 4),
+                                      const SizedBox(width: 3),
                                       Text(
                                         'Bill: ${study['BillNo']}',
                                         style: TextStyle(
-                                          fontSize: 11,
+                                          fontSize: 10, // Smaller font
                                           color: Colors.deepPurple.shade700,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -1393,11 +1550,11 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                         ),
                       ),
 
-                      // Amount
+                      // Amount - Made more compact
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
+                          horizontal: 10, // Reduced padding
+                          vertical: 6, // Reduced padding
                         ),
                         decoration: BoxDecoration(
                           color: Colors.deepPurple.shade600,
@@ -1408,7 +1565,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                             Text(
                               'Amount',
                               style: TextStyle(
-                                fontSize: 10,
+                                fontSize: 9, // Smaller font
                                 color: Colors.white.withOpacity(0.9),
                                 fontWeight: FontWeight.w500,
                               ),
@@ -1417,7 +1574,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                               '₹${study['amount']}',
                               style: const TextStyle(
                                 fontWeight: FontWeight.w900,
-                                fontSize: 16,
+                                fontSize: 14, // Slightly smaller font
                                 color: Colors.white,
                               ),
                             ),

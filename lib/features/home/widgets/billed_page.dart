@@ -106,7 +106,10 @@ class _BilledPageState extends State<BilledPage> {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      String userId = prefs.getInt('firstId').toString();
+      // String userId = prefs.getInt('firstId').toString();
+      int userId = userData["LoginId"];
+
+      print("iiiiiiiiiiiiiiiiiiiddddddddddddddddddddd${userData["LoginId"]}");
       String authToken = (userData.isNotEmpty)
           ? userData['UserAuthToken']?.toString() ?? ''
           : '';
@@ -119,7 +122,7 @@ class _BilledPageState extends State<BilledPage> {
       Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
-        'registeredBy': userId,
+        'registeredBy': userId.toString(),
       };
 
       print('Fetching data from: $endpoint');

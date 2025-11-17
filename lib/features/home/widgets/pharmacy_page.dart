@@ -97,6 +97,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
   }
 
   // Helper method to get short month name from month number
+  // ignore: unused_element
   String _getShortMonthName(String monthNumber) {
     final month = months.firstWhere(
       (m) => m["number"] == monthNumber,

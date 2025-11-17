@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use, unnecessary_null_comparison
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -71,11 +73,15 @@ class _ImagingPageState extends State<ImagingPage> {
 
   // Helper method to get month abbreviation
   String _getMonthAbbreviation(String fullMonthName) {
-    final month = months.firstWhere(
-      (m) => m["name"] == fullMonthName,
-      orElse: () => {"abbr": fullMonthName.substring(0, 3)},
-    );
-    return month["abbr"] ?? fullMonthName.substring(0, 3);
+    try {
+      final month = months.firstWhere(
+        (m) => m["name"] == fullMonthName,
+        orElse: () => {"abbr": fullMonthName.substring(0, 3)},
+      );
+      return month["abbr"] ?? fullMonthName.substring(0, 3);
+    } catch (e) {
+      return fullMonthName.substring(0, 3);
+    }
   }
 
   // Add this to track if the widget is mounted
@@ -86,20 +92,29 @@ class _ImagingPageState extends State<ImagingPage> {
     super.initState();
     _isMounted = true;
 
-    // Generate years from 2025 down to 2014
-    years = List.generate(12, (i) => '${DateTime.now().year - i + 1}');
-    selectedYear = DateFormat('yyyy').format(DateTime.now());
-    selectedMonth = currentMonth;
-    selectedMonthName = currentMonthName;
+    try {
+      // Generate years from current year down to 2014
+      final currentYear = DateTime.now().year;
+      years = List.generate(12, (i) => '${currentYear - i}');
 
-    // Initialize temp variables
-    _tempSelectedLocation = selectedLocation;
-    _tempSelectedYear = selectedYear;
-    _tempSelectedMonth = selectedMonth;
-    _tempSelectedMonthName = selectedMonthName;
+      selectedYear = DateFormat('yyyy').format(DateTime.now());
+      selectedMonth = currentMonth;
+      selectedMonthName = currentMonthName;
 
-    _setupScrollSync();
-    _fetchImagingData();
+      // Initialize temp variables
+      _tempSelectedLocation = selectedLocation;
+      _tempSelectedYear = selectedYear;
+      _tempSelectedMonth = selectedMonth;
+      _tempSelectedMonthName = selectedMonthName;
+
+      _setupScrollSync();
+      _fetchImagingData();
+    } catch (e) {
+      _safeSetState(() {
+        isLoading = false;
+        errorMessage = 'Initialization error: $e';
+      });
+    }
   }
 
   void _setupScrollSync() {
@@ -161,6 +176,52 @@ class _ImagingPageState extends State<ImagingPage> {
     }
   }
 
+  // Safe method to get user ID from shared preferences
+  Future<int> _getUserId() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      // First try to get from firstId
+      final firstId = prefs.getInt('firstId');
+      if (firstId != null) {
+        return firstId;
+      }
+
+      // Then try from loginData
+      final String userJsonData = prefs.getString('loginData') ?? "{}";
+      final Map<String, dynamic> userData = jsonDecode(userJsonData);
+
+      if (userData.isNotEmpty && userData.containsKey('LoginId')) {
+        final loginId = userData['LoginId'];
+        if (loginId is int) return loginId;
+        if (loginId is String) return int.tryParse(loginId) ?? 0;
+      }
+
+      return 0;
+    } catch (e) {
+      print('Error getting user ID: $e');
+      return 0;
+    }
+  }
+
+  // Safe method to get auth token
+  Future<String> _getAuthToken() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final String userJsonData = prefs.getString('loginData') ?? "{}";
+      final Map<String, dynamic> userData = jsonDecode(userJsonData);
+
+      if (userData.isNotEmpty && userData.containsKey('UserAuthToken')) {
+        return userData['UserAuthToken']?.toString() ?? '';
+      }
+
+      return '';
+    } catch (e) {
+      print('Error getting auth token: $e');
+      return '';
+    }
+  }
+
   // Real API method for Imaging Statistics
   Future<void> _fetchImagingData() async {
     _safeSetState(() {
@@ -173,40 +234,38 @@ class _ImagingPageState extends State<ImagingPage> {
       final month = selectedMonth;
       final locationCode = branchLocationMap[selectedLocation] ?? "300300";
 
-      final prefs = await SharedPreferences.getInstance();
-      String userJsonData = prefs.getString('loginData') ?? "{}";
-      Map<String, dynamic> userData = jsonDecode(userJsonData);
-      int userId =
-          prefs.getInt('firstId') ??
-          (userData.isNotEmpty ? userData['LoginId']?.toInt ?? '' : '');
-      String authToken = userData.isNotEmpty
-          ? userData['UserAuthToken']?.toString() ?? ''
-          : '';
+      if (month.isEmpty) {
+        throw Exception('Please select a month');
+      }
 
-      Map<String, String> queryParams = {
+      final userId = await _getUserId();
+      final authToken = await _getAuthToken();
+
+      final Map<String, String> queryParams = {
         "mm": month,
         "yy": year,
         "locationid": locationCode,
       };
-      Map<String, String> headers = {
+
+      final Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
         'registeredBy': userId.toString(),
       };
 
-      final apiResponse = await ApiService().get(
-        ApiEndpoints.imaging,
-        queryParams: queryParams,
-        headers: headers,
-      );
+      print("Fetching imaging data with params: $queryParams");
+
+      final apiResponse = await ApiService()
+          .get(ApiEndpoints.imaging, queryParams: queryParams, headers: headers)
+          .timeout(const Duration(seconds: 30));
 
       print("API Response Status: ${apiResponse.statusCode}");
-      print("API Response Data: ${apiResponse.responce}");
 
       if (apiResponse.statusCode == 200) {
         final List<dynamic> responseData = apiResponse.responce is List
             ? apiResponse.responce
             : [];
+
         print("Parsed response length: ${responseData.length}");
 
         final List<ImagingData> parsedData = _parseApiResponse(responseData);
@@ -226,7 +285,10 @@ class _ImagingPageState extends State<ImagingPage> {
       print('API Error: $e');
       _safeSetState(() {
         isLoading = false;
-        errorMessage = 'Failed to load data. Please try again. Error: $e';
+        errorMessage = 'Failed to load data. Please try again.';
+        if (e is TimeoutException) {
+          errorMessage = 'Request timeout. Please check your connection.';
+        }
         imagingData = [];
       });
     }
@@ -236,229 +298,280 @@ class _ImagingPageState extends State<ImagingPage> {
     final List<ImagingData> data = [];
     print("Parsing API data, items count: ${apiData.length}");
 
-    for (var item in apiData) {
-      try {
-        // Parse the date - handle both "RepDate" format and extract day
-        String repDate = '';
+    try {
+      for (var item in apiData) {
+        try {
+          // Parse the date - handle both "RepDate" format and extract day
+          String repDate = '';
 
-        if (item['RepDate'] != null) {
-          final String fullDate = item['RepDate'].toString();
-          // Extract just the day part from "2025-11-01"
-          if (fullDate.contains('-')) {
-            final parts = fullDate.split('-');
-            if (parts.length >= 3) {
-              repDate = parts[2]; // Get the day part
+          if (item['RepDate'] != null) {
+            final String fullDate = item['RepDate'].toString();
+            // Extract just the day part from "2025-11-01"
+            if (fullDate.contains('-')) {
+              final parts = fullDate.split('-');
+              if (parts.length >= 3) {
+                repDate = parts[2]; // Get the day part
+                // Remove any time part if present
+                if (repDate.contains(' ')) {
+                  repDate = repDate.split(' ')[0];
+                }
+                // Remove leading zeros
+                repDate = int.tryParse(repDate)?.toString() ?? repDate;
+              }
+            } else {
+              repDate = fullDate;
             }
-          } else {
-            repDate = fullDate;
           }
-        }
 
-        // Skip if we couldn't parse a valid day
-        if (repDate.isEmpty || !RegExp(r'^\d{1,2}$').hasMatch(repDate)) {
-          print("Skipping item with invalid date: ${item['RepDate']}");
+          // Skip if we couldn't parse a valid day (1-31)
+          if (repDate.isEmpty ||
+              !RegExp(r'^\d{1,2}$').hasMatch(repDate) ||
+              int.tryParse(repDate) == null ||
+              int.parse(repDate) < 1 ||
+              int.parse(repDate) > 31) {
+            print("Skipping item with invalid date: ${item['RepDate']}");
+            continue;
+          }
+
+          data.add(
+            ImagingData(
+              repDate: repDate,
+              ctCount: _safeParseCount(item['CTCount']),
+              ctAmount: _formatIndianCurrency(_parseAmount(item['CTAmount'])),
+              usgCount: _safeParseCount(item['USGCount']),
+              usgAmount: _formatIndianCurrency(_parseAmount(item['USGAmount'])),
+              mriCount: _safeParseCount(item['MRICount']),
+              mriAmount: _formatIndianCurrency(_parseAmount(item['MRIAmount'])),
+              xrayCount: _safeParseCount(item['XRayCount']),
+              xrayAmount: _formatIndianCurrency(
+                _parseAmount(item['XRayAmount']),
+              ),
+              othersCount: _safeParseCount(item['ImageCount']),
+              othersAmount: _formatIndianCurrency(
+                _parseAmount(item['ImageAmount']),
+              ),
+              totalCount: _safeParseCount(item['TotalCount']),
+              totalAmount: _formatIndianCurrency(
+                _parseAmount(item['TotalAmount']),
+              ),
+              isSummary: false,
+            ),
+          );
+
+          print("Added data for date: $repDate");
+        } catch (e) {
+          print('Error parsing item: $e, item: $item');
           continue;
         }
-
-        data.add(
-          ImagingData(
-            repDate: repDate,
-            ctCount: item['CTCount']?.toString() ?? '0',
-            ctAmount: _formatIndianCurrency(
-              _parseAmount(item['CTAmount'] ?? 0),
-            ),
-            usgCount: item['USGCount']?.toString() ?? '0',
-            usgAmount: _formatIndianCurrency(
-              _parseAmount(item['USGAmount'] ?? 0),
-            ),
-            mriCount: item['MRICount']?.toString() ?? '0',
-            mriAmount: _formatIndianCurrency(
-              _parseAmount(item['MRIAmount'] ?? 0),
-            ),
-            xrayCount: item['XRayCount']?.toString() ?? '0',
-            xrayAmount: _formatIndianCurrency(
-              _parseAmount(item['XRayAmount'] ?? 0),
-            ),
-            othersCount: item['ImageCount']?.toString() ?? '0',
-            othersAmount: _formatIndianCurrency(
-              _parseAmount(item['ImageAmount'] ?? 0),
-            ),
-            totalCount: item['TotalCount']?.toString() ?? '0',
-            totalAmount: _formatIndianCurrency(
-              _parseAmount(item['TotalAmount'] ?? 0),
-            ),
-            isSummary: false,
-          ),
-        );
-
-        print("Added data for date: $repDate");
-      } catch (e) {
-        print('Error parsing item: $e, item: $item');
-        continue;
       }
+
+      // Sort by date (numerically)
+      data.sort((a, b) {
+        final aDate = int.tryParse(a.repDate) ?? 0;
+        final bDate = int.tryParse(b.repDate) ?? 0;
+        return aDate.compareTo(bDate);
+      });
+
+      // Add summary rows if we have data
+      if (data.isNotEmpty) {
+        data.addAll(_calculateSummaryRows(data));
+      }
+
+      print("Final parsed data count: ${data.length}");
+      return data;
+    } catch (e) {
+      print('Error in parseApiResponse: $e');
+      return [];
     }
+  }
 
-    // Sort by date (numerically)
-    data.sort((a, b) => int.parse(a.repDate).compareTo(int.parse(b.repDate)));
-
-    // Add summary rows if we have data
-    if (data.isNotEmpty) {
-      data.addAll(_calculateSummaryRows(data));
+  String _safeParseCount(dynamic count) {
+    try {
+      if (count == null) return '0';
+      if (count is int) return count.toString();
+      if (count is String) {
+        return int.tryParse(count)?.toString() ?? '0';
+      }
+      if (count is double) return count.toInt().toString();
+      return '0';
+    } catch (e) {
+      return '0';
     }
-
-    print("Final parsed data count: ${data.length}");
-    return data;
   }
 
   List<ImagingData> _calculateSummaryRows(List<ImagingData> dailyData) {
-    int totalCtCount = 0;
-    double totalCtAmount = 0;
-    int totalUsgCount = 0;
-    double totalUsgAmount = 0;
-    int totalMriCount = 0;
-    double totalMriAmount = 0;
-    int totalXrayCount = 0;
-    double totalXrayAmount = 0;
-    int totalOthersCount = 0;
-    double totalOthersAmount = 0;
-    int totalAllCount = 0;
-    double totalAllAmount = 0;
+    try {
+      int totalCtCount = 0;
+      double totalCtAmount = 0;
+      int totalUsgCount = 0;
+      double totalUsgAmount = 0;
+      int totalMriCount = 0;
+      double totalMriAmount = 0;
+      int totalXrayCount = 0;
+      double totalXrayAmount = 0;
+      int totalOthersCount = 0;
+      double totalOthersAmount = 0;
+      int totalAllCount = 0;
+      double totalAllAmount = 0;
 
-    for (var data in dailyData) {
-      if (data.isSummary) continue; // Skip existing summary rows
+      for (var data in dailyData) {
+        if (data.isSummary) continue; // Skip existing summary rows
 
-      totalCtCount += int.tryParse(data.ctCount) ?? 0;
-      totalCtAmount += _parseAmountFromFormatted(data.ctAmount);
-      totalUsgCount += int.tryParse(data.usgCount) ?? 0;
-      totalUsgAmount += _parseAmountFromFormatted(data.usgAmount);
-      totalMriCount += int.tryParse(data.mriCount) ?? 0;
-      totalMriAmount += _parseAmountFromFormatted(data.mriAmount);
-      totalXrayCount += int.tryParse(data.xrayCount) ?? 0;
-      totalXrayAmount += _parseAmountFromFormatted(data.xrayAmount);
-      totalOthersCount += int.tryParse(data.othersCount) ?? 0;
-      totalOthersAmount += _parseAmountFromFormatted(data.othersAmount);
-      totalAllCount += int.tryParse(data.totalCount) ?? 0;
-      totalAllAmount += _parseAmountFromFormatted(data.totalAmount);
+        totalCtCount += int.tryParse(data.ctCount) ?? 0;
+        totalCtAmount += _parseAmountFromFormatted(data.ctAmount);
+        totalUsgCount += int.tryParse(data.usgCount) ?? 0;
+        totalUsgAmount += _parseAmountFromFormatted(data.usgAmount);
+        totalMriCount += int.tryParse(data.mriCount) ?? 0;
+        totalMriAmount += _parseAmountFromFormatted(data.mriAmount);
+        totalXrayCount += int.tryParse(data.xrayCount) ?? 0;
+        totalXrayAmount += _parseAmountFromFormatted(data.xrayAmount);
+        totalOthersCount += int.tryParse(data.othersCount) ?? 0;
+        totalOthersAmount += _parseAmountFromFormatted(data.othersAmount);
+        totalAllCount += int.tryParse(data.totalCount) ?? 0;
+        totalAllAmount += _parseAmountFromFormatted(data.totalAmount);
+      }
+
+      final int daysCount = dailyData.where((d) => !d.isSummary).length;
+
+      return [
+        // Total row
+        ImagingData(
+          repDate: "TOT",
+          ctCount: totalCtCount.toString(),
+          ctAmount: _formatIndianCurrency(totalCtAmount),
+          usgCount: totalUsgCount.toString(),
+          usgAmount: _formatIndianCurrency(totalUsgAmount),
+          mriCount: totalMriCount.toString(),
+          mriAmount: _formatIndianCurrency(totalMriAmount),
+          xrayCount: totalXrayCount.toString(),
+          xrayAmount: _formatIndianCurrency(totalXrayAmount),
+          othersCount: totalOthersCount.toString(),
+          othersAmount: _formatIndianCurrency(totalOthersAmount),
+          totalCount: totalAllCount.toString(),
+          totalAmount: _formatIndianCurrency(totalAllAmount),
+          isSummary: true,
+        ),
+        // Average row
+        ImagingData(
+          repDate: "AVG",
+          ctCount: daysCount > 0 ? (totalCtCount ~/ daysCount).toString() : "0",
+          ctAmount: _formatIndianCurrency(
+            daysCount > 0 ? totalCtAmount / daysCount : 0,
+          ),
+          usgCount: daysCount > 0
+              ? (totalUsgCount ~/ daysCount).toString()
+              : "0",
+          usgAmount: _formatIndianCurrency(
+            daysCount > 0 ? totalUsgAmount / daysCount : 0,
+          ),
+          mriCount: daysCount > 0
+              ? (totalMriCount ~/ daysCount).toString()
+              : "0",
+          mriAmount: _formatIndianCurrency(
+            daysCount > 0 ? totalMriAmount / daysCount : 0,
+          ),
+          xrayCount: daysCount > 0
+              ? (totalXrayCount ~/ daysCount).toString()
+              : "0",
+          xrayAmount: _formatIndianCurrency(
+            daysCount > 0 ? totalXrayAmount / daysCount : 0,
+          ),
+          othersCount: daysCount > 0
+              ? (totalOthersCount ~/ daysCount).toString()
+              : "0",
+          othersAmount: _formatIndianCurrency(
+            daysCount > 0 ? totalOthersAmount / daysCount : 0,
+          ),
+          totalCount: daysCount > 0
+              ? (totalAllCount ~/ daysCount).toString()
+              : "0",
+          totalAmount: _formatIndianCurrency(
+            daysCount > 0 ? totalAllAmount / daysCount : 0,
+          ),
+          isSummary: true,
+        ),
+      ];
+    } catch (e) {
+      print('Error calculating summary rows: $e');
+      return [];
     }
-
-    final int daysCount = dailyData.where((d) => !d.isSummary).length;
-
-    return [
-      // Total row
-      ImagingData(
-        repDate: "TOT",
-        ctCount: totalCtCount.toString(),
-        ctAmount: _formatIndianCurrency(totalCtAmount),
-        usgCount: totalUsgCount.toString(),
-        usgAmount: _formatIndianCurrency(totalUsgAmount),
-        mriCount: totalMriCount.toString(),
-        mriAmount: _formatIndianCurrency(totalMriAmount),
-        xrayCount: totalXrayCount.toString(),
-        xrayAmount: _formatIndianCurrency(totalXrayAmount),
-        othersCount: totalOthersCount.toString(),
-        othersAmount: _formatIndianCurrency(totalOthersAmount),
-        totalCount: totalAllCount.toString(),
-        totalAmount: _formatIndianCurrency(totalAllAmount),
-        isSummary: true,
-      ),
-      // Average row
-      ImagingData(
-        repDate: "AVG",
-        ctCount: daysCount > 0 ? (totalCtCount ~/ daysCount).toString() : "0",
-        ctAmount: _formatIndianCurrency(
-          daysCount > 0 ? totalCtAmount / daysCount : 0,
-        ),
-        usgCount: daysCount > 0 ? (totalUsgCount ~/ daysCount).toString() : "0",
-        usgAmount: _formatIndianCurrency(
-          daysCount > 0 ? totalUsgAmount / daysCount : 0,
-        ),
-        mriCount: daysCount > 0 ? (totalMriCount ~/ daysCount).toString() : "0",
-        mriAmount: _formatIndianCurrency(
-          daysCount > 0 ? totalMriAmount / daysCount : 0,
-        ),
-        xrayCount: daysCount > 0
-            ? (totalXrayCount ~/ daysCount).toString()
-            : "0",
-        xrayAmount: _formatIndianCurrency(
-          daysCount > 0 ? totalXrayAmount / daysCount : 0,
-        ),
-        othersCount: daysCount > 0
-            ? (totalOthersCount ~/ daysCount).toString()
-            : "0",
-        othersAmount: _formatIndianCurrency(
-          daysCount > 0 ? totalOthersAmount / daysCount : 0,
-        ),
-        totalCount: daysCount > 0
-            ? (totalAllCount ~/ daysCount).toString()
-            : "0",
-        totalAmount: _formatIndianCurrency(
-          daysCount > 0 ? totalAllAmount / daysCount : 0,
-        ),
-        isSummary: true,
-      ),
-    ];
   }
 
   double _parseAmount(dynamic amount) {
-    if (amount is String) {
-      return double.tryParse(amount.replaceAll(',', '')) ?? 0.0;
-    } else if (amount is int) {
-      return amount.toDouble();
-    } else if (amount is double) {
-      return amount;
+    try {
+      if (amount == null) return 0.0;
+      if (amount is String) {
+        return double.tryParse(amount.replaceAll(',', '')) ?? 0.0;
+      } else if (amount is int) {
+        return amount.toDouble();
+      } else if (amount is double) {
+        return amount;
+      }
+      return 0.0;
+    } catch (e) {
+      return 0.0;
     }
-    return 0.0;
   }
 
   double _parseAmountFromFormatted(String formattedAmount) {
-    if (formattedAmount == '-' || formattedAmount.isEmpty) return 0.0;
-    final cleanAmount = formattedAmount.replaceAll('₹', '').replaceAll(',', '');
-    return double.tryParse(cleanAmount) ?? 0.0;
+    try {
+      if (formattedAmount == '-' || formattedAmount.isEmpty) return 0.0;
+      final cleanAmount = formattedAmount
+          .replaceAll('₹', '')
+          .replaceAll(',', '');
+      return double.tryParse(cleanAmount) ?? 0.0;
+    } catch (e) {
+      return 0.0;
+    }
   }
 
   String _formatIndianCurrency(double amount) {
-    if (amount == 0) return '-';
+    try {
+      if (amount == 0) return '-';
 
-    // Convert to string and split into integer and decimal parts
-    String amountStr = amount.toStringAsFixed(0);
+      // Convert to string and split into integer and decimal parts
+      String amountStr = amount.toStringAsFixed(0);
 
-    // Handle negative numbers
-    bool isNegative = false;
-    if (amountStr.startsWith('-')) {
-      isNegative = true;
-      amountStr = amountStr.substring(1);
-    }
+      // Handle negative numbers
+      bool isNegative = false;
+      if (amountStr.startsWith('-')) {
+        isNegative = true;
+        amountStr = amountStr.substring(1);
+      }
 
-    // Indian numbering system: 4,65,837 format
-    String result = '';
-    int len = amountStr.length;
+      // Indian numbering system: 4,65,837 format
+      String result = '';
+      int len = amountStr.length;
 
-    // Process last 3 digits
-    if (len > 3) {
-      result = ',${amountStr.substring(len - 3)}';
-      len = len - 3;
-    } else {
-      result = amountStr;
-      len = 0;
-    }
-
-    // Process remaining digits in pairs of 2
-    while (len > 0) {
-      if (len > 2) {
-        result = ',${amountStr.substring(len - 2, len)}$result';
-        len = len - 2;
+      // Process last 3 digits
+      if (len > 3) {
+        result = ',${amountStr.substring(len - 3)}';
+        len = len - 3;
       } else {
-        result = amountStr.substring(0, len) + result;
+        result = amountStr;
         len = 0;
       }
-    }
 
-    // Add negative sign if needed
-    if (isNegative) {
-      result = '-$result';
-    }
+      // Process remaining digits in pairs of 2
+      while (len > 0) {
+        if (len > 2) {
+          result = ',${amountStr.substring(len - 2, len)}$result';
+          len = len - 2;
+        } else {
+          result = amountStr.substring(0, len) + result;
+          len = 0;
+        }
+      }
 
-    return result;
+      // Add negative sign if needed
+      if (isNegative) {
+        result = '-$result';
+      }
+
+      return result;
+    } catch (e) {
+      return '-';
+    }
   }
 
   void _showFilterDialog(BuildContext context) {
@@ -731,23 +844,33 @@ class _ImagingPageState extends State<ImagingPage> {
     );
   }
 
-  // NEW METHOD: Handle modality cell tap with proper arguments
+  // Handle modality cell tap with proper arguments
   void _onModalityTap(String modality, String date, BuildContext context) {
     print('Tapped on $modality for date $date');
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => ImagingListScreen(
-          selectedDay: date,
-          selectedLocation: selectedLocation,
-          selectedCategory: modality,
-          selectedYear: selectedYear,
-          selectedMonth: selectedMonth,
-          monthName: selectedMonthName,
+    try {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ImagingListScreen(
+            selectedDay: date,
+            selectedLocation: selectedLocation,
+            selectedCategory: modality,
+            selectedYear: selectedYear,
+            selectedMonth: selectedMonth,
+            monthName: selectedMonthName,
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      print('Error navigating to details: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error opening details: $e'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   @override
@@ -877,7 +1000,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Loading...',
+                  'Loading..',
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -961,8 +1084,17 @@ class _ImagingPageState extends State<ImagingPage> {
             Icon(Icons.inbox_outlined, size: 48, color: Colors.grey.shade400),
             const SizedBox(height: 16),
             Text(
-              'No data available for selected period',
+              'No imaging data available for selected period',
               style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _fetchImagingData,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepPurple,
+                foregroundColor: Colors.white,
+              ),
+              child: Text('Refresh', style: GoogleFonts.poppins(fontSize: 12)),
             ),
           ],
         ),
@@ -1003,7 +1135,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    '$selectedMonthName - $selectedYear', // Now shows "Nov 2025" format
+                    '$selectedMonthName - $selectedYear',
                     style: GoogleFonts.poppins(
                       fontSize: 16,
                       fontWeight: FontWeight.w900,
@@ -1075,8 +1207,8 @@ class _ImagingPageState extends State<ImagingPage> {
   }
 
   Widget _buildHorizontalTable() {
-    final double dateColumnWidth = 90.0; // Increased from 80.0
-    final double modalityColumnWidth = 160.0; // Increased from 140.0
+    final double dateColumnWidth = 90.0;
+    final double modalityColumnWidth = 160.0;
     final double totalWidth = dateColumnWidth + (modalityColumnWidth * 6);
 
     return Row(
@@ -1098,7 +1230,7 @@ class _ImagingPageState extends State<ImagingPage> {
             children: [
               // Fixed Header Row with horizontal scrolling
               Container(
-                height: 60, // Reduced height
+                height: 60,
                 decoration: BoxDecoration(
                   color: Colors.grey.shade100,
                   borderRadius: const BorderRadius.only(
@@ -1142,7 +1274,7 @@ class _ImagingPageState extends State<ImagingPage> {
       children: [
         // Date Header
         Container(
-          height: 60, // Reduced height to match header
+          height: 60,
           width: dateColumnWidth,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           decoration: BoxDecoration(
@@ -1154,7 +1286,7 @@ class _ImagingPageState extends State<ImagingPage> {
               'DATE',
               style: GoogleFonts.poppins(
                 fontWeight: FontWeight.bold,
-                fontSize: 12, // Reduced font size
+                fontSize: 12,
                 color: Colors.black,
               ),
             ),
@@ -1199,7 +1331,7 @@ class _ImagingPageState extends State<ImagingPage> {
                         color: isSummaryRow
                             ? Colors.blue.shade800
                             : Colors.blue.shade700,
-                        fontSize: 12, // Reduced font size
+                        fontSize: 12,
                       ),
                     ),
                   ),
@@ -1238,27 +1370,27 @@ class _ImagingPageState extends State<ImagingPage> {
                 style: GoogleFonts.poppins(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
-                  fontSize: 12, // Reduced font size
+                  fontSize: 12,
                 ),
               ),
-              const SizedBox(height: 4), // Reduced spacing
+              const SizedBox(height: 4),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   Text(
-                    'CNT', // Changed from COUNT to CNT
+                    'CNT',
                     style: GoogleFonts.poppins(
                       fontWeight: FontWeight.bold,
                       color: Colors.black,
-                      fontSize: 12, // Reduced font size
+                      fontSize: 12,
                     ),
                   ),
                   Text(
-                    'AMT', // Changed from AMOUNT to AMT
+                    'AMT',
                     style: GoogleFonts.poppins(
                       fontWeight: FontWeight.bold,
                       color: Colors.black,
-                      fontSize: 12, // Reduced font size
+                      fontSize: 12,
                     ),
                   ),
                 ],
@@ -1283,27 +1415,27 @@ class _ImagingPageState extends State<ImagingPage> {
             style: GoogleFonts.poppins(
               fontWeight: FontWeight.bold,
               color: Colors.black,
-              fontSize: 12, // Reduced font size
+              fontSize: 12,
             ),
           ),
-          const SizedBox(height: 4), // Reduced spacing
+          const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               Text(
-                'CNT', // Changed from COUNT to CNT
+                'CNT',
                 style: GoogleFonts.poppins(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
-                  fontSize: 10, // Reduced font size
+                  fontSize: 10,
                 ),
               ),
               Text(
-                'AMT', // Changed from AMOUNT to AMT
+                'AMT',
                 style: GoogleFonts.poppins(
                   fontWeight: FontWeight.bold,
                   color: Colors.black,
-                  fontSize: 10, // Reduced font size
+                  fontSize: 10,
                 ),
               ),
             ],
@@ -1436,7 +1568,7 @@ class _ImagingPageState extends State<ImagingPage> {
                     color: isSummary
                         ? Colors.blue.shade800
                         : Colors.deepPurple.shade800,
-                    fontSize: 12, // Reduced font size
+                    fontSize: 12,
                   ),
                 ),
               ),
@@ -1453,7 +1585,7 @@ class _ImagingPageState extends State<ImagingPage> {
                   color: isSummary
                       ? Colors.blue.shade800
                       : Colors.deepPurple.shade800,
-                  fontSize: 12, // Reduced font size
+                  fontSize: 12,
                 ),
               ),
             ),
@@ -1488,7 +1620,7 @@ class _ImagingPageState extends State<ImagingPage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '$selectedMonthName - $selectedYear', // Now shows "Nov 2025" format
+                '$selectedMonthName - $selectedYear',
                 style: GoogleFonts.poppins(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,
@@ -1553,7 +1685,7 @@ class _ImagingPageState extends State<ImagingPage> {
               isHorizontalView: false,
               dateScrollController: _dateScrollController,
               dataScrollController: _dataScrollController,
-              onModalityTap: _onModalityTap, // Pass the callback
+              onModalityTap: _onModalityTap,
             ),
           ),
         ),
@@ -1587,7 +1719,7 @@ class ImagingStyleTable extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final double dateColumnWidth = 80.0;
-    final double modalityColumnWidth = 140.0; // Reduced to prevent overflow
+    final double modalityColumnWidth = 140.0;
     final double totalWidth = dateColumnWidth + (modalityColumnWidth * 6);
 
     return Row(
@@ -1708,7 +1840,6 @@ class ImagingStyleTable extends StatelessWidget {
         _buildModalityHeader('MRI', modalityColumnWidth),
         _buildModalityHeader('X-Ray', modalityColumnWidth),
         _buildModalityHeader('OTHERS', modalityColumnWidth),
-        // FIXED: TOT header with CNT/AMT labels like other headers
         Container(
           width: modalityColumnWidth,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),

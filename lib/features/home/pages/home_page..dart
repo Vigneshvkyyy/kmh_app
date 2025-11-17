@@ -575,7 +575,7 @@ class _HomePageState extends State<HomePage> {
                           ),
                           child: Center(
                             child: Icon(
-                              Icons.science,
+                              Icons.bed,
                               color: Colors.white,
                               size: MediaQuery.of(context).size.width * 0.07,
                             ),
