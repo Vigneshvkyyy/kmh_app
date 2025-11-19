@@ -1,13 +1,18 @@
-// ignore_for_file: deprecated_member_use, unnecessary_null_comparison
+// ignore_for_file: unused_field, non_constant_identifier_names, deprecated_member_use, use_build_context_synchronously, avoid_print, unnecessary_brace_in_string_interps, unnecessary_null_comparison
 
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
 import 'dart:convert';
-
-import 'package:kmh_my_app/features/home/widgets/billed_next_page.dart';
+import 'dart:async';
+import 'dart:io';
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:kmh_my_app/features/auth/pages/login.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:kmh_my_app/features/home/widgets/billed_next_page.dart';
+import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 
 class BilledPage extends StatefulWidget {
   final int reporttype;
@@ -26,6 +31,10 @@ class _BilledPageState extends State<BilledPage> {
   List<FinancialData> financialData = [];
   bool isLoading = true;
   String errorMessage = '';
+  bool _sessionExpired = false;
+  bool _appTokenExpired = false;
+  bool _isConnected = true;
+  bool _apiMessageShown = false;
 
   // Scroll controllers for synchronized scrolling
   final ScrollController _monthScrollController = ScrollController();
@@ -49,14 +58,77 @@ class _BilledPageState extends State<BilledPage> {
   String _tempSelectedLocation = "Pallikaranai";
   String _tempSelectedYear = "2025-2026";
 
+  // Timer for session expiry
+  int _countdown = 5;
+  Timer? _countdownTimer;
+
+  // Connectivity
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+
   @override
   void initState() {
     super.initState();
     _currentBottomNavIndex = widget.reporttype;
     years = List.generate(12, (i) => '${2025 - i}-${2026 - i}');
     selectedYear = years[selectedIndex];
+
+    // Initialize connectivity check
+    _initConnectivity();
+
+    // Listen to connectivity changes
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _updateConnectionStatus,
+    );
+
     _setupScrollSync();
     _fetchFinancialData();
+  }
+
+  // -------------------- Connectivity Methods --------------------
+  Future<void> _initConnectivity() async {
+    try {
+      final List<ConnectivityResult> result = await _connectivity
+          .checkConnectivity();
+      await _updateConnectionStatus(result);
+    } catch (e) {
+      _handleError("Couldn't check connectivity status: $e");
+    }
+  }
+
+  Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
+    try {
+      final previouslyConnected = _isConnected;
+
+      // Check if any of the connectivity results indicate a connection
+      final isConnected =
+          results.isNotEmpty &&
+          results.any((result) => result != ConnectivityResult.none);
+
+      if (mounted) {
+        setState(() {
+          _isConnected = isConnected;
+        });
+      }
+
+      // If we just regained connectivity, fetch data immediately
+      if (!previouslyConnected && _isConnected && mounted) {
+        setState(() {
+          errorMessage = ''; // Clear error message
+          isLoading = true; // Show loading
+        });
+        await _fetchFinancialData();
+      }
+      // If we lost connectivity, show error message
+      else if (previouslyConnected && !_isConnected && mounted) {
+        setState(() {
+          errorMessage = 'No internet connection.';
+          isLoading = false;
+        });
+      }
+    } catch (e) {
+      _handleError("Error updating connection status: $e");
+    }
   }
 
   void _setupScrollSync() {
@@ -79,15 +151,41 @@ class _BilledPageState extends State<BilledPage> {
 
   @override
   void dispose() {
+    _countdownTimer?.cancel();
+    _connectivitySubscription?.cancel();
     _monthScrollController.dispose();
     _dataScrollController.dispose();
     super.dispose();
   }
 
   Future<void> _fetchFinancialData() async {
+    // First, check the current connectivity status
+    final connectivityResult = await _connectivity.checkConnectivity();
+    final currentlyConnected =
+        connectivityResult.isNotEmpty &&
+        connectivityResult.any((result) => result != ConnectivityResult.none);
+
+    // Update our connection state with mounted check
+    if (mounted) {
+      setState(() {
+        _isConnected = currentlyConnected;
+      });
+    }
+
+    // Don't try to fetch data if there's no internet connection
+    if (!_isConnected && mounted) {
+      setState(() {
+        isLoading = false;
+        errorMessage = 'No internet connection.';
+      });
+      return;
+    }
+
     setState(() {
       isLoading = true;
       errorMessage = '';
+      _sessionExpired = false;
+      _appTokenExpired = false;
     });
 
     try {
@@ -106,8 +204,17 @@ class _BilledPageState extends State<BilledPage> {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-      // String userId = prefs.getInt('firstId').toString();
-      int userId = userData["LoginId"];
+
+      // FIXED: Proper userId parsing with toString()
+      int userId = prefs.getInt('firstId') ?? 0;
+      if (userId == 0 && userData.isNotEmpty && userData['LoginId'] != null) {
+        final loginId = userData['LoginId'];
+        if (loginId is int) {
+          userId = loginId;
+        } else if (loginId is String) {
+          userId = int.tryParse(loginId) ?? 0;
+        }
+      }
 
       print("iiiiiiiiiiiiiiiiiiiddddddddddddddddddddd${userData["LoginId"]}");
       String authToken = (userData.isNotEmpty)
@@ -141,22 +248,148 @@ class _BilledPageState extends State<BilledPage> {
           apiResponse.responce,
         );
 
-        setState(() {
-          financialData = parsedData;
-          isLoading = false;
-        });
+        if (mounted) {
+          setState(() {
+            financialData = parsedData;
+            isLoading = false;
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            _apiMessageShown = false;
+          });
+        }
+      } else if (apiResponse.statusCode == 204) {
+        if (mounted) {
+          setState(() {
+            financialData = [];
+            isLoading = false;
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            errorMessage = 'No data available for the selected period.';
+          });
+        }
+      } else if (apiResponse.statusCode == 500) {
+        // Handle server error (500)
+        if (mounted) {
+          setState(() {
+            financialData = [];
+            isLoading = false;
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            errorMessage = 'Server error. Please try again later.';
+            _apiMessageShown = false;
+          });
+        }
       } else {
-        throw Exception(
-          'Failed to load data: ${apiResponse.statusCode} - ${apiResponse.responce}',
+        // For 401/403 status codes, check the error message to distinguish between token types
+        final isSessionExpiry =
+            apiResponse.statusCode == 401 || apiResponse.statusCode == 403;
+
+        if (isSessionExpiry) {
+          final responseBody = apiResponse.responce?.toString() ?? '';
+          var errorMessageText = responseBody.toLowerCase();
+
+          // Check if it's app token expiration
+          if (errorMessageText.contains('invalid application token') ||
+              errorMessageText.contains('app token') ||
+              errorMessageText.contains('application token')) {
+            if (mounted) {
+              setState(() {
+                financialData = [];
+                isLoading = false;
+                _appTokenExpired = true;
+                _sessionExpired = false;
+                errorMessage =
+                    'Application token expired. Please update the app.';
+                _apiMessageShown = false;
+              });
+            }
+          } else {
+            // User token expiration
+            if (mounted) {
+              setState(() {
+                financialData = [];
+                isLoading = false;
+                _sessionExpired = true;
+                _appTokenExpired = false;
+                errorMessage =
+                    'Your session has ended. Please sign in again to continue using the app.';
+                _apiMessageShown = false;
+                _countdown = 10;
+              });
+            }
+
+            // Start countdown timer for session expiry
+            _countdownTimer?.cancel();
+            _countdownTimer = Timer.periodic(const Duration(seconds: 1), (
+              timer,
+            ) {
+              if (_countdown > 1) {
+                if (mounted) {
+                  setState(() {
+                    _countdown--;
+                  });
+                }
+              } else {
+                timer.cancel();
+                if (mounted) {
+                  // Navigate to login page
+                  _navigateToLogin();
+                }
+              }
+            });
+          }
+        } else {
+          // For other errors (400, 404, etc.)
+          if (mounted) {
+            setState(() {
+              financialData = [];
+              isLoading = false;
+              _sessionExpired = false;
+              _appTokenExpired = false;
+              errorMessage =
+                  'Error: ${apiResponse.statusCode}. Please try again.';
+            });
+          }
+        }
+      }
+    } on SocketException catch (_) {
+      if (mounted) {
+        setState(() {
+          _isConnected = false;
+          isLoading = false;
+          errorMessage = 'No internet connection.';
+        });
+      }
+    } catch (e) {
+      _handleError("An error occurred while fetching data: ${e.toString()}");
+    }
+  }
+
+  void _handleError(String error) {
+    if (mounted) {
+      setState(() {
+        isLoading = false;
+        _sessionExpired = false;
+        _appTokenExpired = false;
+        errorMessage = error;
+      });
+    }
+  }
+
+  void _navigateToLogin() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+
+      if (mounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => const LoginPage()),
+          (route) => false,
         );
       }
     } catch (e) {
-      print('Error fetching data: $e');
-      setState(() {
-        errorMessage = 'Error loading data: $e';
-        isLoading = false;
-        financialData = [];
-      });
+      _handleError("Error during logout: $e");
     }
   }
 
@@ -170,36 +403,40 @@ class _BilledPageState extends State<BilledPage> {
   }
 
   void _onMonthCellClicked(String month, String year) {
-    final locationCode = locationCodes[selectedLocation] ?? "300300";
+    try {
+      final locationCode = locationCodes[selectedLocation] ?? "300300";
 
-    // Get the correct daily endpoint based on current data type
-    String dailyEndpoint;
-    switch (_dataTypes[_currentBottomNavIndex]) {
-      case 'Billed (Discharged)':
-        dailyEndpoint = 'billed/dayWise/discharged/repMonth/repYear';
-        break;
-      case 'Receipts':
-        dailyEndpoint = 'receipts/dayWise/discharged/repMonth/repYear';
-        break;
-      case 'Billed':
-      default:
-        dailyEndpoint = 'billed/dayWise/repMonth/repYear';
-        break;
-    }
+      // Get the correct daily endpoint based on current data type
+      String dailyEndpoint;
+      switch (_dataTypes[_currentBottomNavIndex]) {
+        case 'Billed (Discharged)':
+          dailyEndpoint = 'billed/dayWise/discharged/repMonth/repYear';
+          break;
+        case 'Receipts':
+          dailyEndpoint = 'receipts/dayWise/discharged/repMonth/repYear';
+          break;
+        case 'Billed':
+        default:
+          dailyEndpoint = 'billed/dayWise/repMonth/repYear';
+          break;
+      }
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => BilledNextPage(
-          selectedMonth: month,
-          selectedYear: year,
-          selectedLocation: selectedLocation,
-          apiEndpoint: dailyEndpoint,
-          dataType: _dataTypes[_currentBottomNavIndex],
-          locationCode: locationCode,
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => BilledNextPage(
+            selectedMonth: month,
+            selectedYear: year,
+            selectedLocation: selectedLocation,
+            apiEndpoint: dailyEndpoint,
+            dataType: _dataTypes[_currentBottomNavIndex],
+            locationCode: locationCode,
+          ),
         ),
-      ),
-    );
+      );
+    } catch (e) {
+      _handleError("Error navigating to details: $e");
+    }
   }
 
   List<FinancialData> _parseApiResponse(dynamic apiData) {
@@ -208,137 +445,145 @@ class _BilledPageState extends State<BilledPage> {
     print('=== START API RESPONSE PARSING ===');
     print('API Response type: ${apiData.runtimeType}');
 
-    if (apiData is List && apiData.isNotEmpty) {
-      final List<FinancialData> monthlyData = [];
-      FinancialData? totalRow;
-      FinancialData? averageRow;
-      FinancialData? projectionRow;
+    try {
+      if (apiData is List && apiData.isNotEmpty) {
+        final List<FinancialData> monthlyData = [];
+        FinancialData? totalRow;
+        FinancialData? averageRow;
+        FinancialData? projectionRow;
 
-      for (var item in apiData) {
-        if (item is Map<String, dynamic>) {
-          print('\n=== PROCESSING ITEM ===');
-          print('ReportMonth: ${item['ReportMonth']}');
-          print('ReportPeriod: ${item['ReportPeriod']}');
+        for (var item in apiData) {
+          if (item is Map<String, dynamic>) {
+            print('\n=== PROCESSING ITEM ===');
+            print('ReportMonth: ${item['ReportMonth']}');
+            print('ReportPeriod: ${item['ReportPeriod']}');
 
-          final reportMonth = item['ReportMonth']?.toString() ?? '';
-          final reportPeriod = item['ReportPeriod']?.toString() ?? '';
+            final reportMonth = item['ReportMonth']?.toString() ?? '';
+            final reportPeriod = item['ReportPeriod']?.toString() ?? '';
 
-          // DEBUG: Print key financial fields
-          print('Billed: ${item['Billed']}');
-          print('Sales: ${item['Sales']}');
-          print('Collection: ${item['Collection']}');
+            // DEBUG: Print key financial fields
+            print('Billed: ${item['Billed']}');
+            print('Sales: ${item['Sales']}');
+            print('Collection: ${item['Collection']}');
 
-          // Parse amounts - use the exact field names from API
-          double credit = _parseAmount(item['Billed'] ?? 0);
-          double cash = _parseAmount(item['Sales'] ?? 0);
-          double total = _parseAmount(item['Collection'] ?? 0);
+            // Parse amounts - use the exact field names from API
+            double credit = _parseAmount(item['Billed'] ?? 0);
+            double cash = _parseAmount(item['Sales'] ?? 0);
+            double total = _parseAmount(item['Collection'] ?? 0);
 
-          print('Parsed values - Credit: $credit, Cash: $cash, Total: $total');
+            print(
+              'Parsed values - Credit: $credit, Cash: $cash, Total: $total',
+            );
 
-          String period = 'UNKNOWN';
+            String period = 'UNKNOWN';
 
-          // FIXED: Handle projection specifically by checking ReportPeriod
-          if (reportPeriod.toUpperCase() == 'PROJECTION') {
-            period = 'PROJECTION';
-            print('✅ Identified as PROJECTION row');
-          } else if (reportPeriod.toUpperCase() == 'TOTAL' ||
-              reportPeriod.toUpperCase() == 'GRAND TOTAL') {
-            period = 'TOTAL';
-            print('Identified as TOTAL row');
-          } else if (reportPeriod.toUpperCase() == 'AVERAGE') {
-            period = 'AVERAGE';
-            print('Identified as AVERAGE row');
-          } else if (reportMonth.isNotEmpty && reportMonth != 'null') {
-            try {
-              final dateTime = DateTime.parse(reportMonth);
-              period = _getMonthName(dateTime.month);
-              print('Identified as monthly data: $period');
-            } catch (e) {
-              print('Error parsing date: $e');
+            // FIXED: Handle projection specifically by checking ReportPeriod
+            if (reportPeriod.toUpperCase() == 'PROJECTION') {
+              period = 'PROJECTION';
+              print('✅ Identified as PROJECTION row');
+            } else if (reportPeriod.toUpperCase() == 'TOTAL' ||
+                reportPeriod.toUpperCase() == 'GRAND TOTAL') {
+              period = 'TOTAL';
+              print('Identified as TOTAL row');
+            } else if (reportPeriod.toUpperCase() == 'AVERAGE') {
+              period = 'AVERAGE';
+              print('Identified as AVERAGE row');
+            } else if (reportMonth.isNotEmpty && reportMonth != 'null') {
+              try {
+                final dateTime = DateTime.parse(reportMonth);
+                period = _getMonthName(dateTime.month);
+                print('Identified as monthly data: $period');
+              } catch (e) {
+                print('Error parsing date: $e');
+                period = _getMonthFromReportPeriod(reportPeriod);
+              }
+            } else if (reportPeriod.isNotEmpty) {
               period = _getMonthFromReportPeriod(reportPeriod);
             }
-          } else if (reportPeriod.isNotEmpty) {
-            period = _getMonthFromReportPeriod(reportPeriod);
-          }
 
-          print('Final period determination: $period');
+            print('Final period determination: $period');
 
-          // FIXED: For projection rows, use current date or a specific date
-          final DateTime dateTime;
-          if (period == 'PROJECTION') {
-            // Use a future date or current date for projection
-            dateTime = DateTime.now().add(
-              Duration(days: 365),
-            ); // Future date for projection
-          } else if (reportMonth.isNotEmpty && reportMonth != 'null') {
-            dateTime = DateTime.parse(reportMonth);
-          } else {
-            dateTime = DateTime.now();
-          }
+            // FIXED: For projection rows, use current date or a specific date
+            final DateTime dateTime;
+            if (period == 'PROJECTION') {
+              // Use a future date or current date for projection
+              dateTime = DateTime.now().add(
+                Duration(days: 365),
+              ); // Future date for projection
+            } else if (reportMonth.isNotEmpty && reportMonth != 'null') {
+              dateTime = DateTime.parse(reportMonth);
+            } else {
+              dateTime = DateTime.now();
+            }
 
-          final financialDataItem = FinancialData(
-            period: period,
-            credit: _formatNumber(credit),
-            cash: _formatNumber(cash),
-            total: _formatNumber(total),
-            rawCredit: credit,
-            rawCash: cash,
-            rawTotal: total,
-            dateTime: dateTime,
-          );
+            final financialDataItem = FinancialData(
+              period: period,
+              credit: _formatNumber(credit),
+              cash: _formatNumber(cash),
+              total: _formatNumber(total),
+              rawCredit: credit,
+              rawCash: cash,
+              rawTotal: total,
+              dateTime: dateTime,
+            );
 
-          if (!_isSummaryPeriod(period)) {
-            monthlyData.add(financialDataItem);
-            print('Added to monthly data');
-          } else {
-            if (period == 'TOTAL') {
-              totalRow = financialDataItem;
-              print('Stored as TOTAL row');
-            } else if (period == 'AVERAGE') {
-              averageRow = financialDataItem;
-              print('Stored as AVERAGE row');
-            } else if (period == 'PROJECTION') {
-              projectionRow = financialDataItem;
-              print('✅ Stored as PROJECTION row');
+            if (!_isSummaryPeriod(period)) {
+              monthlyData.add(financialDataItem);
+              print('Added to monthly data');
+            } else {
+              if (period == 'TOTAL') {
+                totalRow = financialDataItem;
+                print('Stored as TOTAL row');
+              } else if (period == 'AVERAGE') {
+                averageRow = financialDataItem;
+                print('Stored as AVERAGE row');
+              } else if (period == 'PROJECTION') {
+                projectionRow = financialDataItem;
+                print('✅ Stored as PROJECTION row');
+              }
             }
           }
         }
-      }
 
-      // Sort monthly data by date
-      monthlyData.sort((a, b) => a.dateTime.compareTo(b.dateTime));
+        // Sort monthly data by date
+        monthlyData.sort((a, b) => a.dateTime.compareTo(b.dateTime));
 
-      // FIXED: Add all monthly data first, then summary rows in correct order
-      allData.addAll(monthlyData);
+        // FIXED: Add all monthly data first, then summary rows in correct order
+        allData.addAll(monthlyData);
 
-      // Add summary rows if they exist
-      if (totalRow != null) allData.add(totalRow);
-      if (averageRow != null) allData.add(averageRow);
-      if (projectionRow != null) allData.add(projectionRow);
+        // Add summary rows if they exist
+        if (totalRow != null) allData.add(totalRow);
+        if (averageRow != null) allData.add(averageRow);
+        if (projectionRow != null) allData.add(projectionRow);
 
-      print('\n=== FINAL PARSED DATA SUMMARY ===');
-      print('Total items: ${allData.length}');
-      print('Monthly items: ${monthlyData.length}');
-      print('Projection row: ${projectionRow != null ? "EXISTS" : "MISSING"}');
-
-      if (projectionRow != null) {
-        print('✅ Projection Data:');
-        print('   Credit: ${projectionRow.credit}');
-        print('   Cash: ${projectionRow.cash}');
-        print('   Total: ${projectionRow.total}');
+        print('\n=== FINAL PARSED DATA SUMMARY ===');
+        print('Total items: ${allData.length}');
+        print('Monthly items: ${monthlyData.length}');
         print(
-          '   Raw Values - Credit: ${projectionRow.rawCredit}, Cash: ${projectionRow.rawCash}, Total: ${projectionRow.rawTotal}',
+          'Projection row: ${projectionRow != null ? "EXISTS" : "MISSING"}',
         );
-      }
 
-      // Debug: Print all final data
-      for (var data in allData) {
-        print(
-          '${data.period}: Credit=${data.credit}, Cash=${data.cash}, Total=${data.total}',
-        );
+        if (projectionRow != null) {
+          print('✅ Projection Data:');
+          print('   Credit: ${projectionRow.credit}');
+          print('   Cash: ${projectionRow.cash}');
+          print('   Total: ${projectionRow.total}');
+          print(
+            '   Raw Values - Credit: ${projectionRow.rawCredit}, Cash: ${projectionRow.rawCash}, Total: ${projectionRow.rawTotal}',
+          );
+        }
+
+        // Debug: Print all final data
+        for (var data in allData) {
+          print(
+            '${data.period}: Credit=${data.credit}, Cash=${data.cash}, Total=${data.total}',
+          );
+        }
+      } else {
+        print('❌ API data is empty or not a list');
       }
-    } else {
-      print('❌ API data is empty or not a list');
+    } catch (e) {
+      _handleError("Error parsing API response: $e");
     }
 
     print('=== END API RESPONSE PARSING ===');
@@ -393,54 +638,62 @@ class _BilledPageState extends State<BilledPage> {
   }
 
   double _parseAmount(dynamic amount) {
-    if (amount == null) return 0.0;
+    try {
+      if (amount == null) return 0.0;
 
-    if (amount is String) {
-      // Handle null string
-      if (amount == 'null') return 0.0;
+      if (amount is String) {
+        // Handle null string
+        if (amount == 'null') return 0.0;
 
-      // Remove any commas and non-numeric characters except decimal point
-      final cleaned = amount.replaceAll(RegExp(r'[^\d.]'), '');
-      if (cleaned.isEmpty) return 0.0;
+        // Remove any commas and non-numeric characters except decimal point
+        final cleaned = amount.replaceAll(RegExp(r'[^\d.]'), '');
+        if (cleaned.isEmpty) return 0.0;
 
-      final parsed = double.tryParse(cleaned) ?? 0.0;
-      return parsed;
-    } else if (amount is int) {
-      return amount.toDouble();
-    } else if (amount is double) {
-      return amount;
+        final parsed = double.tryParse(cleaned) ?? 0.0;
+        return parsed;
+      } else if (amount is int) {
+        return amount.toDouble();
+      } else if (amount is double) {
+        return amount;
+      }
+      return 0.0;
+    } catch (e) {
+      return 0.0;
     }
-    return 0.0;
   }
 
   String _formatNumber(double amount) {
-    // Format with Indian numbering system (e.g., 4,65,837 instead of 465,837)
-    if (amount == 0) return '0';
+    try {
+      // Format with Indian numbering system (e.g., 4,65,837 instead of 465,837)
+      if (amount == 0) return '0';
 
-    String amountStr = amount.toStringAsFixed(0);
-    String result = '';
+      String amountStr = amount.toStringAsFixed(0);
+      String result = '';
 
-    // Handle the last 3 digits
-    int len = amountStr.length;
-    if (len > 3) {
-      result = amountStr.substring(len - 3);
-      amountStr = amountStr.substring(0, len - 3);
-    } else {
-      return amountStr;
-    }
-
-    // Handle the remaining digits in pairs of 2
-    while (amountStr.isNotEmpty) {
-      if (amountStr.length > 2) {
-        result = '${amountStr.substring(amountStr.length - 2)},$result';
-        amountStr = amountStr.substring(0, amountStr.length - 2);
+      // Handle the last 3 digits
+      int len = amountStr.length;
+      if (len > 3) {
+        result = amountStr.substring(len - 3);
+        amountStr = amountStr.substring(0, len - 3);
       } else {
-        result = '$amountStr,$result';
-        amountStr = '';
+        return amountStr;
       }
-    }
 
-    return result;
+      // Handle the remaining digits in pairs of 2
+      while (amountStr.isNotEmpty) {
+        if (amountStr.length > 2) {
+          result = '${amountStr.substring(amountStr.length - 2)},$result';
+          amountStr = amountStr.substring(0, amountStr.length - 2);
+        } else {
+          result = '$amountStr,$result';
+          amountStr = '';
+        }
+      }
+
+      return result;
+    } catch (e) {
+      return '0';
+    }
   }
 
   String _getMonthName(int month) {
@@ -671,93 +924,230 @@ class _BilledPageState extends State<BilledPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.grey.shade50,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        centerTitle: true,
-        elevation: 4,
-        shadowColor: Colors.deepPurple.withOpacity(0.1),
-        title: Text(
-          _dataTypes[_currentBottomNavIndex],
-          style: GoogleFonts.poppins(
-            fontSize: 16,
-            fontWeight: FontWeight.w600, // Reduced thickness
-            color: Colors.deepPurple,
-          ),
-        ),
-        leading: IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Colors.deepPurple.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: const Icon(
-              Icons.arrow_back,
+    return WillPopScope(
+      onWillPop: () async {
+        if (_sessionExpired || _appTokenExpired) {
+          return false;
+        }
+        return true;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.grey.shade50,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          centerTitle: true,
+          elevation: 4,
+          shadowColor: Colors.deepPurple.withOpacity(0.1),
+          title: Text(
+            _dataTypes[_currentBottomNavIndex],
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.w600, // Reduced thickness
               color: Colors.deepPurple,
-              size: 18,
             ),
           ),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 8),
-            child: IconButton(
-              icon: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.deepPurple.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  isHorizontalView
-                      ? Icons.screen_rotation_outlined
-                      : Icons.screen_rotation_outlined,
-                  color: Colors.deepPurple,
-                  size: 18,
-                ),
-              ),
-              onPressed: () =>
-                  setState(() => isHorizontalView = !isHorizontalView),
-            ),
-          ),
-          Container(
-            margin: const EdgeInsets.only(right: 12),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => _showFilterDialog(context),
+          leading: IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: Colors.deepPurple.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(8),
-                child: Container(
+              ),
+              child: const Icon(
+                Icons.arrow_back,
+                color: Colors.deepPurple,
+                size: 18,
+              ),
+            ),
+            onPressed: _sessionExpired || _appTokenExpired
+                ? null
+                : () => Navigator.of(context).pop(),
+          ),
+          actions: [
+            Container(
+              margin: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                icon: Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
                     color: Colors.deepPurple.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(
-                    Icons.filter_list_rounded,
-                    size: 18,
+                  child: Icon(
+                    isHorizontalView
+                        ? Icons.screen_rotation_outlined
+                        : Icons.screen_rotation_outlined,
                     color: Colors.deepPurple,
+                    size: 18,
+                  ),
+                ),
+                onPressed: _sessionExpired || _appTokenExpired
+                    ? null
+                    : () =>
+                          setState(() => isHorizontalView = !isHorizontalView),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.only(right: 12),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _sessionExpired || _appTokenExpired
+                      ? null
+                      : () => _showFilterDialog(context),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: Colors.deepPurple.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Icon(
+                      Icons.filter_list_rounded,
+                      size: 18,
+                      color: Colors.deepPurple,
+                    ),
                   ),
                 ),
               ),
             ),
+          ],
+        ),
+        body: AnimatedSwitcher(
+          duration: 500.ms,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.1),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
           ),
-        ],
+          child: _appTokenExpired
+              ? _buildAppTokenExpiredUI()
+              : _sessionExpired
+              ? _buildSessionExpiredUI()
+              : !_isConnected
+              ? _buildNoInternetUI()
+              : isLoading
+              ? _buildLoadingState()
+              : errorMessage.isNotEmpty
+              ? _buildErrorState()
+              : financialData.isEmpty
+              ? _buildEmptyState()
+              : isHorizontalView
+              ? _buildHorizontalView()
+              : _buildModernVerticalView(),
+        ),
+        bottomNavigationBar: _buildBottomNavigationBar(),
       ),
-      body: isLoading
-          ? _buildLoadingState()
-          : errorMessage.isNotEmpty
-          ? _buildErrorState()
-          : financialData.isEmpty
-          ? _buildEmptyState()
-          : isHorizontalView
-          ? _buildHorizontalView()
-          : _buildModernVerticalView(),
-      bottomNavigationBar: _buildBottomNavigationBar(),
+    );
+  }
+
+  Widget _buildAppTokenExpiredUI() {
+    return TokenExpiredScreen(
+      message:
+          'Your application is outdated. For continued access, please contact your administrator to install the latest version.',
+      title: 'App Update Required',
+    );
+  }
+
+  Widget _buildSessionExpiredUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildReLoginImage(),
+            const SizedBox(height: 12),
+            Text(
+              "Your session has ended. Please sign in again to continue using the app.",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 20),
+            RichText(
+              text: TextSpan(
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
+                children: [
+                  const TextSpan(
+                    text: "Automatically redirecting to login page in ",
+                  ),
+                  TextSpan(
+                    text: "$_countdown seconds..",
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoInternetUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildNoInternetImage(),
+            const SizedBox(height: 12),
+            Text(
+              "No internet connection",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "Please check your connection and try again",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _fetchFinancialData,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.deepPurple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                elevation: 2,
+              ),
+              child: Text(
+                "Retry",
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -791,7 +1181,7 @@ class _BilledPageState extends State<BilledPage> {
                   'Loading...',
                   style: GoogleFonts.poppins(
                     fontSize: 14,
-                    fontWeight: FontWeight.w500, // Reduced thickness
+                    fontWeight: FontWeight.w500,
                     color: Colors.deepPurple,
                   ),
                 ),
@@ -829,7 +1219,7 @@ class _BilledPageState extends State<BilledPage> {
               style: GoogleFonts.poppins(
                 fontSize: 12,
                 color: Colors.red,
-                fontWeight: FontWeight.w400, // Normal weight
+                fontWeight: FontWeight.w400,
               ),
               textAlign: TextAlign.center,
             ),
@@ -851,7 +1241,7 @@ class _BilledPageState extends State<BilledPage> {
                 'Retry',
                 style: GoogleFonts.poppins(
                   fontSize: 12,
-                  fontWeight: FontWeight.w500, // Reduced thickness
+                  fontWeight: FontWeight.w500,
                 ),
               ),
             ),
@@ -886,7 +1276,7 @@ class _BilledPageState extends State<BilledPage> {
               style: GoogleFonts.poppins(
                 fontSize: 14,
                 color: Colors.grey,
-                fontWeight: FontWeight.w400, // Normal weight
+                fontWeight: FontWeight.w400,
               ),
             ),
           ],
@@ -923,7 +1313,7 @@ class _BilledPageState extends State<BilledPage> {
                       selectedYear,
                       style: GoogleFonts.poppins(
                         fontSize: 16,
-                        fontWeight: FontWeight.w600, // Reduced thickness
+                        fontWeight: FontWeight.w600,
                         color: Colors.white,
                       ),
                     ),
@@ -931,7 +1321,7 @@ class _BilledPageState extends State<BilledPage> {
                       selectedLocation,
                       style: GoogleFonts.poppins(
                         fontSize: 16,
-                        fontWeight: FontWeight.w500, // Reduced thickness
+                        fontWeight: FontWeight.w500,
                         color: Colors.white,
                       ),
                     ),
@@ -968,8 +1358,7 @@ class _BilledPageState extends State<BilledPage> {
                                 child: Text(
                                   'MONTH',
                                   style: GoogleFonts.poppins(
-                                    fontWeight:
-                                        FontWeight.w600, // Reduced thickness
+                                    fontWeight: FontWeight.w600,
                                     fontSize: 12,
                                     color: Colors.black,
                                   ),
@@ -982,8 +1371,7 @@ class _BilledPageState extends State<BilledPage> {
                                 child: Text(
                                   'CREDIT',
                                   style: GoogleFonts.poppins(
-                                    fontWeight:
-                                        FontWeight.w600, // Reduced thickness
+                                    fontWeight: FontWeight.w600,
                                     fontSize: 12,
                                     color: Colors.black,
                                   ),
@@ -996,8 +1384,7 @@ class _BilledPageState extends State<BilledPage> {
                                 child: Text(
                                   'CASH',
                                   style: GoogleFonts.poppins(
-                                    fontWeight:
-                                        FontWeight.w600, // Reduced thickness
+                                    fontWeight: FontWeight.w600,
                                     fontSize: 12,
                                     color: Colors.black,
                                   ),
@@ -1010,8 +1397,7 @@ class _BilledPageState extends State<BilledPage> {
                                 child: Text(
                                   'TOTAL',
                                   style: GoogleFonts.poppins(
-                                    fontWeight:
-                                        FontWeight.w600, // Reduced thickness
+                                    fontWeight: FontWeight.w600,
                                     fontSize: 12,
                                     color: Colors.black,
                                   ),
@@ -1089,8 +1475,7 @@ class _BilledPageState extends State<BilledPage> {
                                                 child: Text(
                                                   data.period,
                                                   style: GoogleFonts.poppins(
-                                                    fontWeight: FontWeight
-                                                        .w600, // Reduced thickness
+                                                    fontWeight: FontWeight.w600,
                                                     fontSize: 11,
                                                     color: Colors.black,
                                                   ),
@@ -1100,8 +1485,7 @@ class _BilledPageState extends State<BilledPage> {
                                           : Text(
                                               data.period,
                                               style: GoogleFonts.poppins(
-                                                fontWeight: FontWeight
-                                                    .w600, // Reduced thickness
+                                                fontWeight: FontWeight.w600,
                                                 fontSize: 11,
                                                 color: isSummaryRow
                                                     ? Colors.deepPurple.shade800
@@ -1116,8 +1500,7 @@ class _BilledPageState extends State<BilledPage> {
                                       child: Text(
                                         data.credit,
                                         style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight
-                                              .w600, // Reduced thickness
+                                          fontWeight: FontWeight.w600,
                                           fontSize: 11,
                                           color: isSummaryRow
                                               ? Colors.deepPurple.shade800
@@ -1132,8 +1515,7 @@ class _BilledPageState extends State<BilledPage> {
                                       child: Text(
                                         data.cash,
                                         style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight
-                                              .w600, // Reduced thickness
+                                          fontWeight: FontWeight.w600,
                                           fontSize: 11,
                                           color: isSummaryRow
                                               ? Colors.deepPurple.shade800
@@ -1148,8 +1530,7 @@ class _BilledPageState extends State<BilledPage> {
                                       child: Text(
                                         data.total,
                                         style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight
-                                              .w600, // Reduced thickness
+                                          fontWeight: FontWeight.w600,
                                           fontSize: 11,
                                           color: isSummaryRow
                                               ? Colors.deepPurple.shade800
@@ -1203,7 +1584,7 @@ class _BilledPageState extends State<BilledPage> {
                 selectedYear,
                 style: GoogleFonts.poppins(
                   fontSize: 18,
-                  fontWeight: FontWeight.w600, // Reduced thickness
+                  fontWeight: FontWeight.w600,
                   color: Colors.white,
                 ),
               ),
@@ -1220,7 +1601,7 @@ class _BilledPageState extends State<BilledPage> {
                   selectedLocation,
                   style: GoogleFonts.poppins(
                     fontSize: 14,
-                    fontWeight: FontWeight.w500, // Reduced thickness
+                    fontWeight: FontWeight.w500,
                     color: Colors.white,
                   ),
                 ),
@@ -1278,7 +1659,7 @@ class _BilledPageState extends State<BilledPage> {
                     child: Text(
                       'MONTH',
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w600, // Reduced thickness
+                        fontWeight: FontWeight.w600,
                         fontSize: 12,
                         color: Colors.black,
                         letterSpacing: 0.5,
@@ -1352,8 +1733,7 @@ class _BilledPageState extends State<BilledPage> {
                                           data.period,
                                           textAlign: TextAlign.center,
                                           style: GoogleFonts.poppins(
-                                            fontWeight: FontWeight
-                                                .w600, // Reduced thickness
+                                            fontWeight: FontWeight.w600,
                                             color: Colors.black,
                                             fontSize: isSummaryRow ? 11 : 10,
                                             letterSpacing: 0.3,
@@ -1364,8 +1744,7 @@ class _BilledPageState extends State<BilledPage> {
                                   : Text(
                                       data.period,
                                       style: GoogleFonts.poppins(
-                                        fontWeight: FontWeight
-                                            .w600, // Reduced thickness
+                                        fontWeight: FontWeight.w600,
                                         color: isSummaryRow
                                             ? Colors.deepPurple.shade800
                                             : Colors.black,
@@ -1472,7 +1851,7 @@ class _BilledPageState extends State<BilledPage> {
       child: Text(
         text,
         style: GoogleFonts.poppins(
-          fontWeight: FontWeight.w600, // Reduced thickness
+          fontWeight: FontWeight.w600,
           fontSize: 12,
           color: Colors.black,
           letterSpacing: 0.5,
@@ -1493,7 +1872,7 @@ class _BilledPageState extends State<BilledPage> {
       child: Text(
         text,
         style: GoogleFonts.poppins(
-          fontWeight: FontWeight.w600, // Reduced thickness
+          fontWeight: FontWeight.w600,
           color: isSummary ? Colors.deepPurple.shade800 : textColor,
           fontSize: 10,
           letterSpacing: 0.1,
@@ -1544,7 +1923,9 @@ class _BilledPageState extends State<BilledPage> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () => _onBottomNavItemTapped(index),
+          onTap: _sessionExpired || _appTokenExpired
+              ? null
+              : () => _onBottomNavItemTapped(index),
           borderRadius: BorderRadius.circular(12),
           child: Container(
             decoration: BoxDecoration(
@@ -1581,7 +1962,7 @@ class _BilledPageState extends State<BilledPage> {
                   label,
                   style: GoogleFonts.poppins(
                     fontSize: 10,
-                    fontWeight: FontWeight.w500, // Reduced thickness
+                    fontWeight: FontWeight.w500,
                     color: isSelected
                         ? Colors.deepPurple
                         : Colors.grey.shade700,
@@ -1590,6 +1971,28 @@ class _BilledPageState extends State<BilledPage> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+
+  // Image methods
+  Widget _buildReLoginImage() {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.35,
+      width: MediaQuery.of(context).size.width,
+      child: Image.asset("assets/images/re-login.jpg"),
+    );
+  }
+
+  Widget _buildNoInternetImage() {
+    return Center(
+      child: SizedBox(
+        child: Image.asset(
+          "assets/images/no-internet.jpg",
+          height: 200,
+          width: 200,
+          fit: BoxFit.contain,
         ),
       ),
     );

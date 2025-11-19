@@ -1205,7 +1205,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '$selectedMonth $selectedYear',
+                      '$selectedMonth - $selectedYear',
                       style: GoogleFonts.poppins(
                         fontSize: 16,
                         fontWeight: FontWeight.w900,
@@ -1640,7 +1640,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '$selectedMonth $selectedYear',
+                '$selectedMonth - $selectedYear',
                 style: GoogleFonts.poppins(
                   fontSize: 18,
                   fontWeight: FontWeight.w900,

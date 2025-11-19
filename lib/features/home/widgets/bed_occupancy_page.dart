@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'dart:math';
 
 import 'package:flutter/material.dart';
@@ -5,6 +7,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 class BedOccupancyScreen extends StatefulWidget {
+  const BedOccupancyScreen({super.key});
+
   @override
   _BedOccupancyScreenState createState() => _BedOccupancyScreenState();
 }
@@ -12,20 +16,19 @@ class BedOccupancyScreen extends StatefulWidget {
 class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
   // Enhanced Color Scheme
   final Color _primaryColor = Colors.deepPurple;
-  final Color _headerBackgroundColor = Colors.deepPurple;
-  final Color _headerTextColor = Colors.white;
   final Color _rowBackgroundEven = Colors.white;
   final Color _rowBackgroundOdd = Colors.grey.shade50;
   final Color _summaryBackgroundColor = Colors.deepPurple.withOpacity(0.08);
   final Color _borderColor = Colors.grey.shade300;
   final Color _tableHeaderBackground = Colors.grey.shade100;
   final Color _summaryCardColor = Colors.deepPurple;
-  final Color _vacantCardColor = Colors.green;
+  final Color _vacantCardColor = Colors.blue; // Changed to blue
   final Color _dataTextColor = Colors.black87;
   final Color _summaryTextColor = Colors.deepPurple;
-  final Color _occupiedColor = Colors.orange;
-  final Color _vacantColor = Colors.green;
-  final Color _chartColor = Colors.blue;
+  final Color _occupiedColor = Colors.red; // Changed to red
+  final Color _vacantColor = Colors.blue; // Changed to blue
+  final Color _cashColor = Colors.green; // Changed to green
+  final Color _creditColor = Colors.orange; // Changed to orange
 
   // Filter variables
   String selectedLocation = "Pallikaranai";
@@ -37,25 +40,25 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
   String _tempSelectedLocation = "Pallikaranai";
   String _tempSelectedYear = "2025";
 
-  // Sample data - replace with your API data
+  // Sample data - updated with actual data from images
   List<BedData> bedData = [
     BedData(
       roomType: 'A/C',
-      mainO: 22,
-      mainV: 1,
-      newO: 90,
-      newV: 3,
+      mainO: 17,
+      mainV: 6,
+      newO: 72,
+      newV: 21,
       total: 116,
-      occupancyRate: 94,
+      occupancyRate: 77,
     ),
     BedData(
       roomType: 'CTICU',
-      mainO: 1,
-      mainV: 1,
+      mainO: 0,
+      mainV: 2,
       newO: 0,
       newV: 0,
       total: 2,
-      occupancyRate: 100,
+      occupancyRate: 0,
     ),
     BedData(
       roomType: 'DELUXE',
@@ -68,19 +71,19 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
     ),
     BedData(
       roomType: 'GW A/C',
-      mainO: 4,
-      mainV: 4,
-      newO: 15,
-      newV: 4,
+      mainO: 0,
+      mainV: 8,
+      newO: 12,
+      newV: 7,
       total: 27,
-      occupancyRate: 81,
+      occupancyRate: 44,
     ),
     BedData(
       roomType: 'ICU',
       mainO: 0,
       mainV: 0,
-      newO: 17,
-      newV: 3,
+      newO: 20,
+      newV: 0,
       total: 20,
       occupancyRate: 100,
     ),
@@ -113,48 +116,48 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
     ),
     BedData(
       roomType: 'NON A/C',
-      mainO: 7,
-      mainV: 0,
+      mainO: 6,
+      mainV: 1,
       newO: 1,
       newV: 0,
       total: 8,
-      occupancyRate: 100,
+      occupancyRate: 88,
     ),
     BedData(
       roomType: 'OT RECOVERY',
       mainO: 1,
       mainV: 4,
-      newO: 3,
-      newV: 1,
+      newO: 0,
+      newV: 4,
       total: 9,
-      occupancyRate: 44,
+      occupancyRate: 11,
     ),
     BedData(
       roomType: 'PICU',
       mainO: 0,
       mainV: 0,
-      newO: 3,
-      newV: 6,
+      newO: 5,
+      newV: 4,
       total: 9,
-      occupancyRate: 33,
+      occupancyRate: 56,
     ),
     BedData(
       roomType: 'SD ICU',
       mainO: 0,
       mainV: 0,
-      newO: 13,
-      newV: 1,
+      newO: 11,
+      newV: 3,
       total: 14,
-      occupancyRate: 93,
+      occupancyRate: 79,
     ),
     BedData(
       roomType: 'SUPER DELUXE',
       mainO: 1,
       mainV: 0,
-      newO: 6,
+      newO: 7,
       newV: 2,
-      total: 9,
-      occupancyRate: 78,
+      total: 10,
+      occupancyRate: 80,
     ),
     BedData(
       roomType: 'TRANSPLANT ICU',
@@ -166,159 +169,6 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
       occupancyRate: 0,
     ),
   ];
-
-  // Training Load Data for different time periods
-  final Map<String, List<TrainingData>> trainingData = {
-    'Weekly': [
-      TrainingData(
-        date: '17/10',
-        load: 1200,
-        total: 100,
-        occupied: 76,
-        vacant: 24,
-      ),
-      TrainingData(
-        date: '23/10',
-        load: 1400,
-        total: 105,
-        occupied: 80,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '30/10',
-        load: 1100,
-        total: 95,
-        occupied: 70,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '06/11',
-        load: 1800,
-        total: 120,
-        occupied: 95,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '13/11',
-        load: 1598,
-        total: 100,
-        occupied: 76,
-        vacant: 24,
-      ),
-    ],
-    '1 Month': [
-      TrainingData(
-        date: '01/10',
-        load: 1000,
-        total: 90,
-        occupied: 65,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '08/10',
-        load: 1300,
-        total: 95,
-        occupied: 70,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '15/10',
-        load: 1200,
-        total: 100,
-        occupied: 75,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '22/10',
-        load: 1400,
-        total: 105,
-        occupied: 80,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '29/10',
-        load: 1100,
-        total: 95,
-        occupied: 70,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '05/11',
-        load: 1800,
-        total: 120,
-        occupied: 95,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '13/11',
-        load: 1598,
-        total: 100,
-        occupied: 76,
-        vacant: 24,
-      ),
-    ],
-    '3 Months': [
-      TrainingData(
-        date: '01/08',
-        load: 900,
-        total: 80,
-        occupied: 55,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '15/08',
-        load: 1100,
-        total: 85,
-        occupied: 60,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '01/09',
-        load: 1000,
-        total: 90,
-        occupied: 65,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '15/09',
-        load: 1300,
-        total: 95,
-        occupied: 70,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '01/10',
-        load: 1200,
-        total: 100,
-        occupied: 75,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '15/10',
-        load: 1400,
-        total: 105,
-        occupied: 80,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '01/11',
-        load: 1800,
-        total: 120,
-        occupied: 95,
-        vacant: 25,
-      ),
-      TrainingData(
-        date: '13/11',
-        load: 1598,
-        total: 100,
-        occupied: 76,
-        vacant: 24,
-      ),
-    ],
-  };
-
-  int _selectedTab = 0;
-  String _selectedTrainingPeriod = 'Weekly';
 
   @override
   void initState() {
@@ -495,8 +345,6 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                 selectedYear = _tempSelectedYear;
                               });
                               Navigator.of(context).pop();
-                              // Here you would typically fetch new data based on filters
-                              // _fetchBedOccupancyData();
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: _primaryColor,
@@ -526,7 +374,10 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
           );
         },
       ),
-    );
+    ).then((_) {
+      // This ensures the UI updates when the dialog closes
+      setState(() {});
+    });
   }
 
   @override
@@ -540,7 +391,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
         elevation: 4,
         shadowColor: _primaryColor.withOpacity(0.1),
         title: Text(
-          _selectedTab == 0 ? 'Bed Occupancy' : 'Training Load',
+          'Bed Occupancy',
           style: GoogleFonts.poppins(
             fontSize: 16,
             fontWeight: FontWeight.bold,
@@ -585,187 +436,93 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
       ),
       body: Column(
         children: [
-          // Tab Bar
+          // Filter Info - Fixed to always show current year and location
           Container(
-            margin: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(16),
+            margin: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.grey.shade100,
+              gradient: LinearGradient(
+                colors: [_primaryColor, _primaryColor.withOpacity(0.8)],
+              ),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
-              children: [
-                Expanded(child: _buildTabButton('Bed Occupancy', 0)),
-                Expanded(child: _buildTabButton('Training Load', 1)),
-              ],
-            ),
-          ),
-          // Filter Info
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16.0),
-            child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _primaryColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    selectedLocation,
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _primaryColor,
-                    ),
+                Text(
+                  selectedYear,
+                  style: GoogleFonts.poppins(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w900,
+                    color: Colors.white,
                   ),
                 ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _primaryColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    selectedYear,
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: _primaryColor,
-                    ),
+                Text(
+                  selectedLocation,
+                  style: GoogleFonts.poppins(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.white,
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 8),
-          Expanded(
-            child: _selectedTab == 0
-                ? _buildBedOccupancyWithTable()
-                : _buildTrainingLoad(),
-          ),
+          Expanded(child: _buildBedOccupancyWithTable()),
         ],
       ),
     );
   }
 
-  Widget _buildTabButton(String title, int index) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () {
-          setState(() {
-            _selectedTab = index;
-          });
-        },
-        borderRadius: BorderRadius.circular(12),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: _selectedTab == index ? _primaryColor : Colors.transparent,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            title,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.poppins(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              color: _selectedTab == index
-                  ? Colors.white
-                  : Colors.grey.shade700,
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildBedOccupancyWithTable() {
+    // Sort bed data by occupied count (highest first) and take top 5
+    List<BedData> sortedByOccupied = List.from(bedData)
+      ..sort((a, b) {
+        final totalOccupiedA = a.mainO + a.newO;
+        final totalOccupiedB = b.mainO + b.newO;
+        return totalOccupiedB.compareTo(totalOccupiedA);
+      });
+
+    List<BedData> topOccupancy = sortedByOccupied.take(5).toList();
+
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
           children: [
-            // Header with Time
-            Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.grey.withOpacity(0.1),
-                    blurRadius: 8,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'BED OCCUPANCY STATUS',
-                    style: GoogleFonts.poppins(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                      color: _primaryColor,
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _primaryColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      '13 Nov 2025',
-                      style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: _primaryColor,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            // Percentage Circle Chart
+            _buildHalfPieChartWithCashCredit(),
 
-            // Summary Cards
+            const SizedBox(height: 20),
+
+            // Summary Cards with Percentages
             Row(
               children: [
                 Expanded(
-                  child: _buildSummaryCard(
+                  child: _buildSummaryCardWithPercentage(
                     title: 'TOTAL',
-                    value: '100',
-                    color: Colors.blueAccent,
+                    value: '232',
+                    percentage: '100%',
+                    color: Colors.deepPurple,
                   ),
                 ),
                 const SizedBox(width: 12),
-
                 Expanded(
-                  child: _buildSummaryCard(
+                  child: _buildSummaryCardWithPercentage(
                     title: 'OCCUPIED',
-                    value: '76',
-                    color: _summaryCardColor,
+                    value: '159',
+                    percentage: '68.5%',
+                    color: Colors.red,
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: _buildSummaryCard(
-                    title: 'VOCANT',
-                    value: '24',
+                  child: _buildSummaryCardWithPercentage(
+                    title: 'VACANT',
+                    value: '73',
+                    percentage: '31.5%',
                     color: _vacantCardColor,
                   ),
                 ),
@@ -774,8 +531,8 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
 
             const SizedBox(height: 20),
 
-            // Room Type Cards (Similar to image)
-            _buildRoomTypeCards(),
+            // Occupancy & Vacant Rooms Container
+            _buildOccupancyVacantSection(topOccupancy),
 
             const SizedBox(height: 20),
 
@@ -1108,17 +865,13 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         ],
                       ),
                     );
-                  }).toList(),
+                  }),
 
-                  // Grand Total Row
+                  // Grand Total Row - FIXED VALUES
                   Container(
                     decoration: BoxDecoration(
                       color: _summaryBackgroundColor,
                       border: Border(top: BorderSide(color: _borderColor)),
-                      borderRadius: const BorderRadius.only(
-                        bottomLeft: Radius.circular(16),
-                        bottomRight: Radius.circular(16),
-                      ),
                     ),
                     child: Row(
                       children: [
@@ -1160,7 +913,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                 Expanded(
                                   child: Center(
                                     child: Text(
-                                      '37',
+                                      '26', // Main O
                                       style: GoogleFonts.poppins(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 12,
@@ -1172,7 +925,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                 Expanded(
                                   child: Center(
                                     child: Text(
-                                      '10',
+                                      '21', // Main V
                                       style: GoogleFonts.poppins(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 12,
@@ -1200,7 +953,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                 Expanded(
                                   child: Center(
                                     child: Text(
-                                      '153',
+                                      '133', // New O
                                       style: GoogleFonts.poppins(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 12,
@@ -1212,7 +965,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                 Expanded(
                                   child: Center(
                                     child: Text(
-                                      '31',
+                                      '52', // New V
                                       style: GoogleFonts.poppins(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 12,
@@ -1233,7 +986,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                               horizontal: 12,
                             ),
                             child: Text(
-                              '231',
+                              '232', // Total
                               textAlign: TextAlign.center,
                               style: GoogleFonts.poppins(
                                 fontWeight: FontWeight.bold,
@@ -1246,6 +999,285 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                       ],
                     ),
                   ),
+
+                  // Additional Summary Rows - FIXED VALUES with proper CASH # and CREDIT # formatting
+                  _buildAdditionalSummaryRow('OCCUPIED', '159', _occupiedColor),
+
+                  // CASH # Row - Special formatting as per image
+                  Container(
+                    decoration: BoxDecoration(
+                      color: _cashColor.withOpacity(0.1),
+                      border: Border(top: BorderSide(color: _borderColor)),
+                    ),
+                    child: Row(
+                      children: [
+                        // Room Type Column
+                        Expanded(
+                          flex: 2,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                              horizontal: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                right: BorderSide(color: _borderColor),
+                              ),
+                            ),
+                            child: Text(
+                              'CASH #',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: _cashColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Main Section Data - Only show O values
+                        Expanded(
+                          flex: 2,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                right: BorderSide(color: _borderColor),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      '7', // Main O for CASH
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: _cashColor,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      '', // Empty for V
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: _cashColor,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // New Section Data - Only show O values
+                        Expanded(
+                          flex: 2,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                right: BorderSide(color: _borderColor),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      '46', // New O for CASH
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: _cashColor,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      '', // Empty for V
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: _cashColor,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // Total Column
+                        Expanded(
+                          flex: 1,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                              horizontal: 12,
+                            ),
+                            child: Text(
+                              '53',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: _cashColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // CREDIT # Row - Special formatting as per image
+                  Container(
+                    decoration: BoxDecoration(
+                      color: _creditColor.withOpacity(0.1),
+                      border: Border(top: BorderSide(color: _borderColor)),
+                    ),
+                    child: Row(
+                      children: [
+                        // Room Type Column
+                        Expanded(
+                          flex: 2,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                              horizontal: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                right: BorderSide(color: _borderColor),
+                              ),
+                            ),
+                            child: Text(
+                              'CREDIT #',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: _creditColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                        // Main Section Data - Only show O values
+                        Expanded(
+                          flex: 2,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                right: BorderSide(color: _borderColor),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      '19', // Main O for CREDIT
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: _creditColor,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      '', // Empty for V
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: _creditColor,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // New Section Data - Only show O values
+                        Expanded(
+                          flex: 2,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            decoration: BoxDecoration(
+                              border: Border(
+                                right: BorderSide(color: _borderColor),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                              children: [
+                                Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      '87', // New O for CREDIT
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: _creditColor,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Center(
+                                    child: Text(
+                                      '', // Empty for V
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                        color: _creditColor,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // Total Column
+                        Expanded(
+                          flex: 1,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                              horizontal: 12,
+                            ),
+                            child: Text(
+                              '106',
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: _creditColor,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  _buildAdditionalSummaryRow('VACANT', '73', _vacantColor),
                 ],
               ),
             ),
@@ -1257,253 +1289,210 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
     );
   }
 
-  Widget _buildRoomTypeCards() {
-    // Get the first few room types for the cards (similar to the image)
-    final List<BedData> cardData = bedData.take(4).toList();
+  Widget _buildAdditionalSummaryRow(String title, String value, Color color) {
+    return Container(
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        border: Border(top: BorderSide(color: _borderColor)),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+              decoration: BoxDecoration(
+                border: Border(right: BorderSide(color: _borderColor)),
+              ),
+              child: Text(
+                title,
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            flex: 1,
+            child: Container(
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+              child: Text(
+                value,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-    return Column(
+  Widget _buildHalfPieChartWithCashCredit() {
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withOpacity(0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          Text(
+            'Bed Occupancy Overview',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: _primaryColor,
+            ),
+          ),
+          const SizedBox(height: 20),
+          SizedBox(
+            height: 220,
+            child: Stack(
+              alignment: Alignment.center,
+              children: [
+                // Half pie chart (180 degrees) with 4 sections
+                SizedBox(
+                  height: 200,
+                  width: 200,
+                  child: PieChart(
+                    PieChartData(
+                      sectionsSpace: 1,
+                      centerSpaceRadius: 70,
+                      startDegreeOffset: 180, // Start from left for half circle
+                      sections: [
+                        // Cash - Green
+                        PieChartSectionData(
+                          color: _cashColor,
+                          value: 22.8, // 53/232 * 100
+                          radius: 60,
+                          title: '',
+                        ),
+                        // Credit - Orange
+                        PieChartSectionData(
+                          color: _creditColor,
+                          value: 45.7, // 106/232 * 100
+                          radius: 60,
+                          title: '',
+                        ),
+                        // Vacant - Blue
+                        PieChartSectionData(
+                          color: _vacantColor,
+                          value: 31.5, // 73/232 * 100
+                          radius: 60,
+                          title: '',
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                // Center text
+                Positioned(
+                  bottom: 60,
+                  child: Column(
+                    children: [
+                      Text(
+                        'TOTAL',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                      Text(
+                        '232',
+                        style: GoogleFonts.poppins(
+                          fontSize: 24,
+                          fontWeight: FontWeight.bold,
+                          color: _primaryColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          // Enhanced Legend with Cash and Credit
+          Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildLegendItem(_cashColor, 'CASH #', '53'),
+                  _buildLegendItem(_creditColor, 'CREDIT #', '106'),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildLegendItem(_occupiedColor, 'OCCUPIED', '159'),
+                  _buildLegendItem(_vacantColor, 'VACANT', '73'),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLegendItem(Color color, String title, String value) {
+    return Row(
       children: [
-        // First Row of Cards
-        Row(
-          children: [
-            Expanded(child: _buildRoomTypeCard(cardData[0])),
-            const SizedBox(width: 12),
-            Expanded(child: _buildRoomTypeCard(cardData[1])),
-          ],
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(3),
+          ),
         ),
-        const SizedBox(height: 12),
-        // Second Row of Cards
-        Row(
+        const SizedBox(width: 8),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(child: _buildRoomTypeCard(cardData[2])),
-            const SizedBox(width: 12),
-            Expanded(child: _buildRoomTypeCard(cardData[3])),
+            Text(
+              title,
+              style: GoogleFonts.poppins(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: Colors.grey.shade600,
+              ),
+            ),
+            Text(
+              value,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
+            ),
           ],
         ),
       ],
     );
   }
 
-  Widget _buildRoomTypeCard(BedData data) {
-    return Container(
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.grey.withOpacity(0.1),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Room Type Title
-            Text(
-              data.roomType,
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: _primaryColor,
-              ),
-            ),
-            const SizedBox(height: 8),
-
-            // Occupancy Rate
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: _primaryColor.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Text(
-                'Occupancy: ${data.occupancyRate}%',
-                style: GoogleFonts.poppins(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: _primaryColor,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
-
-            // Data Table
-            Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                border: Border.all(color: _borderColor),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Column(
-                children: [
-                  // Header Row
-                  Container(
-                    decoration: BoxDecoration(
-                      color: _tableHeaderBackground,
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(8),
-                        topRight: Radius.circular(8),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            decoration: BoxDecoration(
-                              border: Border(
-                                right: BorderSide(color: _borderColor),
-                              ),
-                            ),
-                            child: Center(
-                              child: Text(
-                                'Occupied',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            decoration: BoxDecoration(
-                              border: Border(
-                                right: BorderSide(color: _borderColor),
-                              ),
-                            ),
-                            child: Center(
-                              child: Text(
-                                'New',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                        Expanded(
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(vertical: 8),
-                            child: Center(
-                              child: Text(
-                                'Vacant',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.black87,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // Data Row
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              right: BorderSide(color: _borderColor),
-                            ),
-                          ),
-                          child: Center(
-                            child: Text(
-                              '${data.mainO + data.newO}',
-                              style: GoogleFonts.poppins(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: _occupiedColor,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              right: BorderSide(color: _borderColor),
-                            ),
-                          ),
-                          child: Center(
-                            child: Text(
-                              '${data.newO}',
-                              style: GoogleFonts.poppins(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: Colors.blue,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      Expanded(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 10),
-                          child: Center(
-                            child: Text(
-                              '${data.mainV + data.newV}',
-                              style: GoogleFonts.poppins(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: _vacantColor,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            // Total Beds
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: _summaryBackgroundColor,
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Center(
-                child: Text(
-                  'Total Beds: ${data.total}',
-                  style: GoogleFonts.poppins(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: _summaryTextColor,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSummaryCard({
+  Widget _buildSummaryCardWithPercentage({
     required String title,
     required String value,
+    required String percentage,
     required Color color,
   }) {
     return Container(
@@ -1522,7 +1511,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
           ),
         ],
       ),
-      padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+      padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
       child: Column(
         children: [
           Text(
@@ -1542,561 +1531,200 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
               fontWeight: FontWeight.w900,
             ),
           ),
+          const SizedBox(height: 4),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.2),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              percentage,
+              style: GoogleFonts.poppins(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
         ],
       ),
     );
   }
 
-  Widget _buildTrainingLoad() {
-    final currentData = trainingData[_selectedTrainingPeriod]!;
-    final currentTrainingData = currentData.last; // Get latest data for gauge
-    final minLoad = currentData
-        .map((e) => e.load)
-        .reduce((a, b) => a < b ? a : b);
-    final maxLoad = currentData
-        .map((e) => e.load)
-        .reduce((a, b) => a > b ? a : b);
+  Widget _buildOccupancyVacantSection(List<BedData> occupancyData) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.grey.withOpacity(0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Occupancy & Vacant Header
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: _primaryColor.withOpacity(0.1),
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(16),
+                topRight: Radius.circular(16),
+              ),
+            ),
+            child: Text(
+              'Occupancy & Vacant Rooms',
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: _primaryColor,
+              ),
+            ),
+          ),
 
-    return SingleChildScrollView(
-      physics: const BouncingScrollPhysics(),
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          children: [
-            // Header
-            Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(20),
+          // Occupancy & Vacant List
+          ...occupancyData.map((bedData) {
+            final totalOccupied = bedData.mainO + bedData.newO;
+            final totalVacant = bedData.mainV + bedData.newV;
+            final total = totalOccupied + totalVacant;
+            final occupiedPercentage = total > 0
+                ? (totalOccupied / total * 100).toInt()
+                : 0;
+            final vacantPercentage = total > 0
+                ? (totalVacant / total * 100).toInt()
+                : 0;
+
+            return Container(
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [_primaryColor, _primaryColor.withOpacity(0.8)],
+                border: Border(bottom: BorderSide(color: _borderColor)),
+              ),
+              child: ListTile(
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: _occupiedColor.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Center(
+                    child: Text(
+                      '$occupiedPercentage%',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900, // Made bold and thick
+                        color:
+                            _occupiedColor, // Use the actual red color for better visibility
+                      ),
+                    ),
+                  ),
                 ),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: _primaryColor.withOpacity(0.3),
-                    blurRadius: 15,
-                    offset: const Offset(0, 6),
+                title: Text(
+                  bedData.roomType,
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.black87,
                   ),
-                ],
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'TRAINING LOAD',
-                    style: GoogleFonts.poppins(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '13 November 2025',
-                    style: GoogleFonts.poppins(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.white.withOpacity(0.9),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            // Enhanced Gauge Chart with three segments
-            Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.grey.withOpacity(0.1),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  SizedBox(
-                    height: 250,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        // Enhanced Gauge Background with three segments
-                        CustomPaint(
-                          size: Size(200, 200),
-                          painter: EnhancedGaugePainter(
-                            total: currentTrainingData.total,
-                            occupied: currentTrainingData.occupied,
-                            vacant: currentTrainingData.vacant,
-                            primaryColor: _primaryColor,
-                            occupiedColor: _occupiedColor,
-                            vacantColor: _vacantColor,
-                          ),
-                        ),
-                        // Center Value
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              '${currentTrainingData.load}',
-                              style: GoogleFonts.poppins(
-                                fontSize: 32,
-                                fontWeight: FontWeight.bold,
-                                color: _primaryColor,
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 8),
+                    // Progress Bar
+                    Container(
+                      width: double.infinity,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade200,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: totalOccupied,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: _occupiedColor,
+                                borderRadius: const BorderRadius.only(
+                                  topLeft: Radius.circular(4),
+                                  bottomLeft: Radius.circular(4),
+                                ),
                               ),
                             ),
-                            Text(
-                              'EPOC',
-                              style: GoogleFonts.poppins(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.grey.shade600,
+                          ),
+                          Expanded(
+                            flex: totalVacant,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                color: _vacantColor,
+                                borderRadius: const BorderRadius.only(
+                                  topRight: Radius.circular(4),
+                                  bottomRight: Radius.circular(4),
+                                ),
                               ),
-                            ),
-                            const SizedBox(height: 8),
-                            _buildGaugeStatus(currentTrainingData.load),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  // Gauge Legend
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      _buildLegendItem(
-                        'Total: ${currentTrainingData.total}',
-                        Colors.blue,
-                      ),
-                      _buildLegendItem(
-                        'Occupied: ${currentTrainingData.occupied}',
-                        _occupiedColor,
-                      ),
-                      _buildLegendItem(
-                        'Vacant: ${currentTrainingData.vacant}',
-                        _vacantColor,
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            // Time Period Selector
-            Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.grey.withOpacity(0.1),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildTimePeriodButton('Weekly', 'Weekly'),
-                  _buildTimePeriodButton('1 Month', '1 Month'),
-                  _buildTimePeriodButton('3 Months', '3 Months'),
-                ],
-              ),
-            ),
-
-            // Chart Container
-            Container(
-              margin: const EdgeInsets.only(bottom: 16),
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.grey.withOpacity(0.1),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        _getDateRangeText(),
-                        style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: Colors.grey.shade600,
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.red.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Text(
-                          'Too high - 26 Oct',
-                          style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.red,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    height: 200,
-                    child: LineChart(
-                      LineChartData(
-                        gridData: FlGridData(
-                          show: true,
-                          drawVerticalLine: true,
-                          horizontalInterval: (maxLoad - minLoad) / 4,
-                          verticalInterval: 1,
-                          getDrawingHorizontalLine: (value) {
-                            return FlLine(
-                              color: Colors.grey.shade200,
-                              strokeWidth: 1,
-                            );
-                          },
-                          getDrawingVerticalLine: (value) {
-                            return FlLine(
-                              color: Colors.grey.shade200,
-                              strokeWidth: 1,
-                            );
-                          },
-                        ),
-                        titlesData: FlTitlesData(
-                          leftTitles: AxisTitles(
-                            sideTitles: SideTitles(
-                              showTitles: true,
-                              interval: (maxLoad - minLoad) / 4,
-                              reservedSize: 40,
-                            ),
-                          ),
-                          bottomTitles: AxisTitles(
-                            sideTitles: SideTitles(
-                              showTitles: true,
-                              reservedSize: 32,
-                              getTitlesWidget: (value, meta) {
-                                if (value.toInt() < currentData.length) {
-                                  return Padding(
-                                    padding: const EdgeInsets.only(top: 8.0),
-                                    child: Text(
-                                      currentData[value.toInt()].date,
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w500,
-                                        color: Colors.grey.shade600,
-                                      ),
-                                    ),
-                                  );
-                                }
-                                return const Text('');
-                              },
-                            ),
-                          ),
-                          rightTitles: AxisTitles(
-                            sideTitles: SideTitles(showTitles: false),
-                          ),
-                          topTitles: AxisTitles(
-                            sideTitles: SideTitles(showTitles: false),
-                          ),
-                        ),
-                        borderData: FlBorderData(
-                          show: true,
-                          border: Border.all(
-                            color: Colors.grey.shade300,
-                            width: 1,
-                          ),
-                        ),
-                        lineBarsData: [
-                          LineChartBarData(
-                            spots: currentData.asMap().entries.map((entry) {
-                              return FlSpot(
-                                entry.key.toDouble(),
-                                entry.value.load.toDouble(),
-                              );
-                            }).toList(),
-                            isCurved: true,
-                            color: _chartColor,
-                            barWidth: 4,
-                            isStrokeCapRound: true,
-                            belowBarData: BarAreaData(
-                              show: true,
-                              color: _chartColor.withOpacity(0.1),
-                            ),
-                            dotData: FlDotData(
-                              show: true,
-                              getDotPainter: (spot, percent, barData, index) {
-                                return FlDotCirclePainter(
-                                  radius: 4,
-                                  color: _chartColor,
-                                  strokeWidth: 2,
-                                  strokeColor: Colors.white,
-                                );
-                              },
                             ),
                           ),
                         ],
-                        minY: minLoad * 0.9,
-                        maxY: maxLoad * 1.1,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    // Occupied and Vacant text below progress bar
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Occupied: $totalOccupied',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: _occupiedColor,
+                          ),
+                        ),
+                        Text(
+                          'Vacant: $totalVacant',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: _vacantColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                trailing: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: _vacantColor.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Center(
+                    child: Text(
+                      '$vacantPercentage%',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w900, // Made bold and thick
+                        color:
+                            _vacantColor, // Use the actual blue color for better visibility
                       ),
                     ),
                   ),
-                ],
+                ),
               ),
-            ),
-          ],
-        ),
+            );
+          }).toList(),
+        ],
       ),
     );
   }
-
-  Widget _buildTimePeriodButton(String text, String period) {
-    final isSelected = _selectedTrainingPeriod == period;
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          _selectedTrainingPeriod = period;
-        });
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected ? _primaryColor : Colors.transparent,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? _primaryColor : Colors.grey.shade300,
-          ),
-        ),
-        child: Text(
-          text,
-          style: GoogleFonts.poppins(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: isSelected ? Colors.white : Colors.grey.shade600,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildGaugeStatus(int load) {
-    String status;
-    Color color;
-
-    if (load < 1000) {
-      status = 'Low';
-      color = Colors.green;
-    } else if (load < 1500) {
-      status = 'Medium';
-      color = Colors.orange;
-    } else {
-      status = 'High';
-      color = Colors.red;
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        status,
-        style: GoogleFonts.poppins(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: color,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildLegendItem(String text, Color color) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(6),
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text(
-          text,
-          style: GoogleFonts.poppins(
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
-            color: Colors.grey.shade700,
-          ),
-        ),
-      ],
-    );
-  }
-
-  String _getDateRangeText() {
-    final data = trainingData[_selectedTrainingPeriod]!;
-    if (data.isEmpty) return '';
-    return '${data.first.date}–${data.last.date}';
-  }
-}
-
-class EnhancedGaugePainter extends CustomPainter {
-  final int total;
-  final int occupied;
-  final int vacant;
-  final Color primaryColor;
-  final Color occupiedColor;
-  final Color vacantColor;
-
-  EnhancedGaugePainter({
-    required this.total,
-    required this.occupied,
-    required this.vacant,
-    required this.primaryColor,
-    required this.occupiedColor,
-    required this.vacantColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2 - 10;
-    final paint = Paint()
-      ..color = Colors.grey.shade200
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 16
-      ..strokeCap = StrokeCap.round;
-
-    // Draw background arc
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    canvas.drawArc(rect, -pi, pi, false, paint);
-
-    // Calculate proportions
-    final double totalValue = total.toDouble();
-    final double occupiedRatio = occupied / totalValue;
-    final double vacantRatio = vacant / totalValue;
-
-    // Draw occupied segment
-    final occupiedPaint = Paint()
-      ..color = occupiedColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 16
-      ..strokeCap = StrokeCap.round;
-
-    final occupiedSweep = pi * occupiedRatio;
-    canvas.drawArc(rect, -pi, occupiedSweep, false, occupiedPaint);
-
-    // Draw vacant segment
-    final vacantPaint = Paint()
-      ..color = vacantColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 16
-      ..strokeCap = StrokeCap.round;
-
-    final vacantStart = -pi + occupiedSweep;
-    final vacantSweep = pi * vacantRatio;
-    canvas.drawArc(rect, vacantStart, vacantSweep, false, vacantPaint);
-
-    // Draw markers
-    final markerPaint = Paint()
-      ..color = Colors.grey.shade400
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2;
-
-    for (int i = 0; i <= 4; i++) {
-      final angle = -pi + (pi * i / 4);
-      final start = Offset(
-        center.dx + (radius - 20) * cos(angle),
-        center.dy + (radius - 20) * sin(angle),
-      );
-      final end = Offset(
-        center.dx + (radius - 8) * cos(angle),
-        center.dy + (radius - 8) * sin(angle),
-      );
-      canvas.drawLine(start, end, markerPaint);
-    }
-
-    // Draw value labels around the gauge
-    _drawGaugeLabels(canvas, center, radius);
-  }
-
-  void _drawGaugeLabels(Canvas canvas, Offset center, double radius) {
-    final textPainter = TextPainter(textDirection: TextDirection.ltr);
-
-    // Draw total label
-    textPainter.text = TextSpan(
-      text: 'Total\n$total',
-      style: const TextStyle(
-        color: Colors.blue,
-        fontSize: 10,
-        fontWeight: FontWeight.bold,
-      ),
-    );
-    textPainter.layout();
-    textPainter.paint(
-      canvas,
-      Offset(center.dx - textPainter.width / 2, center.dy - radius - 25),
-    );
-
-    // Draw occupied label
-    textPainter.text = TextSpan(
-      text: 'Occupied\n$occupied',
-      style: TextStyle(
-        color: occupiedColor,
-        fontSize: 10,
-        fontWeight: FontWeight.bold,
-      ),
-    );
-    textPainter.layout();
-    textPainter.paint(
-      canvas,
-      Offset(center.dx + radius - 15, center.dy - textPainter.height / 2),
-    );
-
-    // Draw vacant label
-    textPainter.text = TextSpan(
-      text: 'Vacant\n$vacant',
-      style: TextStyle(
-        color: vacantColor,
-        fontSize: 10,
-        fontWeight: FontWeight.bold,
-      ),
-    );
-    textPainter.layout();
-    textPainter.paint(
-      canvas,
-      Offset(center.dx - radius - 15, center.dy - textPainter.height / 2),
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }
 
 class BedData {
@@ -2116,21 +1744,5 @@ class BedData {
     required this.newV,
     required this.total,
     required this.occupancyRate,
-  });
-}
-
-class TrainingData {
-  final String date;
-  final int load;
-  final int total;
-  final int occupied;
-  final int vacant;
-
-  TrainingData({
-    required this.date,
-    required this.load,
-    required this.total,
-    required this.occupied,
-    required this.vacant,
   });
 }

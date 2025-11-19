@@ -1,14 +1,18 @@
-// ignore_for_file: deprecated_member_use, unnecessary_null_comparison
+// ignore_for_file: unused_field, non_constant_identifier_names, deprecated_member_use, use_build_context_synchronously, avoid_print, unnecessary_brace_in_string_interps, unnecessary_null_comparison
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'dart:convert';
 import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
+import 'package:kmh_my_app/features/auth/pages/login.dart';
+import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 import 'package:kmh_my_app/features/home/widgets/imaging_next_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -30,6 +34,10 @@ class _ImagingPageState extends State<ImagingPage> {
   List<ImagingData> imagingData = [];
   bool isLoading = true;
   String errorMessage = '';
+  bool _sessionExpired = false;
+  bool _appTokenExpired = false;
+  bool _isConnected = true;
+  bool _apiMessageShown = false;
 
   // Scroll controllers for synchronized scrolling
   final ScrollController _dateScrollController = ScrollController();
@@ -42,6 +50,14 @@ class _ImagingPageState extends State<ImagingPage> {
   String _tempSelectedYear = "2025";
   String _tempSelectedMonth = "";
   String _tempSelectedMonthName = "";
+
+  // Timer for session expiry
+  int _countdown = 5;
+  Timer? _countdownTimer;
+
+  // Connectivity
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   final Map<String, String> branchLocationMap = {
     "Pallikaranai": "300300",
@@ -62,6 +78,22 @@ class _ImagingPageState extends State<ImagingPage> {
     {"name": "November", "abbr": "Nov", "number": "11"},
     {"name": "December", "abbr": "Dec", "number": "12"},
   ];
+
+  // Enhanced Color Scheme - Professional & Readable
+  final Color _primaryColor = Color(0xFF6D28D9); // deepPurple[600]
+  final Color _primaryDark = Color(0xFF5B21B6); // deepPurple[700]
+  final Color _primaryLight = Color(0xFF7C3AED); // deepPurple[500]
+  final Color _monthColumnTextColor = Colors.grey.shade700;
+  final Color _dataTextColor = Colors.black87;
+  final Color _summaryTextColor = Colors.deepPurple;
+  final Color _headerBackgroundColor = Color(0xFF6D28D9);
+  final Color _headerTextColor = Colors.white;
+  final Color _rowBackgroundEven = Colors.white;
+  final Color _rowBackgroundOdd = Colors.grey.shade50;
+  final Color _summaryBackgroundColor = Color(0xFF6D28D9).withOpacity(0.08);
+  final Color _borderColor = Colors.grey.shade300;
+  final Color _clickableCellColor = Colors.yellow.withOpacity(0.2);
+  final Color _tableHeaderBackground = Colors.grey.shade100;
 
   String get currentMonth {
     return DateFormat('MM').format(DateTime.now());
@@ -87,6 +119,12 @@ class _ImagingPageState extends State<ImagingPage> {
   // Add this to track if the widget is mounted
   bool _isMounted = false;
 
+  // --------------------
+  // Helper to detect day rows like "1", "2" ... "31"
+  bool _isDayRow(String repDate) {
+    return RegExp(r'^\d{1,2}$').hasMatch(repDate);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -107,13 +145,64 @@ class _ImagingPageState extends State<ImagingPage> {
       _tempSelectedMonth = selectedMonth;
       _tempSelectedMonthName = selectedMonthName;
 
+      // Initialize connectivity check
+      _initConnectivity();
+
+      // Listen to connectivity changes
+      _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+        _updateConnectionStatus,
+      );
+
       _setupScrollSync();
       _fetchImagingData();
     } catch (e) {
-      _safeSetState(() {
-        isLoading = false;
-        errorMessage = 'Initialization error: $e';
-      });
+      _handleError('Initialization error: $e');
+    }
+  }
+
+  // -------------------- Connectivity Methods --------------------
+  Future<void> _initConnectivity() async {
+    try {
+      final List<ConnectivityResult> result = await _connectivity
+          .checkConnectivity();
+      await _updateConnectionStatus(result);
+    } catch (e) {
+      _handleError("Couldn't check connectivity status: $e");
+    }
+  }
+
+  Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
+    try {
+      final previouslyConnected = _isConnected;
+
+      // Check if any of the connectivity results indicate a connection
+      final isConnected =
+          results.isNotEmpty &&
+          results.any((result) => result != ConnectivityResult.none);
+
+      if (_isMounted) {
+        setState(() {
+          _isConnected = isConnected;
+        });
+      }
+
+      // If we just regained connectivity, fetch data immediately
+      if (!previouslyConnected && _isConnected && _isMounted) {
+        setState(() {
+          errorMessage = ''; // Clear error message
+          isLoading = true; // Show loading
+        });
+        await _fetchImagingData();
+      }
+      // If we lost connectivity, show error message
+      else if (previouslyConnected && !_isConnected && _isMounted) {
+        setState(() {
+          errorMessage = 'No internet connection.';
+          isLoading = false;
+        });
+      }
+    } catch (e) {
+      _handleError("Error updating connection status: $e");
     }
   }
 
@@ -162,6 +251,8 @@ class _ImagingPageState extends State<ImagingPage> {
   @override
   void dispose() {
     _isMounted = false;
+    _countdownTimer?.cancel();
+    _connectivitySubscription?.cancel();
     _dateScrollController.dispose();
     _dataScrollController.dispose();
     _horizontalHeaderScrollController.dispose();
@@ -173,6 +264,34 @@ class _ImagingPageState extends State<ImagingPage> {
   void _safeSetState(VoidCallback fn) {
     if (_isMounted) {
       setState(fn);
+    }
+  }
+
+  void _handleError(String error) {
+    if (_isMounted) {
+      setState(() {
+        isLoading = false;
+        _sessionExpired = false;
+        _appTokenExpired = false;
+        errorMessage = error;
+      });
+    }
+  }
+
+  void _navigateToLogin() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+
+      if (_isMounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => const LoginPage()),
+          (route) => false,
+        );
+      }
+    } catch (e) {
+      _handleError("Error during logout: $e");
     }
   }
 
@@ -224,9 +343,33 @@ class _ImagingPageState extends State<ImagingPage> {
 
   // Real API method for Imaging Statistics
   Future<void> _fetchImagingData() async {
+    // First, check the current connectivity status
+    final connectivityResult = await _connectivity.checkConnectivity();
+    final currentlyConnected =
+        connectivityResult.isNotEmpty &&
+        connectivityResult.any((result) => result != ConnectivityResult.none);
+
+    // Update our connection state with mounted check
+    if (_isMounted) {
+      setState(() {
+        _isConnected = currentlyConnected;
+      });
+    }
+
+    // Don't try to fetch data if there's no internet connection
+    if (!_isConnected && _isMounted) {
+      setState(() {
+        isLoading = false;
+        errorMessage = 'No internet connection.';
+      });
+      return;
+    }
+
     _safeSetState(() {
       isLoading = true;
       errorMessage = '';
+      _sessionExpired = false;
+      _appTokenExpired = false;
     });
 
     try {
@@ -273,22 +416,114 @@ class _ImagingPageState extends State<ImagingPage> {
         _safeSetState(() {
           imagingData = parsedData;
           isLoading = false;
+          _sessionExpired = false;
+          _appTokenExpired = false;
+          _apiMessageShown = false;
         });
 
         print("Final imaging data length: ${imagingData.length}");
+      } else if (apiResponse.statusCode == 204) {
+        _safeSetState(() {
+          imagingData = [];
+          isLoading = false;
+          _sessionExpired = false;
+          _appTokenExpired = false;
+          errorMessage = 'No data available for the selected period.';
+        });
+      } else if (apiResponse.statusCode == 500) {
+        // Handle server error (500)
+        _safeSetState(() {
+          imagingData = [];
+          isLoading = false;
+          _sessionExpired = false;
+          _appTokenExpired = false;
+          errorMessage = 'Server error. Please try again later.';
+          _apiMessageShown = false;
+        });
       } else {
-        throw Exception(
-          'Failed to load data: ${apiResponse.statusCode} - ${apiResponse.responce}',
-        );
+        // For 401/403 status codes, check the error message to distinguish between token types
+        final isSessionExpiry =
+            apiResponse.statusCode == 401 || apiResponse.statusCode == 403;
+
+        if (isSessionExpiry) {
+          final responseBody = apiResponse.responce?.toString() ?? '';
+          var errorMessageText = responseBody.toLowerCase();
+
+          // Check if it's app token expiration
+          if (errorMessageText.contains('invalid application token') ||
+              errorMessageText.contains('app token') ||
+              errorMessageText.contains('application token')) {
+            _safeSetState(() {
+              imagingData = [];
+              isLoading = false;
+              _appTokenExpired = true;
+              _sessionExpired = false;
+              errorMessage =
+                  'Application token expired. Please update the app.';
+              _apiMessageShown = false;
+            });
+          } else {
+            // User token expiration
+            _safeSetState(() {
+              imagingData = [];
+              isLoading = false;
+              _sessionExpired = true;
+              _appTokenExpired = false;
+              errorMessage =
+                  'Your session has ended. Please sign in again to continue using the app.';
+              _apiMessageShown = false;
+              _countdown = 10;
+            });
+
+            // Start countdown timer for session expiry
+            _countdownTimer?.cancel();
+            _countdownTimer = Timer.periodic(const Duration(seconds: 1), (
+              timer,
+            ) {
+              if (_countdown > 1) {
+                if (_isMounted) {
+                  setState(() {
+                    _countdown--;
+                  });
+                }
+              } else {
+                timer.cancel();
+                if (_isMounted) {
+                  // Navigate to login page
+                  _navigateToLogin();
+                }
+              }
+            });
+          }
+        } else {
+          // For other errors (400, 404, etc.)
+          _safeSetState(() {
+            imagingData = [];
+            isLoading = false;
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            errorMessage =
+                'Error: ${apiResponse.statusCode}. Please try again.';
+          });
+        }
       }
+    } on TimeoutException catch (_) {
+      _safeSetState(() {
+        isLoading = false;
+        errorMessage = 'Request timeout. Please check your connection.';
+        imagingData = [];
+      });
+    } on SocketException catch (_) {
+      _safeSetState(() {
+        _isConnected = false;
+        isLoading = false;
+        errorMessage = 'No internet connection.';
+      });
     } catch (e) {
       print('API Error: $e');
       _safeSetState(() {
         isLoading = false;
         errorMessage = 'Failed to load data. Please try again.';
-        if (e is TimeoutException) {
-          errorMessage = 'Request timeout. Please check your connection.';
-        }
         imagingData = [];
       });
     }
@@ -575,6 +810,11 @@ class _ImagingPageState extends State<ImagingPage> {
   }
 
   void _showFilterDialog(BuildContext context) {
+    _tempSelectedLocation = selectedLocation;
+    _tempSelectedYear = selectedYear;
+    _tempSelectedMonth = selectedMonth;
+    _tempSelectedMonthName = selectedMonthName;
+
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -771,9 +1011,9 @@ class _ImagingPageState extends State<ImagingPage> {
                           child: OutlinedButton(
                             onPressed: () => Navigator.of(context).pop(),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.deepPurple,
+                              foregroundColor: _primaryColor,
                               side: BorderSide(
-                                color: Colors.deepPurple.shade400,
+                                color: _primaryColor.withOpacity(0.5),
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
@@ -816,12 +1056,14 @@ class _ImagingPageState extends State<ImagingPage> {
                               _fetchImagingData(); // Fetch new data
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.deepPurple,
+                              backgroundColor: _primaryColor,
                               foregroundColor: Colors.white,
                               padding: const EdgeInsets.symmetric(vertical: 12),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
+                              elevation: 3,
+                              shadowColor: _primaryColor.withOpacity(0.2),
                             ),
                             child: Text(
                               'Apply',
@@ -875,100 +1117,225 @@ class _ImagingPageState extends State<ImagingPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.grey.shade50,
-      appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
-        centerTitle: true,
-        elevation: 4,
-        shadowColor: Colors.deepPurple.withOpacity(0.1),
-        title: Text(
-          'Imaging Statistics',
-          style: GoogleFonts.poppins(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: Colors.deepPurple,
-          ),
-        ),
-        leading: IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(6),
-            decoration: BoxDecoration(
-              color: Colors.deepPurple.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(Icons.arrow_back, color: Colors.deepPurple, size: 18),
-          ),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 8),
-            child: IconButton(
-              icon: Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.deepPurple.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  isHorizontalView
-                      ? Icons.screen_rotation_outlined
-                      : Icons.screen_rotation_outlined,
-                  color: Colors.deepPurple,
-                  size: 18,
-                ),
-              ),
-              onPressed: () =>
-                  _safeSetState(() => isHorizontalView = !isHorizontalView),
+    return WillPopScope(
+      onWillPop: () async {
+        if (_sessionExpired || _appTokenExpired) {
+          return false;
+        }
+        return true;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.grey.shade50,
+        appBar: AppBar(
+          backgroundColor: Colors.white,
+          foregroundColor: Colors.black,
+          centerTitle: true,
+          elevation: 4,
+          shadowColor: _primaryColor.withOpacity(0.1),
+          title: Text(
+            'Imaging Statistics',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: _primaryColor,
             ),
           ),
-          Container(
-            margin: const EdgeInsets.only(right: 12),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => _showFilterDialog(context),
+          leading: IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: _primaryColor.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(8),
-                child: Container(
+              ),
+              child: Icon(Icons.arrow_back, color: _primaryColor, size: 18),
+            ),
+            onPressed: _sessionExpired || _appTokenExpired
+                ? null
+                : () => Navigator.of(context).pop(),
+          ),
+          actions: [
+            Container(
+              margin: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                icon: Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: Colors.deepPurple.withOpacity(0.1),
+                    color: _primaryColor.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Icon(
-                    Icons.filter_list_rounded,
+                    isHorizontalView
+                        ? Icons.screen_rotation_outlined
+                        : Icons.screen_rotation_outlined,
+                    color: _primaryColor,
                     size: 18,
-                    color: Colors.deepPurple,
+                  ),
+                ),
+                onPressed: _sessionExpired || _appTokenExpired
+                    ? null
+                    : () => _safeSetState(
+                        () => isHorizontalView = !isHorizontalView,
+                      ),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.only(right: 12),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _sessionExpired || _appTokenExpired
+                      ? null
+                      : () => _showFilterDialog(context),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: _primaryColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      Icons.filter_list_rounded,
+                      size: 18,
+                      color: _primaryColor,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
-      ),
-      body: AnimatedSwitcher(
-        duration: 500.ms,
-        transitionBuilder: (child, animation) => FadeTransition(
-          opacity: animation,
-          child: SlideTransition(
-            position: Tween<Offset>(
-              begin: const Offset(0, 0.1),
-              end: Offset.zero,
-            ).animate(animation),
-            child: child,
-          ),
+          ],
         ),
-        child: isLoading
-            ? _buildLoadingState()
-            : errorMessage.isNotEmpty
-            ? _buildErrorState()
-            : imagingData.isEmpty
-            ? _buildEmptyState()
-            : isHorizontalView
-            ? _buildHorizontalView()
-            : _buildModernVerticalView(),
+        body: AnimatedSwitcher(
+          duration: 500.ms,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.1),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: _appTokenExpired
+              ? _buildAppTokenExpiredUI()
+              : _sessionExpired
+              ? _buildSessionExpiredUI()
+              : !_isConnected
+              ? _buildNoInternetUI()
+              : isLoading
+              ? _buildLoadingState()
+              : errorMessage.isNotEmpty
+              ? _buildErrorState()
+              : imagingData.isEmpty
+              ? _buildEmptyState()
+              : isHorizontalView
+              ? _buildHorizontalView()
+              : _buildModernVerticalView(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAppTokenExpiredUI() {
+    return TokenExpiredScreen(
+      message:
+          'Your application is outdated. For continued access, please contact your administrator to install the latest version.',
+      title: 'App Update Required',
+    );
+  }
+
+  Widget _buildSessionExpiredUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildReLoginImage(),
+            const SizedBox(height: 12),
+            Text(
+              "Your session has ended. Please sign in again to continue using the app.",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 20),
+            RichText(
+              text: TextSpan(
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
+                children: [
+                  const TextSpan(
+                    text: "Automatically redirecting to login page in ",
+                  ),
+                  TextSpan(
+                    text: "$_countdown seconds..",
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoInternetUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildNoInternetImage(),
+            const SizedBox(height: 12),
+            Text(
+              "No internet connection",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "Please check your connection and try again",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _fetchImagingData,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _primaryColor,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                elevation: 2,
+              ),
+              child: Text(
+                "Retry",
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -985,7 +1352,7 @@ class _ImagingPageState extends State<ImagingPage> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.deepPurple.withOpacity(0.1),
+                  color: _primaryColor.withOpacity(0.1),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -1004,7 +1371,7 @@ class _ImagingPageState extends State<ImagingPage> {
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Colors.deepPurple,
+                    color: _primaryColor,
                   ),
                 ),
               ],
@@ -1045,7 +1412,7 @@ class _ImagingPageState extends State<ImagingPage> {
             ElevatedButton(
               onPressed: _fetchImagingData,
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
+                backgroundColor: _primaryColor,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
@@ -1091,7 +1458,7 @@ class _ImagingPageState extends State<ImagingPage> {
             ElevatedButton(
               onPressed: _fetchImagingData,
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
+                backgroundColor: _primaryColor,
                 foregroundColor: Colors.white,
               ),
               child: Text('Refresh', style: GoogleFonts.poppins(fontSize: 12)),
@@ -1117,15 +1484,12 @@ class _ImagingPageState extends State<ImagingPage> {
                 gradient: LinearGradient(
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
-                  colors: [
-                    Colors.deepPurple.shade600,
-                    Colors.deepPurple.shade800,
-                  ],
+                  colors: [_primaryColor, _primaryDark],
                 ),
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.deepPurple.withOpacity(0.3),
+                    color: _primaryColor.withOpacity(0.3),
                     blurRadius: 15,
                     offset: const Offset(0, 6),
                   ),
@@ -1218,9 +1582,7 @@ class _ImagingPageState extends State<ImagingPage> {
         Container(
           width: dateColumnWidth,
           decoration: BoxDecoration(
-            border: Border(
-              right: BorderSide(color: Colors.grey.shade300, width: 1),
-            ),
+            border: Border(right: BorderSide(color: _borderColor, width: 1)),
           ),
           child: _buildHorizontalDateColumn(dateColumnWidth),
         ),
@@ -1232,7 +1594,7 @@ class _ImagingPageState extends State<ImagingPage> {
               Container(
                 height: 60,
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade100,
+                  color: _tableHeaderBackground,
                   borderRadius: const BorderRadius.only(
                     topRight: Radius.circular(8),
                   ),
@@ -1278,7 +1640,7 @@ class _ImagingPageState extends State<ImagingPage> {
           width: dateColumnWidth,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           decoration: BoxDecoration(
-            color: Colors.grey.shade100,
+            color: _tableHeaderBackground,
             borderRadius: const BorderRadius.only(topLeft: Radius.circular(8)),
           ),
           child: Center(
@@ -1303,8 +1665,13 @@ class _ImagingPageState extends State<ImagingPage> {
                 final isSummaryRow = data.isSummary;
                 final bool isEvenRow = index % 2 == 0;
                 final backgroundColor = isEvenRow
-                    ? Colors.white
-                    : Colors.grey.shade50;
+                    ? _rowBackgroundEven
+                    : _rowBackgroundOdd;
+
+                // Determine text color: day rows -> black, summary rows -> primary color
+                final textColor = isSummaryRow
+                    ? _primaryColor
+                    : (_isDayRow(data.repDate) ? Colors.black : Colors.black);
 
                 return Container(
                   height: 50,
@@ -1314,12 +1681,11 @@ class _ImagingPageState extends State<ImagingPage> {
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: isSummaryRow ? Colors.blue.shade50 : backgroundColor,
+                    color: isSummaryRow
+                        ? _summaryBackgroundColor
+                        : backgroundColor,
                     border: Border(
-                      bottom: BorderSide(
-                        color: Colors.grey.shade200,
-                        width: 0.5,
-                      ),
+                      bottom: BorderSide(color: _borderColor, width: 0.5),
                     ),
                   ),
                   child: Center(
@@ -1328,9 +1694,7 @@ class _ImagingPageState extends State<ImagingPage> {
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
                         fontWeight: FontWeight.bold,
-                        color: isSummaryRow
-                            ? Colors.blue.shade800
-                            : Colors.blue.shade700,
+                        color: textColor,
                         fontSize: 12,
                       ),
                     ),
@@ -1452,17 +1816,22 @@ class _ImagingPageState extends State<ImagingPage> {
         final data = entry.value;
         final isSummaryRow = data.isSummary;
         final bool isEvenRow = index % 2 == 0;
-        final backgroundColor = isEvenRow ? Colors.white : Colors.grey.shade50;
+        final backgroundColor = isEvenRow
+            ? _rowBackgroundEven
+            : _rowBackgroundOdd;
         final bool isClickable =
             !isSummaryRow && data.repDate != "TOT" && data.repDate != "AVG";
+
+        // determine text color for this row's cells
+        final cellTextColor = isSummaryRow
+            ? _primaryColor
+            : (_isDayRow(data.repDate) ? Colors.black : Colors.black);
 
         return Container(
           height: 50,
           decoration: BoxDecoration(
-            color: isSummaryRow ? Colors.blue.shade50 : backgroundColor,
-            border: Border(
-              bottom: BorderSide(color: Colors.grey.shade200, width: 0.5),
-            ),
+            color: isSummaryRow ? _summaryBackgroundColor : backgroundColor,
+            border: Border(bottom: BorderSide(color: _borderColor, width: 0.5)),
           ),
           child: Row(
             children: [
@@ -1475,6 +1844,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 isClickable
                     ? () => _onModalityTap('CT', data.repDate, context)
                     : null,
+                cellTextColor,
               ),
               // USG Data
               _buildHorizontalModalityCell(
@@ -1485,6 +1855,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 isClickable
                     ? () => _onModalityTap('USG', data.repDate, context)
                     : null,
+                cellTextColor,
               ),
               // MRI Data
               _buildHorizontalModalityCell(
@@ -1495,6 +1866,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 isClickable
                     ? () => _onModalityTap('MRI', data.repDate, context)
                     : null,
+                cellTextColor,
               ),
               // X-Ray Data
               _buildHorizontalModalityCell(
@@ -1505,6 +1877,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 isClickable
                     ? () => _onModalityTap('X-Ray', data.repDate, context)
                     : null,
+                cellTextColor,
               ),
               // Others Data
               _buildHorizontalModalityCell(
@@ -1515,6 +1888,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 isClickable
                     ? () => _onModalityTap('OTHERS', data.repDate, context)
                     : null,
+                cellTextColor,
               ),
               // Total Data
               _buildHorizontalModalityCell(
@@ -1523,6 +1897,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 modalityColumnWidth,
                 isSummaryRow,
                 null,
+                cellTextColor,
               ),
             ],
           ),
@@ -1537,6 +1912,7 @@ class _ImagingPageState extends State<ImagingPage> {
     double width,
     bool isSummary,
     VoidCallback? onTap,
+    Color textColor,
   ) {
     final isClickable = onTap != null;
 
@@ -1555,9 +1931,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 width: width * 0.4,
                 padding: const EdgeInsets.symmetric(vertical: 8),
                 decoration: BoxDecoration(
-                  color: isClickable
-                      ? Colors.yellow.withOpacity(0.2)
-                      : Colors.transparent,
+                  color: isClickable ? _clickableCellColor : Colors.transparent,
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Text(
@@ -1565,9 +1939,7 @@ class _ImagingPageState extends State<ImagingPage> {
                   textAlign: TextAlign.center,
                   style: GoogleFonts.poppins(
                     fontWeight: FontWeight.bold,
-                    color: isSummary
-                        ? Colors.blue.shade800
-                        : Colors.deepPurple.shade800,
+                    color: isSummary ? _primaryColor : textColor,
                     fontSize: 12,
                   ),
                 ),
@@ -1582,9 +1954,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
                   fontWeight: FontWeight.bold,
-                  color: isSummary
-                      ? Colors.blue.shade800
-                      : Colors.deepPurple.shade800,
+                  color: isSummary ? _primaryColor : textColor,
                   fontSize: 12,
                 ),
               ),
@@ -1605,12 +1975,12 @@ class _ImagingPageState extends State<ImagingPage> {
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
-              colors: [Colors.deepPurple.shade600, Colors.deepPurple.shade800],
+              colors: [_primaryColor, _primaryLight],
             ),
             borderRadius: BorderRadius.circular(16),
             boxShadow: [
               BoxShadow(
-                color: Colors.deepPurple.withOpacity(0.3),
+                color: _primaryColor.withOpacity(0.3),
                 blurRadius: 15,
                 offset: const Offset(0, 6),
               ),
@@ -1686,10 +2056,39 @@ class _ImagingPageState extends State<ImagingPage> {
               dateScrollController: _dateScrollController,
               dataScrollController: _dataScrollController,
               onModalityTap: _onModalityTap,
+              primaryColor: _primaryColor,
+              borderColor: _borderColor,
+              rowBackgroundEven: _rowBackgroundEven,
+              rowBackgroundOdd: _rowBackgroundOdd,
+              summaryBackgroundColor: _summaryBackgroundColor,
+              tableHeaderBackground: _tableHeaderBackground,
+              clickableCellColor: _clickableCellColor,
             ),
           ),
         ),
       ],
+    );
+  }
+
+  // Image methods
+  Widget _buildReLoginImage() {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.35,
+      width: MediaQuery.of(context).size.width,
+      child: Image.asset("assets/images/re-login.jpg"),
+    );
+  }
+
+  Widget _buildNoInternetImage() {
+    return Center(
+      child: SizedBox(
+        child: Image.asset(
+          "assets/images/no-internet.jpg",
+          height: 200,
+          width: 200,
+          fit: BoxFit.contain,
+        ),
+      ),
     );
   }
 }
@@ -1703,6 +2102,13 @@ class ImagingStyleTable extends StatelessWidget {
   final ScrollController dateScrollController;
   final ScrollController dataScrollController;
   final Function(String, String, BuildContext)? onModalityTap;
+  final Color primaryColor;
+  final Color borderColor;
+  final Color rowBackgroundEven;
+  final Color rowBackgroundOdd;
+  final Color summaryBackgroundColor;
+  final Color tableHeaderBackground;
+  final Color clickableCellColor;
 
   const ImagingStyleTable({
     super.key,
@@ -1714,7 +2120,19 @@ class ImagingStyleTable extends StatelessWidget {
     required this.dateScrollController,
     required this.dataScrollController,
     this.onModalityTap,
+    this.primaryColor = Colors.deepPurple,
+    this.borderColor = Colors.grey,
+    this.rowBackgroundEven = Colors.white,
+    this.rowBackgroundOdd = Colors.grey,
+    this.summaryBackgroundColor = Colors.blue,
+    this.tableHeaderBackground = Colors.grey,
+    this.clickableCellColor = Colors.yellow,
   });
+
+  // local helper: detect day rows like "1", "2", ...
+  bool _isDayRow(String repDate) {
+    return RegExp(r'^\d{1,2}$').hasMatch(repDate);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1728,9 +2146,7 @@ class ImagingStyleTable extends StatelessWidget {
         // Fixed Date Column
         Container(
           decoration: BoxDecoration(
-            border: Border(
-              right: BorderSide(color: Colors.grey.shade300, width: 1),
-            ),
+            border: Border(right: BorderSide(color: borderColor, width: 1)),
           ),
           child: _buildDateColumn(dateColumnWidth),
         ),
@@ -1747,7 +2163,7 @@ class ImagingStyleTable extends StatelessWidget {
                   Container(
                     height: 60,
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
+                      color: tableHeaderBackground,
                       borderRadius: const BorderRadius.only(
                         topRight: Radius.circular(8),
                       ),
@@ -1776,7 +2192,7 @@ class ImagingStyleTable extends StatelessWidget {
             height: 60,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.grey.shade300,
+              color: tableHeaderBackground,
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(8),
               ),
@@ -1802,13 +2218,17 @@ class ImagingStyleTable extends StatelessWidget {
                   final isSummary = data.isSummary;
                   final bool isEvenRow = index % 2 == 0;
                   final Color backgroundColor = isEvenRow
-                      ? Colors.white
-                      : Colors.grey.shade50;
+                      ? rowBackgroundEven
+                      : rowBackgroundOdd;
+
+                  final Color textColor = isSummary
+                      ? primaryColor
+                      : (_isDayRow(data.repDate) ? Colors.black : Colors.black);
 
                   return Container(
                     height: 50,
                     width: dateColumnWidth,
-                    color: isSummary ? Colors.blue.shade50 : backgroundColor,
+                    color: isSummary ? summaryBackgroundColor : backgroundColor,
                     child: Center(
                       child: Text(
                         data.repDate,
@@ -1816,9 +2236,7 @@ class ImagingStyleTable extends StatelessWidget {
                         style: GoogleFonts.poppins(
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
-                          color: isSummary
-                              ? Colors.blue.shade800
-                              : Colors.blue.shade700,
+                          color: textColor,
                         ),
                       ),
                     ),
@@ -1941,14 +2359,18 @@ class ImagingStyleTable extends StatelessWidget {
             final isSummary = data.isSummary;
             final bool isEvenRow = index % 2 == 0;
             final Color backgroundColor = isEvenRow
-                ? Colors.white
-                : Colors.grey.shade50;
+                ? rowBackgroundEven
+                : rowBackgroundOdd;
             final bool isClickable =
                 !isSummary && data.repDate != "TOT" && data.repDate != "AVG";
 
+            final Color cellTextColor = isSummary
+                ? primaryColor
+                : (_isDayRow(data.repDate) ? Colors.black : Colors.black);
+
             return Container(
               height: 50,
-              color: isSummary ? Colors.blue.shade50 : backgroundColor,
+              color: isSummary ? summaryBackgroundColor : backgroundColor,
               child: Row(
                 children: [
                   _buildModalityDataCell(
@@ -1959,6 +2381,7 @@ class ImagingStyleTable extends StatelessWidget {
                     isClickable
                         ? () => onModalityTap?.call('CT', data.repDate, context)
                         : null,
+                    cellTextColor,
                   ),
                   _buildModalityDataCell(
                     data.usgCount,
@@ -1969,6 +2392,7 @@ class ImagingStyleTable extends StatelessWidget {
                         ? () =>
                               onModalityTap?.call('USG', data.repDate, context)
                         : null,
+                    cellTextColor,
                   ),
                   _buildModalityDataCell(
                     data.mriCount,
@@ -1979,6 +2403,7 @@ class ImagingStyleTable extends StatelessWidget {
                         ? () =>
                               onModalityTap?.call('MRI', data.repDate, context)
                         : null,
+                    cellTextColor,
                   ),
                   _buildModalityDataCell(
                     data.xrayCount,
@@ -1992,6 +2417,7 @@ class ImagingStyleTable extends StatelessWidget {
                             context,
                           )
                         : null,
+                    cellTextColor,
                   ),
                   _buildModalityDataCell(
                     data.othersCount,
@@ -2005,6 +2431,7 @@ class ImagingStyleTable extends StatelessWidget {
                             context,
                           )
                         : null,
+                    cellTextColor,
                   ),
                   _buildModalityDataCell(
                     data.totalCount,
@@ -2012,6 +2439,7 @@ class ImagingStyleTable extends StatelessWidget {
                     modalityColumnWidth,
                     isSummary,
                     null,
+                    cellTextColor,
                   ),
                 ],
               ),
@@ -2028,6 +2456,7 @@ class ImagingStyleTable extends StatelessWidget {
     double width,
     bool isSummary,
     VoidCallback? onTap,
+    Color textColor,
   ) {
     final isClickable = onTap != null;
 
@@ -2035,9 +2464,7 @@ class ImagingStyleTable extends StatelessWidget {
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
       decoration: BoxDecoration(
-        border: Border(
-          right: BorderSide(color: Colors.grey.shade300, width: 1),
-        ),
+        border: Border(right: BorderSide(color: borderColor, width: 1)),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -2049,9 +2476,7 @@ class ImagingStyleTable extends StatelessWidget {
               width: width * 0.4,
               padding: const EdgeInsets.symmetric(vertical: 4),
               decoration: BoxDecoration(
-                color: isClickable
-                    ? Colors.yellow.withOpacity(0.2)
-                    : Colors.transparent,
+                color: isClickable ? clickableCellColor : Colors.transparent,
                 borderRadius: BorderRadius.circular(4),
               ),
               child: Text(
@@ -2060,9 +2485,7 @@ class ImagingStyleTable extends StatelessWidget {
                 style: GoogleFonts.poppins(
                   fontWeight: FontWeight.bold,
                   fontSize: 11,
-                  color: isSummary
-                      ? Colors.blue.shade800
-                      : Colors.deepPurple.shade800,
+                  color: isSummary ? primaryColor : textColor,
                 ),
               ),
             ),
@@ -2077,9 +2500,7 @@ class ImagingStyleTable extends StatelessWidget {
               style: GoogleFonts.poppins(
                 fontWeight: FontWeight.bold,
                 fontSize: 11,
-                color: isSummary
-                    ? Colors.blue.shade800
-                    : Colors.deepPurple.shade800,
+                color: isSummary ? primaryColor : textColor,
               ),
             ),
           ),

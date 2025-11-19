@@ -279,7 +279,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
             .locationCode, // Main location code like "900900" for Siruseri
       };
 
-      print("API Query Parameters: ${queryParams}");
+      print("API Query Parameters: $queryParams");
 
       Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
@@ -892,7 +892,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                   ),
                 ),
                 child: Text(
-                  '${widget.locationRawData}',
+                  widget.locationRawData,
                   style: GoogleFonts.poppins(
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
@@ -1193,7 +1193,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                         ),
                       ),
                       child: Text(
-                        '${widget.locationRawData}',
+                        widget.locationRawData,
                         style: GoogleFonts.poppins(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,

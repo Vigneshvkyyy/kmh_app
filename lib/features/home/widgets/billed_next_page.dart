@@ -1842,7 +1842,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                 BoxShadow(
                   color: Colors.black12,
                   blurRadius: 6,
-                  offset: const Offset(0, 3),
+                  offset: Offset(0, 3),
                 ),
               ],
             ),
