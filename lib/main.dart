@@ -5,6 +5,7 @@ import 'features/auth/pages/splash_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
   // await clearCacheOnVersionChange();
 
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((

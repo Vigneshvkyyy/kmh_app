@@ -717,8 +717,8 @@ class _BilledNextPageState extends State<BilledNextPage> {
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.3,
-                minHeight: 160,
+                maxHeight: MediaQuery.of(context).size.height * 0.33,
+                minHeight: 170,
                 minWidth: MediaQuery.of(context).size.width * 0.9,
                 maxWidth: MediaQuery.of(context).size.width * 0.9,
               ),
@@ -737,74 +737,69 @@ class _BilledNextPageState extends State<BilledNextPage> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Location',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.black87,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              AnimatedFancyDropdown(
-                                key: locationDropdownKey,
-                                selectedValue: tempSelectedLocation,
-                                items: const ["Pallikaranai", "Siruseri"],
-                                onChanged: (value) => setState(
-                                  () => tempSelectedLocation = value,
-                                ),
-                                isExpanded: false,
-                                onExpand: () =>
-                                    yearDropdownKey.currentState?.collapse(),
-                                otherDropdownKeys: [yearDropdownKey],
-                                maxDropdownHeight: 120,
-                              ),
-                            ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Location',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.black87,
+                              fontSize: 12,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Year',
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.black87,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              const SizedBox(height: 6),
-                              AnimatedFancyDropdown(
-                                key: yearDropdownKey,
-                                selectedValue: tempSelectedYear,
-                                items: years,
-                                onChanged: (value) {
-                                  final newIndex = years.indexOf(value);
-                                  if (newIndex != -1) {
-                                    setState(() {
-                                      tempSelectedYear = value;
-                                      tempSelectedIndex = newIndex;
-                                    });
-                                  }
-                                },
-                                isExpanded: false,
-                                onExpand: () => locationDropdownKey.currentState
-                                    ?.collapse(),
-                                otherDropdownKeys: [locationDropdownKey],
-                                maxDropdownHeight: 120,
-                              ),
-                            ],
+                          const SizedBox(height: 6),
+                          AnimatedFancyDropdown(
+                            key: locationDropdownKey,
+                            selectedValue: tempSelectedLocation,
+                            items: const ["Pallikaranai", "Siruseri"],
+                            onChanged: (value) =>
+                                setState(() => tempSelectedLocation = value),
+                            isExpanded: false,
+                            onExpand: () =>
+                                yearDropdownKey.currentState?.collapse(),
+                            otherDropdownKeys: [yearDropdownKey],
+                            maxDropdownHeight: 120,
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Year',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.black87,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          AnimatedFancyDropdown(
+                            key: yearDropdownKey,
+                            selectedValue: tempSelectedYear,
+                            items: years,
+                            onChanged: (value) {
+                              final newIndex = years.indexOf(value);
+                              if (newIndex != -1) {
+                                setState(() {
+                                  tempSelectedYear = value;
+                                  tempSelectedIndex = newIndex;
+                                });
+                              }
+                            },
+                            isExpanded: false,
+                            onExpand: () =>
+                                locationDropdownKey.currentState?.collapse(),
+                            otherDropdownKeys: [locationDropdownKey],
+                            maxDropdownHeight: 120,
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 12),
                     Row(
@@ -1833,7 +1828,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
         child: FadeTransition(
           opacity: _opacityAnimation,
           child: Container(
-            width: MediaQuery.of(context).size.width * 0.4,
+            width: MediaQuery.of(context).size.width * 0.7,
             height: dropdownHeight,
             decoration: BoxDecoration(
               color: Colors.white,
@@ -1871,7 +1866,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                                 child: Text(
                                   item,
                                   style: GoogleFonts.poppins(
-                                    fontSize: 10,
+                                    fontSize: 12,
                                     fontWeight: isSelected
                                         ? FontWeight.w600
                                         : FontWeight.w400,
@@ -1937,7 +1932,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                     child: Text(
                       _selected ?? 'Select...',
                       style: GoogleFonts.poppins(
-                        fontSize: 9,
+                        fontSize: 12,
                         fontWeight: FontWeight.w500,
                         color: hasValue ? Colors.black : Colors.grey,
                       ),

@@ -161,7 +161,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
     }
   }
 
-  // Generate days based on selected month and year
+  // Generate days based on selected month and year - FIXED: Ensure unique values
   List<String> _getDaysForMonth() {
     try {
       if (_tempSelectedMonth.isEmpty || _tempSelectedYear.isEmpty) {
@@ -504,6 +504,13 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
       barrierDismissible: true,
       builder: (context) => StatefulBuilder(
         builder: (context, setDialogState) {
+          final days = _getDaysForMonth();
+
+          // FIXED: Ensure selected day exists in the current month
+          if (!days.contains(_tempSelectedDay)) {
+            _tempSelectedDay = days.isNotEmpty ? days.first : '01';
+          }
+
           return Dialog(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
@@ -615,10 +622,10 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                                 setDialogState(() {
                                   _tempSelectedYear = newValue;
                                   // Update days when year changes
-                                  final days = _getDaysForMonth();
-                                  if (!days.contains(_tempSelectedDay)) {
-                                    _tempSelectedDay = days.isNotEmpty
-                                        ? days.first
+                                  final updatedDays = _getDaysForMonth();
+                                  if (!updatedDays.contains(_tempSelectedDay)) {
+                                    _tempSelectedDay = updatedDays.isNotEmpty
+                                        ? updatedDays.first
                                         : '01';
                                   }
                                 });
@@ -684,10 +691,10 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                                   _tempSelectedMonthName =
                                       selectedMonthData["name"]!;
                                   // Update days when month changes
-                                  final days = _getDaysForMonth();
-                                  if (!days.contains(_tempSelectedDay)) {
-                                    _tempSelectedDay = days.isNotEmpty
-                                        ? days.first
+                                  final updatedDays = _getDaysForMonth();
+                                  if (!updatedDays.contains(_tempSelectedDay)) {
+                                    _tempSelectedDay = updatedDays.isNotEmpty
+                                        ? updatedDays.first
                                         : '01';
                                   }
                                 });
@@ -699,7 +706,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Day Dropdown
+                    // Day Dropdown - FIXED: Proper value handling
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -721,8 +728,10 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                             border: Border.all(color: Colors.grey.shade400),
                           ),
                           child: DropdownButton<String>(
-                            value: _tempSelectedDay.isEmpty
-                                ? null
+                            value:
+                                _tempSelectedDay.isEmpty ||
+                                    !days.contains(_tempSelectedDay)
+                                ? (days.isNotEmpty ? days.first : null)
                                 : _tempSelectedDay,
                             isExpanded: true,
                             underline: const SizedBox(),
@@ -733,7 +742,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                                 color: Colors.grey,
                               ),
                             ),
-                            items: _getDaysForMonth().map((String day) {
+                            items: days.map((String day) {
                               return DropdownMenuItem<String>(
                                 value: day,
                                 child: Text(

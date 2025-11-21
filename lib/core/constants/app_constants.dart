@@ -43,4 +43,6 @@ class ApiEndpoints {
   static const String scheduleList = "aircare/v1/consultant/schedule/v2";
 
   static const String laboratory = "skyranger/v1/statics/lap/daywise";
+  static const String patientOutstanding =
+      "skyranger/v1/statics/patientoutstanding/osperiod";
 }
