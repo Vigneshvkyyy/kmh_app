@@ -60,21 +60,27 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   // Location to endpoint mapping - FIXED: Only Pallikaranai
   final Map<String, String> locationEndpoints = {"Pallikaranai": "300300"};
 
-  // Enhanced Color Scheme - Professional & Readable
+  // Enhanced Color Scheme - Professional & Readable (Same as first page)
   final Color _primaryColor = Colors.deepPurple;
-  final Color _dateColumnTextColor = Colors.grey.shade700;
-  final Color _dataTextColor = Colors.black87;
-  final Color _summaryTextColor = Colors.deepPurple;
-  final Color _rowBackgroundEven = Colors.white;
-  final Color _rowBackgroundOdd = Colors.grey.shade50;
-  final Color _summaryBackgroundColor = Colors.deepPurple.withOpacity(0.08);
+  final Color _accentColor = Colors.deepPurpleAccent;
+  final Color _backgroundColor = Colors.white;
+  final Color _surfaceColor = Colors.grey.shade50;
+  final Color _textPrimary = Colors.black87;
+  final Color _textSecondary = Colors.grey.shade700;
+  final Color _textTertiary = Colors.grey.shade600;
   final Color _borderColor = Colors.grey.shade300;
-  final Color _tableHeaderBackground = Colors.grey.shade100;
+  final Color _headerBackground = Colors.deepPurple;
+  final Color _headerTextColor = Colors.white;
+  final Color _rowEven = Colors.white;
+  final Color _rowOdd = Colors.grey.shade50;
+  final Color _summaryBackground = Colors.deepPurple.withOpacity(0.06);
+  final Color _summaryText = Colors.deepPurple.shade800;
+  final Color _tableHeaderBg = Colors.grey.shade100;
 
-  // Column widths - Adjusted to prevent overflow
-  final double _dateColumnWidth = 100.0;
-  final double _cntColumnWidth = 70.0;
-  final double _amtColumnWidth = 110.0;
+  // Column widths - Adjusted to match first page structure
+  final double _dateColumnWidth = 80.0;
+  final double _cntColumnWidth = 55.0;
+  final double _amtColumnWidth = 85.0;
 
   // Add this to track if the widget is mounted
   bool _isMounted = false;
@@ -489,9 +495,9 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
           data.add(
             DailyFinancialData(
               date: reportPeriod.isEmpty ? "Unknown" : reportPeriod,
-              creditAmount: _formatIndianCurrency(creditAmount),
-              cashAmount: _formatIndianCurrency(cashAmount),
-              totalAmount: _formatIndianCurrency(totalAmount),
+              creditAmount: _formatNumber(creditAmount),
+              cashAmount: _formatNumber(cashAmount),
+              totalAmount: _formatNumber(totalAmount),
               rawCreditAmount: creditAmount,
               rawCashAmount: cashAmount,
               rawTotalAmount: totalAmount,
@@ -533,57 +539,25 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
     return 0;
   }
 
-  // Format currency with Indian numbering system - replace 0 with '-'
-  String _formatIndianCurrency(double amount) {
-    if (amount == 0) {
-      return '-';
+  // Format numbers with commas (same as first page)
+  String _formatNumber(double amount) {
+    try {
+      if (amount == 0) return '0';
+
+      return amount
+          .toStringAsFixed(0)
+          .replaceAllMapped(
+            RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+            (Match m) => '${m[1]},',
+          );
+    } catch (e) {
+      return '0';
     }
-
-    // Handle negative numbers
-    bool isNegative = false;
-    if (amount < 0) {
-      isNegative = true;
-      amount = amount.abs();
-    }
-
-    // Convert to string without decimals
-    String amountStr = amount.toStringAsFixed(0);
-
-    // Indian numbering system: 4,65,837 format
-    String result = '';
-    int len = amountStr.length;
-
-    // Process last 3 digits
-    if (len > 3) {
-      result = ',${amountStr.substring(len - 3)}';
-      len = len - 3;
-    } else {
-      result = amountStr;
-      len = 0;
-    }
-
-    // Process remaining digits in pairs of 2
-    while (len > 0) {
-      if (len > 2) {
-        result = ',${amountStr.substring(len - 2, len)}$result';
-        len = len - 2;
-      } else {
-        result = amountStr.substring(0, len) + result;
-        len = 0;
-      }
-    }
-
-    // Add negative sign if needed
-    if (isNegative) {
-      result = '-$result';
-    }
-
-    return '₹$result';
   }
 
-  // Format count - replace 0 with '-'
+  // Format count - same as first page
   String _formatCount(int count) {
-    return count == 0 ? '-' : count.toString();
+    return count == 0 ? '0' : count.toString();
   }
 
   void _showFilterDialog(BuildContext context) {
@@ -824,19 +798,18 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
         return true;
       },
       child: Scaffold(
-        backgroundColor: Colors.grey.shade50,
+        backgroundColor: _surfaceColor,
         appBar: AppBar(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
+          backgroundColor: _backgroundColor,
+          foregroundColor: _textPrimary,
           centerTitle: true,
-          elevation: 4,
-          shadowColor: _primaryColor.withOpacity(0.1),
+          elevation: 0,
           title: Text(
             'Dialysis - Daily View',
             style: GoogleFonts.poppins(
               fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: _primaryColor,
+              fontWeight: FontWeight.w600,
+              color: _textPrimary,
             ),
           ),
           leading: IconButton(
@@ -864,8 +837,8 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                   ),
                   child: Icon(
                     isHorizontalView
-                        ? Icons.screen_rotation_outlined
-                        : Icons.screen_rotation_outlined,
+                        ? Icons.screen_rotation
+                        : Icons.screen_rotation,
                     color: _primaryColor,
                     size: 18,
                   ),
@@ -1066,7 +1039,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Loading...',
+                  'Loading Daily Data...',
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -1150,7 +1123,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
             Icon(Icons.inbox_outlined, size: 48, color: Colors.grey.shade400),
             const SizedBox(height: 16),
             Text(
-              'No data available',
+              'No daily data available',
               style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
             ),
           ],
@@ -1160,468 +1133,509 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   }
 
   Widget _buildHorizontalView() {
-    return RotatedBox(
-      quarterTurns: 1,
-      child: Scaffold(
-        backgroundColor: Colors.white,
-        body: SafeArea(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(16),
-                margin: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [_primaryColor, _primaryColor.withOpacity(0.8)],
+    return Scaffold(
+      backgroundColor: _backgroundColor,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _headerBackground,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '$selectedMonth - $selectedYear',
+                    style: GoogleFonts.poppins(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: _headerTextColor,
+                    ),
                   ),
-                  borderRadius: BorderRadius.circular(12),
+                  Text(
+                    selectedLocation,
+                    style: GoogleFonts.poppins(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: _headerTextColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: _backgroundColor,
+                  border: Border.all(color: _borderColor),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      '$selectedMonth - $selectedYear',
-                      style: GoogleFonts.poppins(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
+                child: RotatedBox(
+                  quarterTurns: 1,
+                  child: _buildHorizontalTable(),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHorizontalTable() {
+    final double totalDataColumnWidth = (_cntColumnWidth + _amtColumnWidth) * 3;
+    final double totalWidth = _dateColumnWidth + totalDataColumnWidth;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Fixed Date Column
+        Container(
+          width: _dateColumnWidth,
+          decoration: BoxDecoration(
+            border: Border(right: BorderSide(color: _borderColor, width: 1)),
+          ),
+          child: _buildHorizontalDateColumn(_dateColumnWidth),
+        ),
+        // Scrollable Data Columns
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: SizedBox(
+              width: totalWidth - _dateColumnWidth,
+              child: Column(
+                children: [
+                  // Header
+                  Container(
+                    height: 50,
+                    decoration: BoxDecoration(
+                      color: _tableHeaderBg,
+                      borderRadius: const BorderRadius.only(
+                        topRight: Radius.circular(8),
                       ),
                     ),
-                    Text(
-                      selectedLocation,
+                    child: _buildHorizontalDataHeaders(
+                      _cntColumnWidth,
+                      _amtColumnWidth,
+                    ),
+                  ),
+                  // Data Rows
+                  Expanded(
+                    child: SingleChildScrollView(
+                      child: _buildHorizontalDataContent(
+                        _cntColumnWidth,
+                        _amtColumnWidth,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHorizontalDateColumn(double dateColumnWidth) {
+    return Column(
+      children: [
+        // Date Header
+        Container(
+          height: 50,
+          width: dateColumnWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+          decoration: BoxDecoration(
+            color: _tableHeaderBg,
+            borderRadius: const BorderRadius.only(topLeft: Radius.circular(8)),
+          ),
+          child: Center(
+            child: Text(
+              'DATE',
+              style: GoogleFonts.poppins(
+                fontWeight: FontWeight.w700,
+                fontSize: 11,
+                color: _textPrimary,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ),
+        ),
+        // Date Data Rows
+        Expanded(
+          child: ListView.builder(
+            itemCount: dailyData.length,
+            itemBuilder: (context, index) {
+              final data = dailyData[index];
+              final isSummaryRow = data.isSummary;
+              final bool isEvenRow = index % 2 == 0;
+              final backgroundColor = isEvenRow ? _rowEven : _rowOdd;
+
+              return Container(
+                height: 44,
+                width: dateColumnWidth,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                decoration: BoxDecoration(
+                  color: isSummaryRow ? _summaryBackground : backgroundColor,
+                  border: Border(
+                    bottom: BorderSide(color: _borderColor, width: 0.5),
+                  ),
+                ),
+                child: Center(
+                  child: Text(
+                    data.date,
+                    style: GoogleFonts.poppins(
+                      fontWeight: isSummaryRow
+                          ? FontWeight.w700
+                          : FontWeight.w600,
+                      fontSize: 10,
+                      color: isSummaryRow ? _summaryText : _textPrimary,
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHorizontalDataHeaders(double cntWidth, double amtWidth) {
+    final double sectionWidth = (cntWidth + amtWidth);
+
+    return Row(
+      children: [
+        // CASH Header
+        Container(
+          width: sectionWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'CASH',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  SizedBox(
+                    width: cntWidth,
+                    child: Text(
+                      'CNT',
+                      textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: amtWidth,
+                    child: Text(
+                      'AMT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        // CREDIT Header
+        Container(
+          width: sectionWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'CREDIT',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  SizedBox(
+                    width: cntWidth,
+                    child: Text(
+                      'CNT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: amtWidth,
+                    child: Text(
+                      'AMT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        // TOTAL Header
+        Container(
+          width: sectionWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'TOTAL',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  SizedBox(
+                    width: cntWidth,
+                    child: Text(
+                      'CNT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: amtWidth,
+                    child: Text(
+                      'AMT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHorizontalDataContent(double cntWidth, double amtWidth) {
+    final double sectionWidth = (cntWidth + amtWidth);
+
+    return Column(
+      children: dailyData.asMap().entries.map((entry) {
+        final index = entry.key;
+        final data = entry.value;
+        final isSummaryRow = data.isSummary;
+        final bool isEvenRow = index % 2 == 0;
+        final backgroundColor = isEvenRow ? _rowEven : _rowOdd;
+
+        return Container(
+          height: 44,
+          decoration: BoxDecoration(
+            color: isSummaryRow ? _summaryBackground : backgroundColor,
+            border: Border(bottom: BorderSide(color: _borderColor, width: 0.5)),
+          ),
+          child: Row(
+            children: [
+              // CASH Data
+              Container(
+                width: sectionWidth,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    SizedBox(
+                      width: cntWidth,
+                      child: Text(
+                        _formatCount(data.cashCount),
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                    SizedBox(
+                      width: amtWidth,
+                      child: Text(
+                        data.cashAmount,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
+                          fontSize: 10,
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              Expanded(
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border.all(color: _borderColor),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    children: [
-                      // Fixed header with proper width constraints
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _tableHeaderBackground,
-                          borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(8),
-                            topRight: Radius.circular(8),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: _dateColumnWidth,
-                              child: Center(
-                                child: Text(
-                                  'DATE',
-                                  style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: Colors.black,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            // CASH Section
-                            SizedBox(
-                              width: (_cntColumnWidth + _amtColumnWidth),
-                              child: Center(
-                                child: Text(
-                                  'CASH',
-                                  style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: Colors.black,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            // CREDIT Section
-                            SizedBox(
-                              width: (_cntColumnWidth + _amtColumnWidth),
-                              child: Center(
-                                child: Text(
-                                  'CREDIT',
-                                  style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: Colors.black,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            // TOTAL Section
-                            SizedBox(
-                              width: (_cntColumnWidth + _amtColumnWidth),
-                              child: Center(
-                                child: Text(
-                                  'TOTAL',
-                                  style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 12,
-                                    color: Colors.black,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
+              // CREDIT Data
+              Container(
+                width: sectionWidth,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    SizedBox(
+                      width: cntWidth,
+                      child: Text(
+                        _formatCount(data.creditCount),
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
+                          fontSize: 10,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        decoration: BoxDecoration(
-                          color: _tableHeaderBackground,
-                          border: Border(
-                            bottom: BorderSide(color: _borderColor, width: 1),
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: _dateColumnWidth,
-                            ), // Spacer for DATE column
-                            // CASH sub-headers
-                            SizedBox(
-                              width: (_cntColumnWidth + _amtColumnWidth),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceAround,
-                                children: [
-                                  SizedBox(
-                                    width: _cntColumnWidth,
-                                    child: Center(
-                                      child: Text(
-                                        'CNT',
-                                        style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 10,
-                                          color: Colors.black,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: _amtColumnWidth,
-                                    child: Center(
-                                      child: Text(
-                                        'AMT',
-                                        style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 10,
-                                          color: Colors.black,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            // CREDIT sub-headers
-                            SizedBox(
-                              width: (_cntColumnWidth + _amtColumnWidth),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceAround,
-                                children: [
-                                  SizedBox(
-                                    width: _cntColumnWidth,
-                                    child: Center(
-                                      child: Text(
-                                        'CNT',
-                                        style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 10,
-                                          color: Colors.black,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: _amtColumnWidth,
-                                    child: Center(
-                                      child: Text(
-                                        'AMT',
-                                        style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 10,
-                                          color: Colors.black,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            // TOTAL sub-headers
-                            SizedBox(
-                              width: (_cntColumnWidth + _amtColumnWidth),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceAround,
-                                children: [
-                                  SizedBox(
-                                    width: _cntColumnWidth,
-                                    child: Center(
-                                      child: Text(
-                                        'CNT',
-                                        style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 10,
-                                          color: Colors.black,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: _amtColumnWidth,
-                                    child: Center(
-                                      child: Text(
-                                        'AMT',
-                                        style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 10,
-                                          color: Colors.black,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
+                    ),
+                    SizedBox(
+                      width: amtWidth,
+                      child: Text(
+                        data.creditAmount,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
+                          fontSize: 10,
                         ),
                       ),
-                      Expanded(
-                        child: ListView.builder(
-                          itemCount: dailyData.length,
-                          itemBuilder: (context, index) {
-                            final data = dailyData[index];
-                            final isSummary = data.isSummary;
-                            final bool isEvenRow = index % 2 == 0;
-                            final backgroundColor = isEvenRow
-                                ? _rowBackgroundEven
-                                : _rowBackgroundOdd;
-
-                            return Container(
-                              height: 44,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: isSummary
-                                    ? _summaryBackgroundColor
-                                    : backgroundColor,
-                                border: Border(
-                                  bottom: BorderSide(
-                                    color: _borderColor,
-                                    width: 0.5,
-                                  ),
-                                ),
-                              ),
-                              child: Row(
-                                children: [
-                                  SizedBox(
-                                    width: _dateColumnWidth,
-                                    child: Center(
-                                      child: Text(
-                                        data.date,
-                                        style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 10,
-                                          color: isSummary
-                                              ? _summaryTextColor
-                                              : _dateColumnTextColor,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                  // CASH data
-                                  SizedBox(
-                                    width: (_cntColumnWidth + _amtColumnWidth),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceAround,
-                                      children: [
-                                        SizedBox(
-                                          width: _cntColumnWidth,
-                                          child: Center(
-                                            child: Text(
-                                              _formatCount(data.cashCount),
-                                              style: GoogleFonts.poppins(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 10,
-                                                color: isSummary
-                                                    ? _summaryTextColor
-                                                    : _dataTextColor,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          width: _amtColumnWidth,
-                                          child: Center(
-                                            child: Text(
-                                              data.cashAmount,
-                                              style: GoogleFonts.poppins(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 10,
-                                                color: isSummary
-                                                    ? _summaryTextColor
-                                                    : _dataTextColor,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  // CREDIT data
-                                  SizedBox(
-                                    width: (_cntColumnWidth + _amtColumnWidth),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceAround,
-                                      children: [
-                                        SizedBox(
-                                          width: _cntColumnWidth,
-                                          child: Center(
-                                            child: Text(
-                                              _formatCount(data.creditCount),
-                                              style: GoogleFonts.poppins(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 10,
-                                                color: isSummary
-                                                    ? _summaryTextColor
-                                                    : _dataTextColor,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          width: _amtColumnWidth,
-                                          child: Center(
-                                            child: Text(
-                                              data.creditAmount,
-                                              style: GoogleFonts.poppins(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 10,
-                                                color: isSummary
-                                                    ? _summaryTextColor
-                                                    : _dataTextColor,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  // TOTAL data
-                                  SizedBox(
-                                    width: (_cntColumnWidth + _amtColumnWidth),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceAround,
-                                      children: [
-                                        SizedBox(
-                                          width: _cntColumnWidth,
-                                          child: Center(
-                                            child: Text(
-                                              _formatCount(data.totalCount),
-                                              style: GoogleFonts.poppins(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 10,
-                                                color: isSummary
-                                                    ? _summaryTextColor
-                                                    : _dataTextColor,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        SizedBox(
-                                          width: _amtColumnWidth,
-                                          child: Center(
-                                            child: Text(
-                                              data.totalAmount,
-                                              style: GoogleFonts.poppins(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 10,
-                                                color: isSummary
-                                                    ? _summaryTextColor
-                                                    : _dataTextColor,
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          },
+                    ),
+                  ],
+                ),
+              ),
+              // TOTAL Data
+              Container(
+                width: sectionWidth,
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    SizedBox(
+                      width: cntWidth,
+                      child: Text(
+                        _formatCount(data.totalCount),
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
+                          fontSize: 10,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                    SizedBox(
+                      width: amtWidth,
+                      child: Text(
+                        data.totalAmount,
+                        textAlign: TextAlign.center,
+                        style: GoogleFonts.poppins(
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-        ),
-      ),
+        );
+      }).toList(),
     );
   }
 
   Widget _buildModernVerticalView() {
     return Column(
       children: [
+        // Header Card
         Container(
           margin: const EdgeInsets.all(16),
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [_primaryColor, _primaryColor.withOpacity(0.8)],
-            ),
-            borderRadius: BorderRadius.circular(16),
+            color: _headerBackground,
+            borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
-                color: _primaryColor.withOpacity(0.3),
-                blurRadius: 15,
-                offset: const Offset(0, 6),
+                color: _primaryColor.withOpacity(0.15),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '$selectedMonth - $selectedYear',
-                style: GoogleFonts.poppins(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$selectedMonth - $selectedYear',
+                    style: GoogleFonts.poppins(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -1629,14 +1643,14 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(20),
+                  color: Colors.white.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   selectedLocation,
                   style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
                 ),
@@ -1644,17 +1658,19 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
             ],
           ),
         ),
+
+        // Table Section
         Expanded(
           child: Container(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
+              color: _backgroundColor,
+              borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.grey.withOpacity(0.1),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
                 ),
               ],
             ),
@@ -1666,13 +1682,8 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   }
 
   Widget _buildModernVerticalTable() {
-    // Calculate total width to prevent overflow
     final double totalDataWidth = (_cntColumnWidth + _amtColumnWidth) * 3;
     final double totalWidth = _dateColumnWidth + totalDataWidth;
-
-    // Get screen width to check for overflow
-    final double screenWidth = MediaQuery.of(context).size.width;
-    final bool needsHorizontalScroll = totalWidth > screenWidth;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1691,191 +1702,25 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
             child: SizedBox(
-              width: needsHorizontalScroll
-                  ? totalWidth - _dateColumnWidth
-                  : screenWidth - _dateColumnWidth - 32,
+              width: totalWidth - _dateColumnWidth,
               child: Column(
                 children: [
                   // Header
                   Container(
-                    height: 60,
+                    height: 52,
                     decoration: BoxDecoration(
-                      color: _tableHeaderBackground,
+                      color: _tableHeaderBg,
                       borderRadius: const BorderRadius.only(
-                        topRight: Radius.circular(16),
+                        topRight: Radius.circular(12),
                       ),
                     ),
-                    child: Row(
-                      children: [
-                        // CASH Header
-                        Container(
-                          width: _cntColumnWidth + _amtColumnWidth,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 8,
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                'CASH',
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.poppins(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 12,
-                                  color: Colors.black,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceAround,
-                                children: [
-                                  SizedBox(
-                                    width: _cntColumnWidth,
-                                    child: Text(
-                                      'CNT',
-                                      textAlign: TextAlign.center,
-                                      style: GoogleFonts.poppins(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 10,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: _amtColumnWidth,
-                                    child: Text(
-                                      'AMT',
-                                      textAlign: TextAlign.center,
-                                      style: GoogleFonts.poppins(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 10,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        // CREDIT Header
-                        Container(
-                          width: _cntColumnWidth + _amtColumnWidth,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 8,
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                'CREDIT',
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.poppins(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 12,
-                                  color: Colors.black,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceAround,
-                                children: [
-                                  SizedBox(
-                                    width: _cntColumnWidth,
-                                    child: Text(
-                                      'CNT',
-                                      textAlign: TextAlign.center,
-                                      style: GoogleFonts.poppins(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 10,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: _amtColumnWidth,
-                                    child: Text(
-                                      'AMT',
-                                      textAlign: TextAlign.center,
-                                      style: GoogleFonts.poppins(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 10,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                        // TOTAL Header
-                        Container(
-                          width: _cntColumnWidth + _amtColumnWidth,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 4,
-                            vertical: 8,
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                'TOTAL',
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.poppins(
-                                  fontWeight: FontWeight.w900,
-                                  fontSize: 12,
-                                  color: Colors.black,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceAround,
-                                children: [
-                                  SizedBox(
-                                    width: _cntColumnWidth,
-                                    child: Text(
-                                      'CNT',
-                                      textAlign: TextAlign.center,
-                                      style: GoogleFonts.poppins(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 10,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ),
-                                  SizedBox(
-                                    width: _amtColumnWidth,
-                                    child: Text(
-                                      'AMT',
-                                      textAlign: TextAlign.center,
-                                      style: GoogleFonts.poppins(
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 10,
-                                        color: Colors.black,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
+                    child: _buildVerticalDataHeaders(
+                      _cntColumnWidth,
+                      _amtColumnWidth,
                     ),
                   ),
                   // Data Rows
-                  Expanded(
-                    child: SingleChildScrollView(
-                      controller: _dataVerticalScrollController,
-                      child: SizedBox(
-                        width: _cntColumnWidth * 3 + _amtColumnWidth * 3,
-                        child: _buildVerticalDataRows(),
-                      ),
-                    ),
-                  ),
+                  _buildVerticalDataRows(_cntColumnWidth, _amtColumnWidth),
                 ],
               ),
             ),
@@ -1886,172 +1731,342 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   }
 
   Widget _buildVerticalDateColumn() {
-    return Column(
-      children: [
-        // Date Header
-        Container(
-          width: _dateColumnWidth,
-          height: 60,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-          decoration: BoxDecoration(
-            color: _tableHeaderBackground,
-            borderRadius: const BorderRadius.only(topLeft: Radius.circular(16)),
-          ),
-          child: Center(
-            child: Text(
-              'DATE',
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w900,
-                fontSize: 12,
-                color: Colors.black,
+    return SizedBox(
+      width: _dateColumnWidth,
+      child: Column(
+        children: [
+          // Date Header
+          Container(
+            width: _dateColumnWidth,
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            decoration: BoxDecoration(
+              color: _tableHeaderBg,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(12),
+              ),
+            ),
+            child: Center(
+              child: Text(
+                'DATE',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
+                ),
               ),
             ),
           ),
-        ),
-        // Date Data Rows
-        Expanded(
-          child: SingleChildScrollView(
-            controller: _dateScrollController,
-            child: Column(
-              children: dailyData.asMap().entries.map((entry) {
-                final index = entry.key;
-                final data = entry.value;
-                final isSummary = data.isSummary;
-                final bool isEvenRow = index % 2 == 0;
-                final backgroundColor = isEvenRow
-                    ? _rowBackgroundEven
-                    : _rowBackgroundOdd;
+          // Date Data Rows
+          Expanded(
+            child: SingleChildScrollView(
+              controller: _dateScrollController,
+              child: Column(
+                children: dailyData.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final data = entry.value;
+                  final isSummary = data.isSummary;
+                  final bool isEvenRow = index % 2 == 0;
+                  final Color backgroundColor = isEvenRow ? _rowEven : _rowOdd;
 
-                return Container(
-                  height: 45,
-                  width: _dateColumnWidth,
-                  color: isSummary ? _summaryBackgroundColor : backgroundColor,
-                  child: Center(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                  return Container(
+                    height: 46,
+                    width: _dateColumnWidth,
+                    color: isSummary ? _summaryBackground : backgroundColor,
+                    child: Center(
                       child: Text(
                         data.date,
                         style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.bold,
-                          color: isSummary
-                              ? _summaryTextColor
-                              : _dateColumnTextColor,
-                          fontSize: isSummary ? 11 : 10,
-                          letterSpacing: 0.3,
+                          fontWeight: isSummary
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummary ? _summaryText : _textPrimary,
+                          fontSize: 10,
                         ),
-                        textAlign: TextAlign.center,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildVerticalDataHeaders(double cntWidth, double amtWidth) {
+    final double sectionWidth = cntWidth + amtWidth;
+
+    return Row(
+      children: [
+        // CASH Header
+        Container(
+          width: sectionWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            children: [
+              Text(
+                'CASH',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  SizedBox(
+                    width: cntWidth,
+                    child: Text(
+                      'CNT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
-                );
-              }).toList(),
-            ),
+                  SizedBox(
+                    width: amtWidth,
+                    child: Text(
+                      'AMT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        // CREDIT Header
+        Container(
+          width: sectionWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            children: [
+              Text(
+                'CREDIT',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  SizedBox(
+                    width: cntWidth,
+                    child: Text(
+                      'CNT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: amtWidth,
+                    child: Text(
+                      'AMT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+        // TOTAL Header
+        Container(
+          width: sectionWidth,
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+          child: Column(
+            children: [
+              Text(
+                'TOTAL',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  SizedBox(
+                    width: cntWidth,
+                    child: Text(
+                      'CNT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: amtWidth,
+                    child: Text(
+                      'AMT',
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildVerticalDataRows() {
-    return Column(
-      children: dailyData.asMap().entries.map((entry) {
-        final index = entry.key;
-        final data = entry.value;
-        final isSummary = data.isSummary;
-        final bool isEvenRow = index % 2 == 0;
-        final Color backgroundColor = isEvenRow
-            ? _rowBackgroundEven
-            : _rowBackgroundOdd;
+  Widget _buildVerticalDataRows(double cntWidth, double amtWidth) {
+    final double sectionWidth = cntWidth + amtWidth;
 
-        return Container(
-          height: 45,
-          color: isSummary ? _summaryBackgroundColor : backgroundColor,
-          child: Row(
-            children: [
-              // CASH CNT
-              SizedBox(
-                width: _cntColumnWidth,
-                child: Text(
-                  _formatCount(data.cashCount),
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.bold,
-                    color: isSummary ? _summaryTextColor : _dataTextColor,
-                    fontSize: 10,
+    return Expanded(
+      child: SingleChildScrollView(
+        controller: _dataVerticalScrollController,
+        child: Column(
+          children: dailyData.asMap().entries.map((entry) {
+            final index = entry.key;
+            final data = entry.value;
+            final isSummary = data.isSummary;
+            final bool isEvenRow = index % 2 == 0;
+            final Color backgroundColor = isEvenRow ? _rowEven : _rowOdd;
+
+            return Container(
+              height: 46,
+              color: isSummary ? _summaryBackground : backgroundColor,
+              child: Row(
+                children: [
+                  // CASH CNT
+                  SizedBox(
+                    width: cntWidth,
+                    child: Text(
+                      _formatCount(data.cashCount),
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
+                        fontSize: 10,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              // CASH AMT
-              SizedBox(
-                width: _amtColumnWidth,
-                child: Text(
-                  data.cashAmount,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.bold,
-                    color: isSummary ? _summaryTextColor : _dataTextColor,
-                    fontSize: 10,
+                  // CASH AMT
+                  SizedBox(
+                    width: amtWidth,
+                    child: Text(
+                      data.cashAmount,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
+                        fontSize: 10,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              // CREDIT CNT
-              SizedBox(
-                width: _cntColumnWidth,
-                child: Text(
-                  _formatCount(data.creditCount),
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.bold,
-                    color: isSummary ? _summaryTextColor : _dataTextColor,
-                    fontSize: 10,
+                  // CREDIT CNT
+                  SizedBox(
+                    width: cntWidth,
+                    child: Text(
+                      _formatCount(data.creditCount),
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
+                        fontSize: 10,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              // CREDIT AMT
-              SizedBox(
-                width: _amtColumnWidth,
-                child: Text(
-                  data.creditAmount,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.bold,
-                    color: isSummary ? _summaryTextColor : _dataTextColor,
-                    fontSize: 10,
+                  // CREDIT AMT
+                  SizedBox(
+                    width: amtWidth,
+                    child: Text(
+                      data.creditAmount,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
+                        fontSize: 10,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              // TOTAL CNT
-              SizedBox(
-                width: _cntColumnWidth,
-                child: Text(
-                  _formatCount(data.totalCount),
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.bold,
-                    color: isSummary ? _summaryTextColor : _dataTextColor,
-                    fontSize: 10,
+                  // TOTAL CNT
+                  SizedBox(
+                    width: cntWidth,
+                    child: Text(
+                      _formatCount(data.totalCount),
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
+                        fontSize: 10,
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              // TOTAL AMT
-              SizedBox(
-                width: _amtColumnWidth,
-                child: Text(
-                  data.totalAmount,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.bold,
-                    color: isSummary ? _summaryTextColor : _dataTextColor,
-                    fontSize: 10,
+                  // TOTAL AMT
+                  SizedBox(
+                    width: amtWidth,
+                    child: Text(
+                      data.totalAmount,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
+                        fontSize: 10,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
-          ),
-        );
-      }).toList(),
+            );
+          }).toList(),
+        ),
+      ),
     );
   }
 

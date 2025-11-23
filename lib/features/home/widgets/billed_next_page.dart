@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
@@ -39,6 +40,25 @@ class _BilledNextPageState extends State<BilledNextPage> {
   String selectedYear = "2025";
   late List<String> years;
   int selectedIndex = 0;
+
+  // Enhanced Color Scheme - Professional & Minimal (from DialysisPage)
+  final Color _primaryColor = Colors.deepPurple;
+  final Color _accentColor = Colors.deepPurpleAccent;
+  final Color _backgroundColor = Colors.white;
+  final Color _surfaceColor = Colors.grey.shade50;
+  final Color _textPrimary = Colors.black87;
+  final Color _textSecondary = Colors.grey.shade700;
+  final Color _textTertiary = Colors.grey.shade600;
+  final Color _borderColor = Colors.grey.shade300;
+  final Color _headerBackground = Colors.deepPurple;
+  final Color _headerTextColor = Colors.white;
+  final Color _rowEven = Colors.white;
+  final Color _rowOdd = Colors.grey.shade50;
+  final Color _summaryBackground = Colors.deepPurple.withOpacity(0.06);
+  final Color _summaryText = Colors.deepPurple.shade800;
+  final Color _clickableMonth = Colors.deepPurple;
+  final Color _tableHeaderBg = Colors.grey.shade100;
+  final Color _monthCellBg = Colors.deepPurple.withOpacity(0.08);
 
   // Dropdown state management for data type
   String selectedDataType = 'Billed';
@@ -87,7 +107,6 @@ class _BilledNextPageState extends State<BilledNextPage> {
     selectedLocation = widget.selectedLocation;
     selectedDataType = widget.dataType;
 
-    // _printDebugInfo();
     _fetchDailyData();
   }
 
@@ -97,20 +116,6 @@ class _BilledNextPageState extends State<BilledNextPage> {
       setState(fn);
     }
   }
-
-  // void _printDebugInfo() {
-  //   print('=== INITIAL DEBUG INFORMATION ===');
-  //   print('Widget Data Type: ${widget.dataType}');
-  //   print('Widget Location: ${widget.selectedLocation}');
-  //   print('Widget Month: ${widget.selectedMonth}');
-  //   print('Widget Year: ${widget.selectedYear}');
-  //   print('Widget Location Code: ${widget.locationCode}');
-  //   print('Widget API Endpoint: ${widget.apiEndpoint}');
-  //   print('Selected Data Type: $selectedDataType');
-  //   print('Selected Location: $selectedLocation');
-  //   print('Selected Year: $selectedYear');
-  //   print('================================\n');
-  // }
 
   @override
   void didChangeDependencies() {
@@ -223,24 +228,24 @@ class _BilledNextPageState extends State<BilledNextPage> {
                 icon,
                 size: 18,
                 color: selectedDataType == title
-                    ? Colors.deepPurple
+                    ? _primaryColor
                     : Colors.grey.shade700,
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   title,
-                  style: TextStyle(
+                  style: GoogleFonts.poppins(
                     fontSize: 13,
                     fontWeight: FontWeight.w500,
                     color: selectedDataType == title
-                        ? Colors.deepPurple
+                        ? _primaryColor
                         : Colors.grey.shade800,
                   ),
                 ),
               ),
               if (selectedDataType == title)
-                Icon(Icons.check, size: 16, color: Colors.deepPurple),
+                Icon(Icons.check, size: 16, color: _primaryColor),
             ],
           ),
         ),
@@ -728,12 +733,12 @@ class _BilledNextPageState extends State<BilledNextPage> {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
+                    Text(
                       'Filter',
-                      style: TextStyle(
+                      style: GoogleFonts.poppins(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
-                        color: Colors.black87,
+                        color: _textPrimary,
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -741,11 +746,11 @@ class _BilledNextPageState extends State<BilledNextPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Location',
-                            style: TextStyle(
+                            style: GoogleFonts.poppins(
                               fontWeight: FontWeight.w500,
-                              color: Colors.black87,
+                              color: _textPrimary,
                               fontSize: 12,
                             ),
                           ),
@@ -770,11 +775,11 @@ class _BilledNextPageState extends State<BilledNextPage> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Year',
-                            style: TextStyle(
+                            style: GoogleFonts.poppins(
                               fontWeight: FontWeight.w500,
-                              color: Colors.black87,
+                              color: _textPrimary,
                               fontSize: 12,
                             ),
                           ),
@@ -808,18 +813,18 @@ class _BilledNextPageState extends State<BilledNextPage> {
                           child: OutlinedButton(
                             onPressed: () => Navigator.of(context).pop(),
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.deepPurple,
+                              foregroundColor: _primaryColor,
                               side: BorderSide(
-                                color: Colors.deepPurple.shade200,
+                                color: _primaryColor.withOpacity(0.5),
                               ),
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               padding: const EdgeInsets.symmetric(vertical: 10),
                             ),
-                            child: const Text(
+                            child: Text(
                               'Close',
-                              style: TextStyle(
+                              style: GoogleFonts.poppins(
                                 fontWeight: FontWeight.w600,
                                 fontSize: 12,
                               ),
@@ -844,11 +849,11 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               elevation: 3,
-                              shadowColor: Colors.deepPurple.withOpacity(0.2),
+                              shadowColor: _primaryColor.withOpacity(0.2),
                             ),
                             child: Ink(
                               decoration: BoxDecoration(
-                                color: Colors.deepPurple,
+                                color: _primaryColor,
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Container(
@@ -856,9 +861,9 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                 padding: const EdgeInsets.symmetric(
                                   vertical: 10,
                                 ),
-                                child: const Text(
+                                child: Text(
                                   'Apply',
-                                  style: TextStyle(
+                                  style: GoogleFonts.poppins(
                                     fontWeight: FontWeight.bold,
                                     color: Colors.white,
                                     fontSize: 12,
@@ -887,13 +892,12 @@ class _BilledNextPageState extends State<BilledNextPage> {
     final monthName = _getMonthName(monthNumber);
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade50,
+      backgroundColor: _surfaceColor,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: Colors.black,
+        backgroundColor: _backgroundColor,
+        foregroundColor: _textPrimary,
         centerTitle: true,
-        elevation: 4,
-        shadowColor: Colors.deepPurple.withOpacity(0.1),
+        elevation: 0,
         title: CompositedTransformTarget(
           link: _layerLink,
           child: GestureDetector(
@@ -901,19 +905,19 @@ class _BilledNextPageState extends State<BilledNextPage> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
-                color: Colors.deepPurple.withOpacity(0.05),
+                color: _primaryColor.withOpacity(0.05),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.deepPurple.withOpacity(0.1)),
+                border: Border.all(color: _primaryColor.withOpacity(0.1)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    selectedDataType, // Removed month name from app bar title
-                    style: const TextStyle(
+                    selectedDataType,
+                    style: GoogleFonts.poppins(
                       fontSize: 14,
                       fontWeight: FontWeight.bold,
-                      color: Colors.deepPurple,
+                      color: _primaryColor,
                     ),
                   ),
                 ],
@@ -925,14 +929,10 @@ class _BilledNextPageState extends State<BilledNextPage> {
           icon: Container(
             padding: const EdgeInsets.all(6),
             decoration: BoxDecoration(
-              color: Colors.deepPurple.withOpacity(0.1),
+              color: _primaryColor.withOpacity(0.1),
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(
-              Icons.arrow_back,
-              color: Colors.deepPurple,
-              size: 18,
-            ),
+            child: Icon(Icons.arrow_back, color: _primaryColor, size: 18),
           ),
           onPressed: () {
             // Ensure dropdown is closed before navigating back
@@ -949,14 +949,14 @@ class _BilledNextPageState extends State<BilledNextPage> {
               icon: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: Colors.deepPurple.withOpacity(0.1),
+                  color: _primaryColor.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Icon(
                   isHorizontalView
                       ? Icons.screen_rotation_outlined
                       : Icons.screen_rotation_outlined,
-                  color: Colors.deepPurple,
+                  color: _primaryColor,
                   size: 18,
                 ),
               ),
@@ -974,13 +974,13 @@ class _BilledNextPageState extends State<BilledNextPage> {
                 child: Container(
                   padding: const EdgeInsets.all(6),
                   decoration: BoxDecoration(
-                    color: Colors.deepPurple.withOpacity(0.1),
+                    color: _primaryColor.withOpacity(0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.filter_list_rounded,
                     size: 18,
-                    color: Colors.deepPurple,
+                    color: _primaryColor,
                   ),
                 ),
               ),
@@ -988,15 +988,28 @@ class _BilledNextPageState extends State<BilledNextPage> {
           ),
         ],
       ),
-      body: isLoading
-          ? _buildLoadingState()
-          : errorMessage.isNotEmpty
-          ? _buildErrorState()
-          : dailyData.isEmpty
-          ? _buildEmptyState()
-          : isHorizontalView
-          ? _buildHorizontalView()
-          : _buildModernVerticalView(),
+      body: AnimatedSwitcher(
+        duration: 500.ms,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween<Offset>(
+              begin: const Offset(0, 0.1),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        ),
+        child: isLoading
+            ? _buildLoadingState()
+            : errorMessage.isNotEmpty
+            ? _buildErrorState()
+            : dailyData.isEmpty
+            ? _buildEmptyState()
+            : isHorizontalView
+            ? _buildHorizontalView()
+            : _buildModernVerticalView(),
+      ),
     );
   }
 
@@ -1012,7 +1025,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.deepPurple.withOpacity(0.1),
+                  color: _primaryColor.withOpacity(0.1),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -1028,10 +1041,10 @@ class _BilledNextPageState extends State<BilledNextPage> {
                 const SizedBox(height: 16),
                 Text(
                   'Loading...',
-                  style: const TextStyle(
+                  style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: Colors.deepPurple,
+                    color: _primaryColor,
                   ),
                 ),
               ],
@@ -1065,14 +1078,14 @@ class _BilledNextPageState extends State<BilledNextPage> {
             const SizedBox(height: 16),
             Text(
               errorMessage,
-              style: const TextStyle(fontSize: 12, color: Colors.red),
+              style: GoogleFonts.poppins(fontSize: 12, color: Colors.red),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 20),
             ElevatedButton(
               onPressed: _fetchDailyData,
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
+                backgroundColor: _primaryColor,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
@@ -1082,7 +1095,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              child: const Text('Retry', style: TextStyle(fontSize: 12)),
+              child: Text('Retry', style: GoogleFonts.poppins(fontSize: 12)),
             ),
           ],
         ),
@@ -1110,9 +1123,9 @@ class _BilledNextPageState extends State<BilledNextPage> {
           children: [
             Icon(Icons.inbox_outlined, size: 48, color: Colors.grey.shade400),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'No daily data available',
-              style: TextStyle(fontSize: 14, color: Colors.grey),
+              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
             ),
           ],
         ),
@@ -1120,7 +1133,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
     );
   }
 
-  // FIXED: Proper Horizontal View Implementation
+  // FIXED: Proper Horizontal View Implementation with DialysisPage styling
   Widget _buildHorizontalView() {
     // Get month name for display
     final monthNumber = _getMonthNumber(widget.selectedMonth);
@@ -1129,7 +1142,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
     return RotatedBox(
       quarterTurns: 1,
       child: Scaffold(
-        backgroundColor: Colors.white,
+        backgroundColor: _backgroundColor,
         body: SafeArea(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1139,31 +1152,26 @@ class _BilledNextPageState extends State<BilledNextPage> {
                 padding: const EdgeInsets.all(16),
                 margin: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.deepPurple.shade600,
-                      Colors.deepPurple.shade800,
-                    ],
-                  ),
+                  color: _headerBackground,
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      '$selectedYear - $monthName', // Updated to show year and month
-                      style: const TextStyle(
+                      '$selectedYear - $monthName',
+                      style: GoogleFonts.poppins(
                         fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                        color: _headerTextColor,
                       ),
                     ),
                     Text(
                       selectedLocation,
-                      style: const TextStyle(
+                      style: GoogleFonts.poppins(
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
-                        color: Colors.white,
+                        color: _headerTextColor,
                       ),
                     ),
                   ],
@@ -1174,8 +1182,8 @@ class _BilledNextPageState extends State<BilledNextPage> {
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 12),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border.all(color: Colors.grey.shade200),
+                    color: _backgroundColor,
+                    border: Border.all(color: _borderColor),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Column(
@@ -1187,7 +1195,7 @@ class _BilledNextPageState extends State<BilledNextPage> {
                           vertical: 10,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.grey.shade100,
+                          color: _tableHeaderBg,
                           borderRadius: const BorderRadius.only(
                             topLeft: Radius.circular(8),
                             topRight: Radius.circular(8),
@@ -1197,52 +1205,56 @@ class _BilledNextPageState extends State<BilledNextPage> {
                           children: [
                             SizedBox(
                               width: dateColumnWidth,
-                              child: const Center(
+                              child: Center(
                                 child: Text(
                                   'DATE',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 12,
-                                    color: Colors.black,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11,
+                                    color: _textPrimary,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
                             ),
                             SizedBox(
                               width: cashColumnWidth,
-                              child: const Center(
+                              child: Center(
                                 child: Text(
                                   'CASH',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 12,
-                                    color: Colors.black,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11,
+                                    color: _textPrimary,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
                             ),
                             SizedBox(
                               width: creditColumnWidth,
-                              child: const Center(
+                              child: Center(
                                 child: Text(
                                   'CREDIT',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 12,
-                                    color: Colors.black,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11,
+                                    color: _textPrimary,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
                             ),
                             SizedBox(
                               width: totalColumnWidth,
-                              child: const Center(
+                              child: Center(
                                 child: Text(
                                   'TOTAL',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.w900,
-                                    fontSize: 12,
-                                    color: Colors.black,
+                                  style: GoogleFonts.poppins(
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 11,
+                                    color: _textPrimary,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
@@ -1256,9 +1268,11 @@ class _BilledNextPageState extends State<BilledNextPage> {
                           itemCount: dailyData.length,
                           itemBuilder: (context, index) {
                             final data = dailyData[index];
-                            final backgroundColor = index % 2 == 0
-                                ? Colors.grey.shade100
-                                : Colors.grey.shade300;
+                            final bool isEvenRow = index % 2 == 0;
+                            final backgroundColor = isEvenRow
+                                ? _rowEven
+                                : _rowOdd;
+
                             return Container(
                               height: 44,
                               padding: const EdgeInsets.symmetric(
@@ -1267,11 +1281,11 @@ class _BilledNextPageState extends State<BilledNextPage> {
                               ),
                               decoration: BoxDecoration(
                                 color: data.isSummary
-                                    ? Colors.blue.shade50
+                                    ? _summaryBackground
                                     : backgroundColor,
                                 border: Border(
                                   bottom: BorderSide(
-                                    color: Colors.grey.shade200,
+                                    color: _borderColor,
                                     width: 0.5,
                                   ),
                                 ),
@@ -1283,12 +1297,14 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                     child: Center(
                                       child: Text(
                                         data.date,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 11,
+                                        style: GoogleFonts.poppins(
+                                          fontWeight: data.isSummary
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                          fontSize: 10,
                                           color: data.isSummary
-                                              ? Colors.deepPurple
-                                              : Colors.black,
+                                              ? _summaryText
+                                              : _textPrimary,
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -1299,12 +1315,14 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                     child: Center(
                                       child: Text(
                                         data.cashAmount,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 11,
+                                        style: GoogleFonts.poppins(
+                                          fontWeight: data.isSummary
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                          fontSize: 10,
                                           color: data.isSummary
-                                              ? Colors.deepPurple
-                                              : Colors.black,
+                                              ? _summaryText
+                                              : _textPrimary,
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -1315,12 +1333,14 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                     child: Center(
                                       child: Text(
                                         data.creditAmount,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 11,
+                                        style: GoogleFonts.poppins(
+                                          fontWeight: data.isSummary
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                          fontSize: 10,
                                           color: data.isSummary
-                                              ? Colors.deepPurple
-                                              : Colors.black,
+                                              ? _summaryText
+                                              : _textPrimary,
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -1331,12 +1351,14 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                     child: Center(
                                       child: Text(
                                         data.totalAmount,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 11,
+                                        style: GoogleFonts.poppins(
+                                          fontWeight: data.isSummary
+                                              ? FontWeight.w700
+                                              : FontWeight.w600,
+                                          fontSize: 10,
                                           color: data.isSummary
-                                              ? Colors.deepPurple
-                                              : Colors.black,
+                                              ? _summaryText
+                                              : _textPrimary,
                                         ),
                                         textAlign: TextAlign.center,
                                       ),
@@ -1371,30 +1393,31 @@ class _BilledNextPageState extends State<BilledNextPage> {
           margin: const EdgeInsets.all(16),
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Colors.deepPurple.shade600, Colors.deepPurple.shade800],
-            ),
-            borderRadius: BorderRadius.circular(16),
+            color: _headerBackground,
+            borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
-                color: Colors.deepPurple.withOpacity(0.3),
-                blurRadius: 15,
-                offset: const Offset(0, 6),
+                color: _primaryColor.withOpacity(0.15),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                selectedYear,
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$selectedYear - $monthName',
+                    style: GoogleFonts.poppins(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -1402,14 +1425,14 @@ class _BilledNextPageState extends State<BilledNextPage> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(20),
+                  color: Colors.white.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   selectedLocation,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
                 ),
@@ -1423,13 +1446,13 @@ class _BilledNextPageState extends State<BilledNextPage> {
           child: Container(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
+              color: _backgroundColor,
+              borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.grey.withOpacity(0.1),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
                 ),
               ],
             ),
@@ -1448,37 +1471,37 @@ class _BilledNextPageState extends State<BilledNextPage> {
 
         return Row(
           children: [
-            // Date Column - REMOVED SKY BLUE BACKGROUND
+            // Date Column
             Container(
               width: dateColumnWidth,
               decoration: BoxDecoration(
                 border: Border(
-                  right: BorderSide(color: Colors.grey.shade300, width: 1),
+                  right: BorderSide(color: _borderColor, width: 1),
                 ),
               ),
               child: Column(
                 children: [
-                  // Date Header - Updated to black text with bold font weight
+                  // Date Header
                   Container(
-                    height: 50,
+                    height: 52,
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
+                      color: _tableHeaderBg,
                       borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(16),
+                        topLeft: Radius.circular(12),
                       ),
                     ),
                     alignment: Alignment.center,
-                    child: const Text(
+                    child: Text(
                       'DATE',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w900,
-                        fontSize: 12,
-                        color: Colors.black,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 11,
+                        color: _textPrimary,
                         letterSpacing: 0.5,
                       ),
                     ),
                   ),
-                  // Date Data - REMOVED SKY BLUE BACKGROUND
+                  // Date Data
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _dateScrollController,
@@ -1486,20 +1509,21 @@ class _BilledNextPageState extends State<BilledNextPage> {
                         children: dailyData.asMap().entries.map((entry) {
                           final data = entry.value;
                           final isSummary = data.isSummary;
-                          final backgroundColor = isSummary
-                              ? Colors.blue.shade50
-                              : entry.key % 2 == 0
-                              ? Colors.white
-                              : Colors.grey.shade50;
+                          final bool isEvenRow = entry.key % 2 == 0;
+                          final backgroundColor = isEvenRow
+                              ? _rowEven
+                              : _rowOdd;
 
                           return Container(
-                            height: 45,
+                            height: 46,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: backgroundColor,
+                              color: isSummary
+                                  ? _summaryBackground
+                                  : backgroundColor,
                               border: Border(
                                 bottom: BorderSide(
-                                  color: Colors.grey.shade200,
+                                  color: _borderColor,
                                   width: 0.5,
                                 ),
                               ),
@@ -1510,11 +1534,13 @@ class _BilledNextPageState extends State<BilledNextPage> {
                               ),
                               child: Text(
                                 data.date,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w900,
+                                style: GoogleFonts.poppins(
+                                  fontWeight: isSummary
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
                                   color: isSummary
-                                      ? Colors.deepPurple
-                                      : Colors.black,
+                                      ? _summaryText
+                                      : _textPrimary,
                                   fontSize: isSummary ? 11 : 10,
                                   letterSpacing: 0.3,
                                 ),
@@ -1536,13 +1562,13 @@ class _BilledNextPageState extends State<BilledNextPage> {
             Expanded(
               child: Column(
                 children: [
-                  // Data Headers - Updated to black text with bold font weight
+                  // Data Headers
                   Container(
-                    height: 50,
+                    height: 52,
                     decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
+                      color: _tableHeaderBg,
                       borderRadius: const BorderRadius.only(
-                        topRight: Radius.circular(16),
+                        topRight: Radius.circular(12),
                       ),
                     ),
                     child: Row(
@@ -1562,19 +1588,20 @@ class _BilledNextPageState extends State<BilledNextPage> {
                         children: dailyData.asMap().entries.map((entry) {
                           final data = entry.value;
                           final isSummary = data.isSummary;
-                          final backgroundColor = isSummary
-                              ? Colors.blue.shade50
-                              : entry.key % 2 == 0
-                              ? Colors.white
-                              : Colors.grey.shade50;
+                          final bool isEvenRow = entry.key % 2 == 0;
+                          final backgroundColor = isEvenRow
+                              ? _rowEven
+                              : _rowOdd;
 
                           return Container(
-                            height: 45,
+                            height: 46,
                             decoration: BoxDecoration(
-                              color: backgroundColor,
+                              color: isSummary
+                                  ? _summaryBackground
+                                  : backgroundColor,
                               border: Border(
                                 bottom: BorderSide(
-                                  color: Colors.grey.shade200,
+                                  color: _borderColor,
                                   width: 0.5,
                                 ),
                               ),
@@ -1585,19 +1612,19 @@ class _BilledNextPageState extends State<BilledNextPage> {
                                   data.cashAmount,
                                   dataColumnWidth,
                                   isSummary,
-                                  Colors.black,
+                                  _textPrimary,
                                 ),
                                 _buildVerticalDataCell(
                                   data.creditAmount,
                                   dataColumnWidth,
                                   isSummary,
-                                  Colors.black,
+                                  _textPrimary,
                                 ),
                                 _buildVerticalDataCell(
                                   data.totalAmount,
                                   dataColumnWidth,
                                   isSummary,
-                                  Colors.black,
+                                  _textPrimary,
                                 ),
                               ],
                             ),
@@ -1621,10 +1648,10 @@ class _BilledNextPageState extends State<BilledNextPage> {
       alignment: Alignment.center,
       child: Text(
         text,
-        style: const TextStyle(
-          fontWeight: FontWeight.w900,
-          fontSize: 12,
-          color: Colors.black,
+        style: GoogleFonts.poppins(
+          fontWeight: FontWeight.w700,
+          fontSize: 11,
+          color: _textPrimary,
           letterSpacing: 0.5,
         ),
       ),
@@ -1642,9 +1669,9 @@ class _BilledNextPageState extends State<BilledNextPage> {
       alignment: Alignment.center,
       child: Text(
         text,
-        style: TextStyle(
-          fontWeight: FontWeight.w900,
-          color: isSummary ? Colors.deepPurple : textColor,
+        style: GoogleFonts.poppins(
+          fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
+          color: isSummary ? _summaryText : textColor,
           fontSize: 10,
           letterSpacing: 0.1,
         ),

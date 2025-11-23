@@ -79,21 +79,27 @@ class _ImagingPageState extends State<ImagingPage> {
     {"name": "December", "abbr": "Dec", "number": "12"},
   ];
 
-  // Enhanced Color Scheme - Professional & Readable
-  final Color _primaryColor = Color(0xFF6D28D9); // deepPurple[600]
-  final Color _primaryDark = Color(0xFF5B21B6); // deepPurple[700]
-  final Color _primaryLight = Color(0xFF7C3AED); // deepPurple[500]
-  final Color _monthColumnTextColor = Colors.grey.shade700;
-  final Color _dataTextColor = Colors.black87;
-  final Color _summaryTextColor = Colors.deepPurple;
-  final Color _headerBackgroundColor = Color(0xFF6D28D9);
-  final Color _headerTextColor = Colors.white;
-  final Color _rowBackgroundEven = Colors.white;
-  final Color _rowBackgroundOdd = Colors.grey.shade50;
-  final Color _summaryBackgroundColor = Color(0xFF6D28D9).withOpacity(0.08);
+  // Updated Color Scheme from DialysisPage - Professional & Minimal
+  final Color _primaryColor = Colors.deepPurple;
+  final Color _accentColor = Colors.deepPurpleAccent;
+  final Color _backgroundColor = Colors.white;
+  final Color _surfaceColor = Colors.grey.shade50;
+  final Color _textPrimary = Colors.black87;
+  final Color _textSecondary = Colors.grey.shade700;
+  final Color _textTertiary = Colors.grey.shade600;
   final Color _borderColor = Colors.grey.shade300;
-  final Color _clickableCellColor = Colors.yellow.withOpacity(0.2);
-  final Color _tableHeaderBackground = Colors.grey.shade100;
+  final Color _headerBackground = Colors.deepPurple;
+  final Color _headerTextColor = Colors.white;
+  final Color _rowEven = Colors.white;
+  final Color _rowOdd = Colors.grey.shade50;
+  final Color _summaryBackground = Colors.deepPurple.withOpacity(0.06);
+  final Color _summaryText = Colors.deepPurple.shade800;
+  final Color _clickableMonth = Colors.deepPurple;
+  final Color _tableHeaderBg = Colors.grey.shade100;
+  final Color _monthCellBg = Colors.deepPurple.withOpacity(0.08);
+  final Color _clickableCellColor = Colors.deepPurple.withOpacity(
+    0.08,
+  ); // Changed from yellow to deep purple
 
   String get currentMonth {
     return DateFormat('MM').format(DateTime.now());
@@ -301,8 +307,8 @@ class _ImagingPageState extends State<ImagingPage> {
       final prefs = await SharedPreferences.getInstance();
 
       // First try to get from firstId
-      final firstId = prefs.getInt('firstId');
-      if (firstId != null) {
+      final firstId = prefs.getInt('firstId') ?? 0;
+      if (firstId != 0) {
         return firstId;
       }
 
@@ -1109,19 +1115,18 @@ class _ImagingPageState extends State<ImagingPage> {
         return true;
       },
       child: Scaffold(
-        backgroundColor: Colors.grey.shade50,
+        backgroundColor: _surfaceColor,
         appBar: AppBar(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
+          backgroundColor: _backgroundColor,
+          foregroundColor: _textPrimary,
           centerTitle: true,
-          elevation: 4,
-          shadowColor: _primaryColor.withOpacity(0.1),
+          elevation: 0,
           title: Text(
             'Imaging Statistics',
             style: GoogleFonts.poppins(
               fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: _primaryColor,
+              fontWeight: FontWeight.w600,
+              color: _textPrimary,
             ),
           ),
           leading: IconButton(
@@ -1149,8 +1154,8 @@ class _ImagingPageState extends State<ImagingPage> {
                   ),
                   child: Icon(
                     isHorizontalView
-                        ? Icons.screen_rotation_outlined
-                        : Icons.screen_rotation_outlined,
+                        ? Icons.screen_rotation
+                        : Icons.screen_rotation,
                     color: _primaryColor,
                     size: 18,
                   ),
@@ -1455,7 +1460,7 @@ class _ImagingPageState extends State<ImagingPage> {
 
   Widget _buildHorizontalView() {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: _backgroundColor,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1465,19 +1470,8 @@ class _ImagingPageState extends State<ImagingPage> {
               padding: const EdgeInsets.all(16),
               margin: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [_primaryColor, _primaryDark],
-                ),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [
-                  BoxShadow(
-                    color: _primaryColor.withOpacity(0.3),
-                    blurRadius: 15,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
+                color: _headerBackground,
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1486,8 +1480,8 @@ class _ImagingPageState extends State<ImagingPage> {
                     '$selectedMonthName - $selectedYear',
                     style: GoogleFonts.poppins(
                       fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      color: _headerTextColor,
                     ),
                   ),
                   Container(
@@ -1532,15 +1526,9 @@ class _ImagingPageState extends State<ImagingPage> {
               child: Container(
                 margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                 decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.grey.withOpacity(0.1),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
+                  color: _backgroundColor,
+                  border: Border.all(color: _borderColor),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: RotatedBox(
                   quarterTurns: 1,
@@ -1578,7 +1566,7 @@ class _ImagingPageState extends State<ImagingPage> {
               Container(
                 height: 60,
                 decoration: BoxDecoration(
-                  color: _tableHeaderBackground,
+                  color: _tableHeaderBg,
                   borderRadius: const BorderRadius.only(
                     topRight: Radius.circular(8),
                   ),
@@ -1624,16 +1612,17 @@ class _ImagingPageState extends State<ImagingPage> {
           width: dateColumnWidth,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           decoration: BoxDecoration(
-            color: _tableHeaderBackground,
+            color: _tableHeaderBg,
             borderRadius: const BorderRadius.only(topLeft: Radius.circular(8)),
           ),
           child: Center(
             child: Text(
               'DATE',
               style: GoogleFonts.poppins(
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-                color: Colors.black,
+                fontWeight: FontWeight.w700,
+                fontSize: 11,
+                color: _textPrimary,
+                letterSpacing: 0.5,
               ),
             ),
           ),
@@ -1648,14 +1637,12 @@ class _ImagingPageState extends State<ImagingPage> {
                 final data = entry.value;
                 final isSummaryRow = data.isSummary;
                 final bool isEvenRow = index % 2 == 0;
-                final backgroundColor = isEvenRow
-                    ? _rowBackgroundEven
-                    : _rowBackgroundOdd;
+                final backgroundColor = isEvenRow ? _rowEven : _rowOdd;
 
                 // Determine text color: day rows -> black, summary rows -> primary color
                 final textColor = isSummaryRow
-                    ? _primaryColor
-                    : (_isDayRow(data.repDate) ? Colors.black : Colors.black);
+                    ? _summaryText
+                    : (_isDayRow(data.repDate) ? _textPrimary : _textPrimary);
 
                 return Container(
                   height: 50,
@@ -1665,9 +1652,7 @@ class _ImagingPageState extends State<ImagingPage> {
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: isSummaryRow
-                        ? _summaryBackgroundColor
-                        : backgroundColor,
+                    color: isSummaryRow ? _summaryBackground : backgroundColor,
                     border: Border(
                       bottom: BorderSide(color: _borderColor, width: 0.5),
                     ),
@@ -1677,9 +1662,9 @@ class _ImagingPageState extends State<ImagingPage> {
                       data.repDate,
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w600,
                         color: textColor,
-                        fontSize: 12,
+                        fontSize: 10,
                       ),
                     ),
                   ),
@@ -1716,9 +1701,10 @@ class _ImagingPageState extends State<ImagingPage> {
                 'TOTAL',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1728,17 +1714,17 @@ class _ImagingPageState extends State<ImagingPage> {
                   Text(
                     'CNT',
                     style: GoogleFonts.poppins(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black,
-                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 9,
+                      color: _textSecondary,
                     ),
                   ),
                   Text(
                     'AMT',
                     style: GoogleFonts.poppins(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.black,
-                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 9,
+                      color: _textSecondary,
                     ),
                   ),
                 ],
@@ -1761,9 +1747,10 @@ class _ImagingPageState extends State<ImagingPage> {
             title,
             textAlign: TextAlign.center,
             style: GoogleFonts.poppins(
-              fontWeight: FontWeight.bold,
-              color: Colors.black,
-              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              fontSize: 11,
+              color: _textPrimary,
+              letterSpacing: 0.5,
             ),
           ),
           const SizedBox(height: 4),
@@ -1773,17 +1760,17 @@ class _ImagingPageState extends State<ImagingPage> {
               Text(
                 'CNT',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 9,
+                  color: _textSecondary,
                 ),
               ),
               Text(
                 'AMT',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.bold,
-                  color: Colors.black,
-                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 9,
+                  color: _textSecondary,
                 ),
               ),
             ],
@@ -1800,21 +1787,19 @@ class _ImagingPageState extends State<ImagingPage> {
         final data = entry.value;
         final isSummaryRow = data.isSummary;
         final bool isEvenRow = index % 2 == 0;
-        final backgroundColor = isEvenRow
-            ? _rowBackgroundEven
-            : _rowBackgroundOdd;
+        final backgroundColor = isEvenRow ? _rowEven : _rowOdd;
         final bool isClickable =
             !isSummaryRow && data.repDate != "TOT" && data.repDate != "AVG";
 
         // determine text color for this row's cells
         final cellTextColor = isSummaryRow
-            ? _primaryColor
-            : (_isDayRow(data.repDate) ? Colors.black : Colors.black);
+            ? _summaryText
+            : (_isDayRow(data.repDate) ? _textPrimary : _textPrimary);
 
         return Container(
           height: 50,
           decoration: BoxDecoration(
-            color: isSummaryRow ? _summaryBackgroundColor : backgroundColor,
+            color: isSummaryRow ? _summaryBackground : backgroundColor,
             border: Border(bottom: BorderSide(color: _borderColor, width: 0.5)),
           ),
           child: Row(
@@ -1922,9 +1907,9 @@ class _ImagingPageState extends State<ImagingPage> {
                   count,
                   textAlign: TextAlign.center,
                   style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.bold,
-                    color: isSummary ? _primaryColor : textColor,
-                    fontSize: 12,
+                    fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
+                    color: isSummary ? _summaryText : textColor,
+                    fontSize: 10,
                   ),
                 ),
               ),
@@ -1937,9 +1922,9 @@ class _ImagingPageState extends State<ImagingPage> {
                 amount,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.bold,
-                  color: isSummary ? _primaryColor : textColor,
-                  fontSize: 12,
+                  fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
+                  color: isSummary ? _summaryText : textColor,
+                  fontSize: 10,
                 ),
               ),
             ),
@@ -1952,21 +1937,18 @@ class _ImagingPageState extends State<ImagingPage> {
   Widget _buildModernVerticalView() {
     return Column(
       children: [
+        // Header Card
         Container(
           margin: const EdgeInsets.all(16),
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [_primaryColor, _primaryLight],
-            ),
-            borderRadius: BorderRadius.circular(16),
+            color: _headerBackground,
+            borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
-                color: _primaryColor.withOpacity(0.3),
-                blurRadius: 15,
-                offset: const Offset(0, 6),
+                color: _primaryColor.withOpacity(0.15),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
@@ -1977,7 +1959,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 '$selectedMonthName - $selectedYear',
                 style: GoogleFonts.poppins(
                   fontSize: 18,
-                  fontWeight: FontWeight.w900,
+                  fontWeight: FontWeight.w700,
                   color: Colors.white,
                 ),
               ),
@@ -1987,14 +1969,14 @@ class _ImagingPageState extends State<ImagingPage> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(20),
+                  color: Colors.white.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   selectedLocation,
                   style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
                 ),
@@ -2021,13 +2003,13 @@ class _ImagingPageState extends State<ImagingPage> {
           child: Container(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
+              color: _backgroundColor,
+              borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.grey.withOpacity(0.1),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
                 ),
               ],
             ),
@@ -2042,11 +2024,14 @@ class _ImagingPageState extends State<ImagingPage> {
               onModalityTap: _onModalityTap,
               primaryColor: _primaryColor,
               borderColor: _borderColor,
-              rowBackgroundEven: _rowBackgroundEven,
-              rowBackgroundOdd: _rowBackgroundOdd,
-              summaryBackgroundColor: _summaryBackgroundColor,
-              tableHeaderBackground: _tableHeaderBackground,
+              rowBackgroundEven: _rowEven,
+              rowBackgroundOdd: _rowOdd,
+              summaryBackgroundColor: _summaryBackground,
+              tableHeaderBackground: _tableHeaderBg,
               clickableCellColor: _clickableCellColor,
+              summaryText: _summaryText,
+              textPrimary: _textPrimary,
+              textSecondary: _textSecondary,
             ),
           ),
         ),
@@ -2093,6 +2078,9 @@ class ImagingStyleTable extends StatelessWidget {
   final Color summaryBackgroundColor;
   final Color tableHeaderBackground;
   final Color clickableCellColor;
+  final Color summaryText;
+  final Color textPrimary;
+  final Color textSecondary;
 
   const ImagingStyleTable({
     super.key,
@@ -2110,7 +2098,10 @@ class ImagingStyleTable extends StatelessWidget {
     this.rowBackgroundOdd = Colors.grey,
     this.summaryBackgroundColor = Colors.blue,
     this.tableHeaderBackground = Colors.grey,
-    this.clickableCellColor = Colors.yellow,
+    this.clickableCellColor = Colors.deepPurple,
+    this.summaryText = Colors.deepPurple,
+    this.textPrimary = Colors.black87,
+    this.textSecondary = Colors.grey,
   });
 
   // local helper: detect day rows like "1", "2", ...
@@ -2145,11 +2136,11 @@ class ImagingStyleTable extends StatelessWidget {
                 children: [
                   // Header
                   Container(
-                    height: 60,
+                    height: 52,
                     decoration: BoxDecoration(
                       color: tableHeaderBackground,
                       borderRadius: const BorderRadius.only(
-                        topRight: Radius.circular(8),
+                        topRight: Radius.circular(12),
                       ),
                     ),
                     child: _buildModalityHeaders(modalityColumnWidth),
@@ -2173,21 +2164,24 @@ class ImagingStyleTable extends StatelessWidget {
           // Date Header
           Container(
             width: dateColumnWidth,
-            height: 60,
+            height: 52,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
               color: tableHeaderBackground,
               borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(8),
+                topLeft: Radius.circular(12),
               ),
             ),
-            child: Text(
-              'Date',
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-                color: Colors.black,
+            child: Center(
+              child: Text(
+                'Date',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: textPrimary,
+                  letterSpacing: 0.5,
+                ),
               ),
             ),
           ),
@@ -2206,11 +2200,11 @@ class ImagingStyleTable extends StatelessWidget {
                       : rowBackgroundOdd;
 
                   final Color textColor = isSummary
-                      ? primaryColor
-                      : (_isDayRow(data.repDate) ? Colors.black : Colors.black);
+                      ? summaryText
+                      : (_isDayRow(data.repDate) ? textPrimary : textPrimary);
 
                   return Container(
-                    height: 50,
+                    height: 46,
                     width: dateColumnWidth,
                     color: isSummary ? summaryBackgroundColor : backgroundColor,
                     child: Center(
@@ -2218,8 +2212,8 @@ class ImagingStyleTable extends StatelessWidget {
                         data.repDate,
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 10,
                           color: textColor,
                         ),
                       ),
@@ -2252,9 +2246,10 @@ class ImagingStyleTable extends StatelessWidget {
                 'TOT',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w700,
                   fontSize: 11,
-                  color: Colors.black,
+                  color: textPrimary,
+                  letterSpacing: 0.5,
                 ),
               ),
               const SizedBox(height: 4),
@@ -2264,17 +2259,17 @@ class ImagingStyleTable extends StatelessWidget {
                   Text(
                     'CNT',
                     style: GoogleFonts.poppins(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 10,
-                      color: Colors.black,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 9,
+                      color: textSecondary,
                     ),
                   ),
                   Text(
                     'AMT',
                     style: GoogleFonts.poppins(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 10,
-                      color: Colors.black,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 9,
+                      color: textSecondary,
                     ),
                   ),
                 ],
@@ -2297,9 +2292,10 @@ class ImagingStyleTable extends StatelessWidget {
             title,
             textAlign: TextAlign.center,
             style: GoogleFonts.poppins(
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w700,
               fontSize: 11,
-              color: Colors.black,
+              color: textPrimary,
+              letterSpacing: 0.5,
             ),
           ),
           const SizedBox(height: 4),
@@ -2309,17 +2305,17 @@ class ImagingStyleTable extends StatelessWidget {
               Text(
                 'CNT',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 10,
-                  color: Colors.black,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 9,
+                  color: textSecondary,
                 ),
               ),
               Text(
                 'AMT',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 10,
-                  color: Colors.black,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 9,
+                  color: textSecondary,
                 ),
               ),
             ],
@@ -2349,11 +2345,11 @@ class ImagingStyleTable extends StatelessWidget {
                 !isSummary && data.repDate != "TOT" && data.repDate != "AVG";
 
             final Color cellTextColor = isSummary
-                ? primaryColor
-                : (_isDayRow(data.repDate) ? Colors.black : Colors.black);
+                ? summaryText
+                : (_isDayRow(data.repDate) ? textPrimary : textPrimary);
 
             return Container(
-              height: 50,
+              height: 46,
               color: isSummary ? summaryBackgroundColor : backgroundColor,
               child: Row(
                 children: [
@@ -2467,9 +2463,9 @@ class ImagingStyleTable extends StatelessWidget {
                 count,
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 11,
-                  color: isSummary ? primaryColor : textColor,
+                  fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
+                  fontSize: 10,
+                  color: isSummary ? summaryText : textColor,
                 ),
               ),
             ),
@@ -2482,9 +2478,9 @@ class ImagingStyleTable extends StatelessWidget {
               amount,
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
-                fontWeight: FontWeight.bold,
-                fontSize: 11,
-                color: isSummary ? primaryColor : textColor,
+                fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
+                fontSize: 10,
+                color: isSummary ? summaryText : textColor,
               ),
             ),
           ),

@@ -44,15 +44,24 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
   bool _appTokenExpired = false;
   bool _isConnected = true;
 
+  // Enhanced Color Scheme - Matching DialysisPage
   final Color _primaryColor = Colors.deepPurple;
+  final Color _accentColor = Colors.deepPurpleAccent;
+  final Color _backgroundColor = Colors.white;
+  final Color _surfaceColor = Colors.grey.shade50;
+  final Color _textPrimary = Colors.black87;
+  final Color _textSecondary = Colors.grey.shade700;
+  final Color _textTertiary = Colors.grey.shade600;
+  final Color _borderColor = Colors.grey.shade300;
+  final Color _headerBackground = Colors.deepPurple;
+  final Color _headerTextColor = Colors.white;
+  final Color _rowEven = Colors.white;
+  final Color _rowOdd = Colors.grey.shade50;
+  final Color _summaryBackground = Colors.deepPurple.withOpacity(0.06);
+  final Color _summaryText = Colors.deepPurple.shade800;
+  final Color _tableHeaderBg = Colors.grey.shade100;
   final Color _dateColumnTextColor = Colors.grey.shade700;
   final Color _dataTextColor = Colors.black87;
-  final Color _rowBackgroundEven = Colors.white;
-  final Color _rowBackgroundOdd = Colors.grey.shade50;
-  final Color _headerBackgroundColor = Colors.deepPurple; // Deep purple header
-  final Color _headerTextColor = Colors.white; // White header text
-  final Color _totalRowTextColor =
-      Colors.deepPurple; // Deep purple for total/average rows
 
   final ScrollController _verticalScrollController = ScrollController();
   final ScrollController _dateScrollController = ScrollController();
@@ -214,7 +223,6 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
     return isNegative ? '-$result' : result;
   }
 
-  // FIXED: Use the locationCode passed from first page (main location code)
   Future<void> _fetchPharmacyData() async {
     final connectivityResult = await _connectivity.checkConnectivity();
     final currentlyConnected =
@@ -270,13 +278,11 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
           ? userData['UserAuthToken']?.toString() ?? ''
           : '';
 
-      // FIXED: Use the main location code passed from first page
       Map<String, String> queryParams = {
         "mm": widget.selectedMonth,
         "yy": widget.selectedYear,
-        "location": widget.selectedLocation, // Sub-location like "IP PHARMACY"
-        "locationid": widget
-            .locationCode, // Main location code like "900900" for Siruseri
+        "location": widget.selectedLocation,
+        "locationid": widget.locationCode,
       };
 
       print("API Query Parameters: $queryParams");
@@ -483,7 +489,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.deepPurple.withOpacity(0.1),
+                  color: _primaryColor.withOpacity(0.1),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -501,8 +507,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                   'Loading...',
                   style: GoogleFonts.poppins(
                     fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.deepPurple,
+                    fontWeight: FontWeight.w600,
+                    color: _primaryColor,
                   ),
                 ),
               ],
@@ -547,7 +553,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
             ElevatedButton(
               onPressed: _fetchPharmacyData,
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
+                backgroundColor: _primaryColor,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
@@ -740,29 +746,28 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
         return true;
       },
       child: Scaffold(
-        backgroundColor: Colors.grey.shade50,
+        backgroundColor: _surfaceColor,
         appBar: AppBar(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
+          backgroundColor: _backgroundColor,
+          foregroundColor: _textPrimary,
           centerTitle: true,
-          elevation: 4,
-          shadowColor: Colors.deepPurple.withOpacity(0.1),
+          elevation: 0,
           title: Text(
-            'Pharmacy - ${widget.locationRawData}', // Show main location name
+            'Pharmacy - ${widget.locationRawData}',
             style: GoogleFonts.poppins(
               fontSize: 16,
-              fontWeight: FontWeight.w800,
-              color: Colors.deepPurple,
+              fontWeight: FontWeight.w600,
+              color: _textPrimary,
             ),
           ),
           leading: IconButton(
             icon: Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Colors.deepPurple.withOpacity(0.1),
+                color: _primaryColor.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
-              child: Icon(Icons.arrow_back, color: Colors.deepPurple, size: 18),
+              child: Icon(Icons.arrow_back, color: _primaryColor, size: 18),
             ),
             onPressed: _sessionExpired || _appTokenExpired
                 ? null
@@ -785,7 +790,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                   child: Container(
                     padding: const EdgeInsets.all(6),
                     decoration: BoxDecoration(
-                      color: Colors.deepPurple.withOpacity(0.1),
+                      color: _primaryColor.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
@@ -793,7 +798,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                           ? Icons.screen_rotation_outlined
                           : Icons.screen_rotation_outlined,
                       size: 18,
-                      color: Colors.deepPurple,
+                      color: _primaryColor,
                     ),
                   ),
                 ),
@@ -827,37 +832,29 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
               ? _buildEmptyState()
               : isHorizontalView
               ? _buildHorizontalView()
-              : _buildVerticalView(),
+              : _buildModernVerticalView(),
         ),
       ),
     );
   }
 
-  Widget _buildVerticalView() {
+  Widget _buildModernVerticalView() {
     final shortMonthName = _getShortMonthName(widget.monthName);
 
     return Column(
       children: [
-        // Deep Purple Header Container - Matching the image design
+        // Header Card - Matching DialysisPage design
         Container(
           margin: const EdgeInsets.all(16),
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Colors.deepPurple.shade700,
-                Colors.deepPurple.shade500,
-                Colors.deepPurple.shade400,
-              ],
-            ),
-            borderRadius: BorderRadius.circular(16),
+            color: _headerBackground,
+            borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
-                color: Colors.deepPurple.withOpacity(0.4),
-                blurRadius: 15,
-                offset: const Offset(0, 6),
+                color: _primaryColor.withOpacity(0.15),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
@@ -870,32 +867,27 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                   Text(
                     '$shortMonthName - ${widget.selectedYear}',
                     style: GoogleFonts.poppins(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
                       color: Colors.white,
-                      letterSpacing: 0.5,
                     ),
                   ),
                 ],
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
+                  horizontal: 12,
+                  vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Colors.white.withOpacity(0.3),
-                    width: 1,
-                  ),
+                  color: Colors.white.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   widget.locationRawData,
                   style: GoogleFonts.poppins(
                     fontSize: 12,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
                 ),
@@ -903,28 +895,29 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
             ],
           ),
         ),
+        // Table Section
         Expanded(
           child: Container(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
+              color: _backgroundColor,
+              borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.grey.withOpacity(0.1),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
                 ),
               ],
             ),
-            child: _buildVerticalTable(),
+            child: _buildModernVerticalTable(),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildVerticalTable() {
+  Widget _buildModernVerticalTable() {
     return LayoutBuilder(
       builder: (context, constraints) {
         final dateColumnWidth = constraints.maxWidth * 0.25;
@@ -932,31 +925,35 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
 
         return Row(
           children: [
+            // Fixed Date Column
             Container(
               width: dateColumnWidth,
               decoration: BoxDecoration(
-                border: Border(right: BorderSide(color: Colors.grey.shade300)),
+                border: Border(right: BorderSide(color: _borderColor)),
               ),
               child: Column(
                 children: [
+                  // Date Header
                   Container(
-                    height: 45,
+                    height: 52,
                     decoration: BoxDecoration(
-                      color: _headerBackgroundColor, // Deep purple header
+                      color: _tableHeaderBg,
                       borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(16),
+                        topLeft: Radius.circular(12),
                       ),
                     ),
                     alignment: Alignment.center,
                     child: Text(
                       'DATE',
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w900,
+                        fontWeight: FontWeight.w700,
                         fontSize: 11,
-                        color: _headerTextColor, // White text color
+                        color: _textPrimary,
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ),
+                  // Date Data Rows
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _dateScrollController,
@@ -965,8 +962,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                           final index = entry.key;
                           final data = entry.value;
                           final backgroundColor = index % 2 == 0
-                              ? _rowBackgroundEven
-                              : _rowBackgroundOdd;
+                              ? _rowEven
+                              : _rowOdd;
                           final bool isLastRow = index == tableData.length - 1;
 
                           // Check if this is a total/average row
@@ -979,15 +976,17 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                           final isSpecialRow = isTotalRow || isAverageRow;
 
                           return Container(
-                            height: 50,
+                            height: 46,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: backgroundColor,
+                              color: isSpecialRow
+                                  ? _summaryBackground
+                                  : backgroundColor,
                               border: Border(
                                 bottom: isLastRow
                                     ? BorderSide.none
                                     : BorderSide(
-                                        color: Colors.grey.shade200,
+                                        color: _borderColor,
                                         width: 0.5,
                                       ),
                               ),
@@ -1001,8 +1000,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 style: GoogleFonts.poppins(
                                   fontWeight: FontWeight.w600,
                                   color: isSpecialRow
-                                      ? _totalRowTextColor // Deep purple for TOTAL/AVERAGE
-                                      : _dateColumnTextColor, // Normal color for other dates
+                                      ? _summaryText
+                                      : _dateColumnTextColor,
                                   fontSize: 10,
                                 ),
                                 textAlign: TextAlign.center,
@@ -1016,15 +1015,17 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                 ],
               ),
             ),
+            // Scrollable Data Columns
             Expanded(
               child: Column(
                 children: [
+                  // Data Headers
                   Container(
-                    height: 45,
+                    height: 52,
                     decoration: BoxDecoration(
-                      color: _headerBackgroundColor, // Deep purple header
+                      color: _tableHeaderBg,
                       borderRadius: const BorderRadius.only(
-                        topRight: Radius.circular(16),
+                        topRight: Radius.circular(12),
                       ),
                     ),
                     child: Row(
@@ -1037,6 +1038,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                       ],
                     ),
                   ),
+                  // Data Rows
                   Expanded(
                     child: SingleChildScrollView(
                       controller: _dataScrollController,
@@ -1045,8 +1047,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                           final index = entry.key;
                           final data = entry.value;
                           final backgroundColor = index % 2 == 0
-                              ? _rowBackgroundEven
-                              : _rowBackgroundOdd;
+                              ? _rowEven
+                              : _rowOdd;
                           final bool isLastRow = index == tableData.length - 1;
 
                           // Check if this is a total/average row
@@ -1059,14 +1061,16 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                           final isSpecialRow = isTotalRow || isAverageRow;
 
                           return Container(
-                            height: 50,
+                            height: 46,
                             decoration: BoxDecoration(
-                              color: backgroundColor,
+                              color: isSpecialRow
+                                  ? _summaryBackground
+                                  : backgroundColor,
                               border: Border(
                                 bottom: isLastRow
                                     ? BorderSide.none
                                     : BorderSide(
-                                        color: Colors.grey.shade200,
+                                        color: _borderColor,
                                         width: 0.5,
                                       ),
                               ),
@@ -1076,37 +1080,27 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 _buildDataCell(
                                   data['walkIn']!,
                                   dataColumnWidth,
-                                  isSpecialRow
-                                      ? _totalRowTextColor
-                                      : _dataTextColor,
+                                  isSpecialRow ? _summaryText : _dataTextColor,
                                 ),
                                 _buildDataCell(
                                   data['op']!,
                                   dataColumnWidth,
-                                  isSpecialRow
-                                      ? _totalRowTextColor
-                                      : _dataTextColor,
+                                  isSpecialRow ? _summaryText : _dataTextColor,
                                 ),
                                 _buildDataCell(
                                   data['ip']!,
                                   dataColumnWidth,
-                                  isSpecialRow
-                                      ? _totalRowTextColor
-                                      : _dataTextColor,
+                                  isSpecialRow ? _summaryText : _dataTextColor,
                                 ),
                                 _buildDataCell(
                                   data['daycare']!,
                                   dataColumnWidth,
-                                  isSpecialRow
-                                      ? _totalRowTextColor
-                                      : _dataTextColor,
+                                  isSpecialRow ? _summaryText : _dataTextColor,
                                 ),
                                 _buildDataCell(
                                   data['total']!,
                                   dataColumnWidth,
-                                  isSpecialRow
-                                      ? _totalRowTextColor
-                                      : _dataTextColor,
+                                  isSpecialRow ? _summaryText : _dataTextColor,
                                 ),
                               ],
                             ),
@@ -1126,7 +1120,6 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
 
   Widget _buildHorizontalView() {
     final screenSize = MediaQuery.of(context).size;
-
     final shortMonthName = _getShortMonthName(widget.monthName);
 
     return SizedBox(
@@ -1139,26 +1132,18 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
           height: screenSize.width,
           child: Column(
             children: [
-              // Deep Purple Header Container for Horizontal View
+              // Header Card for Horizontal View
               Container(
                 margin: const EdgeInsets.all(16),
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Colors.deepPurple.shade700,
-                      Colors.deepPurple.shade500,
-                      Colors.deepPurple.shade400,
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
+                  color: _headerBackground,
+                  borderRadius: BorderRadius.circular(12),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.deepPurple.withOpacity(0.4),
-                      blurRadius: 15,
-                      offset: const Offset(0, 6),
+                      color: _primaryColor.withOpacity(0.15),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
                     ),
                   ],
                 ),
@@ -1171,32 +1156,27 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                         Text(
                           '${widget.selectedYear} - $shortMonthName',
                           style: GoogleFonts.poppins(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
                             color: Colors.white,
-                            letterSpacing: 0.5,
                           ),
                         ),
                       ],
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 8,
+                        horizontal: 12,
+                        vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: Colors.white.withOpacity(0.3),
-                          width: 1,
-                        ),
+                        color: Colors.white.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
                         widget.locationRawData,
                         style: GoogleFonts.poppins(
                           fontSize: 12,
-                          fontWeight: FontWeight.w700,
+                          fontWeight: FontWeight.w600,
                           color: Colors.white,
                         ),
                       ),
@@ -1204,32 +1184,34 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                   ],
                 ),
               ),
+              // Table Section for Horizontal View
               Expanded(
                 child: Container(
                   margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
+                    color: _backgroundColor,
+                    borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.grey.withOpacity(0.1),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
+                        color: Colors.black.withOpacity(0.05),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
                       ),
                     ],
                   ),
                   child: Column(
                     children: [
+                      // Table Header
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 12,
                         ),
                         decoration: BoxDecoration(
-                          color: _headerBackgroundColor, // Deep purple header
+                          color: _tableHeaderBg,
                           borderRadius: const BorderRadius.only(
-                            topLeft: Radius.circular(16),
-                            topRight: Radius.circular(16),
+                            topLeft: Radius.circular(12),
+                            topRight: Radius.circular(12),
                           ),
                         ),
                         child: Row(
@@ -1240,9 +1222,10 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'DATE',
                                   style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.w900,
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 11,
-                                    color: _headerTextColor, // White text color
+                                    color: _textPrimary,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
@@ -1253,9 +1236,10 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'WALK-IN',
                                   style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.w900,
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 11,
-                                    color: _headerTextColor, // White text color
+                                    color: _textPrimary,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
@@ -1266,9 +1250,10 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'OP',
                                   style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.w900,
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 11,
-                                    color: _headerTextColor, // White text color
+                                    color: _textPrimary,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
@@ -1279,9 +1264,10 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'IP',
                                   style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.w900,
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 11,
-                                    color: _headerTextColor, // White text color
+                                    color: _textPrimary,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
@@ -1292,9 +1278,10 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'DAYCARE',
                                   style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.w900,
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 11,
-                                    color: _headerTextColor, // White text color
+                                    color: _textPrimary,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
@@ -1305,9 +1292,10 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 child: Text(
                                   'TOTAL',
                                   style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.w900,
+                                    fontWeight: FontWeight.w700,
                                     fontSize: 11,
-                                    color: _headerTextColor, // White text color
+                                    color: _textPrimary,
+                                    letterSpacing: 0.5,
                                   ),
                                 ),
                               ),
@@ -1315,14 +1303,15 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                           ],
                         ),
                       ),
+                      // Table Data
                       Expanded(
                         child: ListView.builder(
                           itemCount: tableData.length,
                           itemBuilder: (context, index) {
                             final data = tableData[index];
                             final backgroundColor = index % 2 == 0
-                                ? _rowBackgroundEven
-                                : _rowBackgroundOdd;
+                                ? _rowEven
+                                : _rowOdd;
                             final bool isLastRow =
                                 index == tableData.length - 1;
 
@@ -1338,18 +1327,20 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                             final isSpecialRow = isTotalRow || isAverageRow;
 
                             return Container(
-                              height: 50,
+                              height: 46,
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
                                 vertical: 8,
                               ),
                               decoration: BoxDecoration(
-                                color: backgroundColor,
+                                color: isSpecialRow
+                                    ? _summaryBackground
+                                    : backgroundColor,
                                 border: Border(
                                   bottom: isLastRow
                                       ? BorderSide.none
                                       : BorderSide(
-                                          color: Colors.grey.shade200,
+                                          color: _borderColor,
                                           width: 0.5,
                                         ),
                                 ),
@@ -1364,8 +1355,8 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                         style: GoogleFonts.poppins(
                                           fontWeight: FontWeight.w600,
                                           color: isSpecialRow
-                                              ? _totalRowTextColor // Deep purple for TOTAL/AVERAGE
-                                              : _dateColumnTextColor, // Normal color for other dates
+                                              ? _summaryText
+                                              : _dateColumnTextColor,
                                           fontSize: 10,
                                         ),
                                         textAlign: TextAlign.center,
@@ -1380,7 +1371,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                         style: GoogleFonts.poppins(
                                           fontWeight: FontWeight.w600,
                                           color: isSpecialRow
-                                              ? _totalRowTextColor
+                                              ? _summaryText
                                               : _dataTextColor,
                                           fontSize: 10,
                                         ),
@@ -1396,7 +1387,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                         style: GoogleFonts.poppins(
                                           fontWeight: FontWeight.w600,
                                           color: isSpecialRow
-                                              ? _totalRowTextColor
+                                              ? _summaryText
                                               : _dataTextColor,
                                           fontSize: 10,
                                         ),
@@ -1412,7 +1403,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                         style: GoogleFonts.poppins(
                                           fontWeight: FontWeight.w600,
                                           color: isSpecialRow
-                                              ? _totalRowTextColor
+                                              ? _summaryText
                                               : _dataTextColor,
                                           fontSize: 10,
                                         ),
@@ -1428,7 +1419,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                         style: GoogleFonts.poppins(
                                           fontWeight: FontWeight.w600,
                                           color: isSpecialRow
-                                              ? _totalRowTextColor
+                                              ? _summaryText
                                               : _dataTextColor,
                                           fontSize: 10,
                                         ),
@@ -1444,7 +1435,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                         style: GoogleFonts.poppins(
                                           fontWeight: FontWeight.w600,
                                           color: isSpecialRow
-                                              ? _totalRowTextColor
+                                              ? _summaryText
                                               : _dataTextColor,
                                           fontSize: 10,
                                         ),
@@ -1476,10 +1467,14 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
         child: Text(
           text,
           style: GoogleFonts.poppins(
-            fontWeight: FontWeight.w900,
-            fontSize: 10,
-            color: _headerTextColor, // White text color
+            fontWeight: FontWeight.w700,
+            fontSize: 10, // Changed from 11 to 10
+            color: _textPrimary,
+            letterSpacing: 0.5,
           ),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textScaleFactor: 1.0, // Prevents system text scaling
         ),
       ),
     );

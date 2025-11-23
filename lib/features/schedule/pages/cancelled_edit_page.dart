@@ -174,8 +174,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
       queryParameters: queryParams,
     );
 
-    final appAuthToken =
-        AppConstants.appAuthToken;
+    final appAuthToken = AppConstants.appAuthToken;
 
     HttpClient client = HttpClient();
     HttpClientRequest request = await client.openUrl('POST', apiUrl);
@@ -260,7 +259,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                         slotDate: slotDate,
                         slotTime: slotTime,
                         location: widget.location,
-                         editedBy: widget.logId
+                        editedBy: widget.logId,
                       ),
                     ),
 
@@ -494,13 +493,15 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
 
   Container editDropdownButton(BuildContext context) {
     return Container(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom > 0 
-              ? 0 // No extra padding when keyboard is visible
-              : MediaQuery.of(context).padding.bottom, // Add padding for navigation bar
-        ),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom > 0
+            ? 0 // No extra padding when keyboard is visible
+            : MediaQuery.of(
+                context,
+              ).padding.bottom, // Add padding for navigation bar
+      ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16,vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
           children: [
             Expanded(
@@ -508,40 +509,42 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
                 onPressed: () {
                   bool isValid = true;
                   setState(() {
-                    statusError = reasonError = customReasonError = timeErrorText =
-                        durationErrorText = null;
-        
+                    statusError = reasonError = customReasonError =
+                        timeErrorText = durationErrorText = null;
+
                     if (selectedValue == 'Select') {
                       statusError = 'Please select a Status';
                       isValid = false;
                     }
-        
+
                     // Additional validation for non-revoke actions
-                    if (selectedValue != "Select" && selectedValue != "Revoke") {
+                    if (selectedValue != "Select" &&
+                        selectedValue != "Revoke") {
                       if (_selectedHour == null ||
                           _selectedMinute == null ||
                           _selectedAmPm == null) {
                         timeErrorText = 'Please select a time';
                         isValid = false;
                       }
-        
+
                       if (selectedDurationValue == 'Duration') {
                         durationErrorText = 'Please select duration';
                         isValid = false;
                       }
-        
+
                       if (selectedReasonValue == 'Select') {
                         reasonError = 'Please select a reason';
                         isValid = false;
                       }
-        
-                      if (selectedReasonValue == 'Others' && customReason.isEmpty) {
+
+                      if (selectedReasonValue == 'Others' &&
+                          customReason.isEmpty) {
                         customReasonError = 'Please specify the reason';
                         isValid = false;
                       }
                     }
                   });
-        
+
                   if (isValid) _postData();
                 },
                 style: ElevatedButton.styleFrom(

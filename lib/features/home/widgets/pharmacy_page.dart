@@ -41,18 +41,22 @@ class _PharmacyPageState extends State<PharmacyPage> {
 
   // Enhanced Color Scheme - Same as DialysisPage
   final Color _primaryColor = Colors.deepPurple;
-  final Color _monthColumnTextColor = Colors.grey.shade700;
-  final Color _dataTextColor = Colors.black87;
-  final Color _summaryTextColor = Colors.deepPurple;
-  final Color _headerBackgroundColor = Colors.deepPurple;
-  final Color _headerTextColor = Colors.white;
-  final Color _rowBackgroundEven = Colors.white;
-  final Color _rowBackgroundOdd = Colors.grey.shade50;
-  final Color _summaryBackgroundColor = Colors.deepPurple.withOpacity(0.08);
+  final Color _accentColor = Colors.deepPurpleAccent;
+  final Color _backgroundColor = Colors.white;
+  final Color _surfaceColor = Colors.grey.shade50;
+  final Color _textPrimary = Colors.black87;
+  final Color _textSecondary = Colors.grey.shade700;
+  final Color _textTertiary = Colors.grey.shade600;
   final Color _borderColor = Colors.grey.shade300;
+  final Color _headerBackground = Colors.deepPurple;
+  final Color _headerTextColor = Colors.white;
+  final Color _rowEven = Colors.white;
+  final Color _rowOdd = Colors.grey.shade50;
+  final Color _summaryBackground = Colors.deepPurple.withOpacity(0.06);
+  final Color _summaryText = Colors.deepPurple.shade800;
   final Color _clickableLocationColor = Colors.deepPurple;
-  final Color _tableHeaderBackground = Colors.grey.shade100;
-  final Color _locationCellColor = Colors.yellow.withOpacity(0.2);
+  final Color _tableHeaderBg = Colors.grey.shade100;
+  final Color _locationCellBg = Colors.deepPurple.withOpacity(0.08);
 
   // Scroll controllers for synchronization
   final ScrollController _headerHorizontalScrollController = ScrollController();
@@ -854,19 +858,18 @@ class _PharmacyPageState extends State<PharmacyPage> {
         return true;
       },
       child: Scaffold(
-        backgroundColor: Colors.grey.shade50,
+        backgroundColor: _surfaceColor,
         appBar: AppBar(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
+          backgroundColor: _backgroundColor,
+          foregroundColor: _textPrimary,
           centerTitle: true,
-          elevation: 4,
-          shadowColor: _primaryColor.withOpacity(0.1),
+          elevation: 0,
           title: Text(
             'Pharmacy',
             style: GoogleFonts.poppins(
               fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: _primaryColor,
+              fontWeight: FontWeight.w600,
+              color: _textPrimary,
             ),
           ),
           leading: IconButton(
@@ -892,8 +895,8 @@ class _PharmacyPageState extends State<PharmacyPage> {
                   ),
                   child: Icon(
                     isHorizontalView
-                        ? Icons.screen_rotation_outlined
-                        : Icons.screen_rotation_outlined,
+                        ? Icons.screen_rotation
+                        : Icons.screen_rotation,
                     color: _primaryColor,
                     size: 18,
                   ),
@@ -985,15 +988,17 @@ class _PharmacyPageState extends State<PharmacyPage> {
                         dataVerticalScrollController:
                             _dataVerticalScrollController,
                         primaryColor: _primaryColor,
-                        dataTextColor: _dataTextColor,
-                        summaryTextColor: _summaryTextColor,
-                        tableHeaderBackground: _tableHeaderBackground,
-                        rowBackgroundEven: _rowBackgroundEven,
-                        rowBackgroundOdd: _rowBackgroundOdd,
-                        summaryBackgroundColor: _summaryBackgroundColor,
+                        textPrimary: _textPrimary,
+                        textSecondary: _textSecondary,
+                        textTertiary: _textTertiary,
+                        tableHeaderBackground: _tableHeaderBg,
+                        rowBackgroundEven: _rowEven,
+                        rowBackgroundOdd: _rowOdd,
+                        summaryBackgroundColor: _summaryBackground,
                         borderColor: _borderColor,
                         clickableLocationColor: _clickableLocationColor,
-                        locationCellColor: _locationCellColor,
+                        locationCellColor: _locationCellBg,
+                        summaryTextColor: _summaryText,
                       ),
                     ),
                   ),
@@ -1017,15 +1022,17 @@ class _PharmacyPageState extends State<PharmacyPage> {
                       _locationVerticalScrollController,
                   dataVerticalScrollController: _dataVerticalScrollController,
                   primaryColor: _primaryColor,
-                  dataTextColor: _dataTextColor,
-                  summaryTextColor: _summaryTextColor,
-                  tableHeaderBackground: _tableHeaderBackground,
-                  rowBackgroundEven: _rowBackgroundEven,
-                  rowBackgroundOdd: _rowBackgroundOdd,
-                  summaryBackgroundColor: _summaryBackgroundColor,
+                  textPrimary: _textPrimary,
+                  textSecondary: _textSecondary,
+                  textTertiary: _textTertiary,
+                  tableHeaderBackground: _tableHeaderBg,
+                  rowBackgroundEven: _rowEven,
+                  rowBackgroundOdd: _rowOdd,
+                  summaryBackgroundColor: _summaryBackground,
                   borderColor: _borderColor,
                   clickableLocationColor: _clickableLocationColor,
-                  locationCellColor: _locationCellColor,
+                  locationCellColor: _locationCellBg,
+                  summaryTextColor: _summaryText,
                 ),
         ),
       ),
@@ -1048,8 +1055,9 @@ class PharmacyStyleTable extends StatelessWidget {
   final ScrollController dataVerticalScrollController;
 
   final Color primaryColor;
-  final Color dataTextColor;
-  final Color summaryTextColor;
+  final Color textPrimary;
+  final Color textSecondary;
+  final Color textTertiary;
   final Color tableHeaderBackground;
   final Color rowBackgroundEven;
   final Color rowBackgroundOdd;
@@ -1057,6 +1065,7 @@ class PharmacyStyleTable extends StatelessWidget {
   final Color borderColor;
   final Color clickableLocationColor;
   final Color locationCellColor;
+  final Color summaryTextColor;
 
   const PharmacyStyleTable({
     super.key,
@@ -1072,8 +1081,9 @@ class PharmacyStyleTable extends StatelessWidget {
     required this.locationVerticalScrollController,
     required this.dataVerticalScrollController,
     this.primaryColor = Colors.deepPurple,
-    this.dataTextColor = Colors.black87,
-    this.summaryTextColor = Colors.deepPurple,
+    this.textPrimary = Colors.black87,
+    this.textSecondary = Colors.grey,
+    this.textTertiary = Colors.grey,
     this.tableHeaderBackground = Colors.grey,
     this.rowBackgroundEven = Colors.white,
     this.rowBackgroundOdd = Colors.grey,
@@ -1081,40 +1091,43 @@ class PharmacyStyleTable extends StatelessWidget {
     this.borderColor = Colors.grey,
     this.clickableLocationColor = Colors.deepPurple,
     this.locationCellColor = Colors.yellow,
+    this.summaryTextColor = Colors.deepPurple,
   });
 
   @override
   Widget build(BuildContext context) {
     return Column(
       children: [
+        // Header Card - Updated to match DialysisPage style
         Container(
           margin: const EdgeInsets.all(16),
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [primaryColor, primaryColor.withOpacity(0.8)],
-            ),
-            borderRadius: BorderRadius.circular(16),
+            color: primaryColor,
+            borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
-                color: primaryColor.withOpacity(0.3),
-                blurRadius: 15,
-                offset: const Offset(0, 6),
+                color: primaryColor.withOpacity(0.15),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                '$currentMonthName - $selectedYear ',
-                style: GoogleFonts.poppins(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '$currentMonthName - $selectedYear',
+                    style: GoogleFonts.poppins(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -1122,14 +1135,14 @@ class PharmacyStyleTable extends StatelessWidget {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(20),
+                  color: Colors.white.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   selectedLocation,
                   style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
                 ),
@@ -1142,12 +1155,12 @@ class PharmacyStyleTable extends StatelessWidget {
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.grey.withOpacity(0.1),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
                 ),
               ],
             ),
@@ -1201,7 +1214,7 @@ class PharmacyStyleTable extends StatelessWidget {
                     headingRowHeight: 0,
                     dataTextStyle: GoogleFonts.poppins(
                       fontSize: 11,
-                      color: dataTextColor,
+                      color: textPrimary,
                       fontWeight: FontWeight.w600,
                     ),
                     rows: pharmacyData.asMap().entries.map((entry) {
@@ -1243,13 +1256,19 @@ class PharmacyStyleTable extends StatelessWidget {
                                           borderRadius: BorderRadius.circular(
                                             4,
                                           ),
+                                          border: Border.all(
+                                            color: primaryColor.withOpacity(
+                                              0.2,
+                                            ),
+                                            width: 1,
+                                          ),
                                         ),
                                         child: Text(
                                           data.location,
                                           textAlign: TextAlign.center,
                                           style: GoogleFonts.poppins(
-                                            fontWeight: FontWeight.bold,
-                                            color: Colors.deepPurple.shade800,
+                                            fontWeight: FontWeight.w600,
+                                            color: clickableLocationColor,
                                             fontSize: 11,
                                           ),
                                         ),
@@ -1258,7 +1277,7 @@ class PharmacyStyleTable extends StatelessWidget {
                                         data.location,
                                         textAlign: TextAlign.center,
                                         style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.bold,
+                                          fontWeight: FontWeight.w700,
                                           color: summaryTextColor,
                                           fontSize: 11,
                                         ),
@@ -1278,11 +1297,11 @@ class PharmacyStyleTable extends StatelessWidget {
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.poppins(
                                   fontWeight: isSummary
-                                      ? FontWeight.bold
+                                      ? FontWeight.w700
                                       : FontWeight.w600,
                                   color: isSummary
                                       ? summaryTextColor
-                                      : dataTextColor,
+                                      : textPrimary,
                                   fontSize: 11,
                                 ),
                               ),
@@ -1300,11 +1319,11 @@ class PharmacyStyleTable extends StatelessWidget {
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.poppins(
                                   fontWeight: isSummary
-                                      ? FontWeight.bold
+                                      ? FontWeight.w700
                                       : FontWeight.w600,
                                   color: isSummary
                                       ? summaryTextColor
-                                      : dataTextColor,
+                                      : textPrimary,
                                   fontSize: 11,
                                 ),
                               ),
@@ -1322,11 +1341,11 @@ class PharmacyStyleTable extends StatelessWidget {
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.poppins(
                                   fontWeight: isSummary
-                                      ? FontWeight.bold
+                                      ? FontWeight.w700
                                       : FontWeight.w600,
                                   color: isSummary
                                       ? summaryTextColor
-                                      : dataTextColor,
+                                      : textPrimary,
                                   fontSize: 11,
                                 ),
                               ),
@@ -1344,11 +1363,11 @@ class PharmacyStyleTable extends StatelessWidget {
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.poppins(
                                   fontWeight: isSummary
-                                      ? FontWeight.bold
+                                      ? FontWeight.w700
                                       : FontWeight.w600,
                                   color: isSummary
                                       ? summaryTextColor
-                                      : dataTextColor,
+                                      : textPrimary,
                                   fontSize: 11,
                                 ),
                               ),
@@ -1366,11 +1385,11 @@ class PharmacyStyleTable extends StatelessWidget {
                                 textAlign: TextAlign.center,
                                 style: GoogleFonts.poppins(
                                   fontWeight: isSummary
-                                      ? FontWeight.bold
+                                      ? FontWeight.w700
                                       : FontWeight.w600,
                                   color: isSummary
                                       ? summaryTextColor
-                                      : dataTextColor,
+                                      : textPrimary,
                                   fontSize: 11,
                                 ),
                               ),
@@ -1409,9 +1428,10 @@ class PharmacyStyleTable extends StatelessWidget {
               'LOCATION',
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w900,
-                color: Colors.black,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
                 fontSize: 11,
+                letterSpacing: 0.5,
               ),
             ),
           ),
@@ -1432,9 +1452,10 @@ class PharmacyStyleTable extends StatelessWidget {
               'TOTAL',
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w900,
-                color: Colors.black,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
                 fontSize: 11,
+                letterSpacing: 0.5,
               ),
             ),
           ),
@@ -1452,9 +1473,10 @@ class PharmacyStyleTable extends StatelessWidget {
         title,
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
-          fontWeight: FontWeight.w900,
-          color: Colors.black,
+          fontWeight: FontWeight.w700,
+          color: textPrimary,
           fontSize: 11,
+          letterSpacing: 0.5,
         ),
       ),
     );
@@ -1467,12 +1489,12 @@ class PharmacyStyleTable extends StatelessWidget {
     return Column(
       children: [
         Container(
-          height: 50,
+          height: 52,
           decoration: BoxDecoration(
             color: tableHeaderBackground,
             borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(8),
-              topRight: Radius.circular(8),
+              topLeft: Radius.circular(12),
+              topRight: Radius.circular(12),
             ),
           ),
           child: Row(
@@ -1492,9 +1514,10 @@ class PharmacyStyleTable extends StatelessWidget {
                   'LOCATION',
                   textAlign: TextAlign.center,
                   style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.w900,
-                    color: Colors.black,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
                     fontSize: 11,
+                    letterSpacing: 0.5,
                   ),
                 ),
               ),
@@ -1559,9 +1582,10 @@ class PharmacyStyleTable extends StatelessWidget {
         title,
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
-          fontWeight: FontWeight.w900,
-          color: Colors.black,
+          fontWeight: FontWeight.w700,
+          color: textPrimary,
           fontSize: 11,
+          letterSpacing: 0.5,
         ),
       ),
     );
@@ -1581,7 +1605,7 @@ class PharmacyStyleTable extends StatelessWidget {
               : rowBackgroundOdd;
 
           return Container(
-            height: 45,
+            height: 46,
             color: isSummary ? summaryBackgroundColor : rowColor,
             child: Row(
               children: [
@@ -1631,8 +1655,8 @@ class PharmacyStyleTable extends StatelessWidget {
         value,
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
-          fontWeight: isSummary ? FontWeight.bold : FontWeight.w600,
-          color: isSummary ? summaryTextColor : dataTextColor,
+          fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
+          color: isSummary ? summaryTextColor : textPrimary,
           fontSize: 10,
         ),
       ),
@@ -1653,7 +1677,7 @@ class PharmacyStyleTable extends StatelessWidget {
               : rowBackgroundOdd;
 
           return Container(
-            height: 45,
+            height: 46,
             width: locationColumnWidth,
             color: isSummary ? summaryBackgroundColor : backgroundColor,
             child: Center(
@@ -1668,13 +1692,17 @@ class PharmacyStyleTable extends StatelessWidget {
                           decoration: BoxDecoration(
                             color: locationCellColor,
                             borderRadius: BorderRadius.circular(4),
+                            border: Border.all(
+                              color: primaryColor.withOpacity(0.2),
+                              width: 1,
+                            ),
                           ),
                           child: Text(
                             data.location,
                             textAlign: TextAlign.center,
                             style: GoogleFonts.poppins(
-                              fontWeight: FontWeight.bold,
-                              color: Colors.deepPurple.shade800,
+                              fontWeight: FontWeight.w600,
+                              color: clickableLocationColor,
                               fontSize: 10,
                             ),
                           ),
@@ -1684,7 +1712,7 @@ class PharmacyStyleTable extends StatelessWidget {
                         data.location,
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w700,
                           color: summaryTextColor,
                           fontSize: 10,
                         ),

@@ -57,20 +57,24 @@ class _DialysisPageState extends State<DialysisPage> {
     "Siruseri": "900900",
   };
 
-  // Enhanced Color Scheme - Professional & Readable
+  // Enhanced Color Scheme - Professional & Minimal
   final Color _primaryColor = Colors.deepPurple;
-  final Color _monthColumnTextColor = Colors.grey.shade700;
-  final Color _dataTextColor = Colors.black87;
-  final Color _summaryTextColor = Colors.deepPurple;
-  final Color _headerBackgroundColor = Colors.deepPurple;
-  final Color _headerTextColor = Colors.white;
-  final Color _rowBackgroundEven = Colors.white;
-  final Color _rowBackgroundOdd = Colors.grey.shade50;
-  final Color _summaryBackgroundColor = Colors.deepPurple.withOpacity(0.08);
+  final Color _accentColor = Colors.deepPurpleAccent;
+  final Color _backgroundColor = Colors.white;
+  final Color _surfaceColor = Colors.grey.shade50;
+  final Color _textPrimary = Colors.black87;
+  final Color _textSecondary = Colors.grey.shade700;
+  final Color _textTertiary = Colors.grey.shade600;
   final Color _borderColor = Colors.grey.shade300;
-  final Color _clickableMonthColor = Colors.deepPurple;
-  final Color _tableHeaderBackground = Colors.grey.shade100;
-  final Color _monthCellColor = Colors.yellow.withOpacity(0.2);
+  final Color _headerBackground = Colors.deepPurple;
+  final Color _headerTextColor = Colors.white;
+  final Color _rowEven = Colors.white;
+  final Color _rowOdd = Colors.grey.shade50;
+  final Color _summaryBackground = Colors.deepPurple.withOpacity(0.06);
+  final Color _summaryText = Colors.deepPurple.shade800;
+  final Color _clickableMonth = Colors.deepPurple;
+  final Color _tableHeaderBg = Colors.grey.shade100;
+  final Color _monthCellBg = Colors.deepPurple.withOpacity(0.08);
 
   // Add this to track if the widget is mounted
   bool _isMounted = false;
@@ -811,19 +815,18 @@ class _DialysisPageState extends State<DialysisPage> {
         return true;
       },
       child: Scaffold(
-        backgroundColor: Colors.grey.shade50,
+        backgroundColor: _surfaceColor,
         appBar: AppBar(
-          backgroundColor: Colors.white,
-          foregroundColor: Colors.black,
+          backgroundColor: _backgroundColor,
+          foregroundColor: _textPrimary,
           centerTitle: true,
-          elevation: 4,
-          shadowColor: _primaryColor.withOpacity(0.1),
+          elevation: 0,
           title: Text(
-            'Dialysis',
+            'Dialysis  Report',
             style: GoogleFonts.poppins(
               fontSize: 16,
-              fontWeight: FontWeight.bold,
-              color: _primaryColor,
+              fontWeight: FontWeight.w600,
+              color: _textPrimary,
             ),
           ),
           leading: IconButton(
@@ -851,8 +854,8 @@ class _DialysisPageState extends State<DialysisPage> {
                   ),
                   child: Icon(
                     isHorizontalView
-                        ? Icons.screen_rotation_outlined
-                        : Icons.screen_rotation_outlined,
+                        ? Icons.screen_rotation
+                        : Icons.screen_rotation,
                     color: _primaryColor,
                     size: 18,
                   ),
@@ -1137,7 +1140,7 @@ class _DialysisPageState extends State<DialysisPage> {
             Icon(Icons.inbox_outlined, size: 48, color: Colors.grey.shade400),
             const SizedBox(height: 16),
             Text(
-              'No data available',
+              'No financial data available',
               style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
             ),
           ],
@@ -1148,7 +1151,7 @@ class _DialysisPageState extends State<DialysisPage> {
 
   Widget _buildHorizontalView() {
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: _backgroundColor,
       body: SafeArea(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1157,9 +1160,7 @@ class _DialysisPageState extends State<DialysisPage> {
               padding: const EdgeInsets.all(16),
               margin: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [_primaryColor, _primaryColor.withOpacity(0.8)],
-                ),
+                color: _headerBackground,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Row(
@@ -1169,8 +1170,8 @@ class _DialysisPageState extends State<DialysisPage> {
                     selectedYear,
                     style: GoogleFonts.poppins(
                       fontSize: 16,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      color: _headerTextColor,
                     ),
                   ),
                   Text(
@@ -1178,7 +1179,7 @@ class _DialysisPageState extends State<DialysisPage> {
                     style: GoogleFonts.poppins(
                       fontSize: 16,
                       fontWeight: FontWeight.w500,
-                      color: Colors.white,
+                      color: _headerTextColor,
                     ),
                   ),
                 ],
@@ -1188,7 +1189,7 @@ class _DialysisPageState extends State<DialysisPage> {
               child: Container(
                 margin: const EdgeInsets.symmetric(horizontal: 12),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: _backgroundColor,
                   border: Border.all(color: _borderColor),
                   borderRadius: BorderRadius.circular(8),
                 ),
@@ -1234,7 +1235,7 @@ class _DialysisPageState extends State<DialysisPage> {
                   Container(
                     height: 50,
                     decoration: BoxDecoration(
-                      color: _tableHeaderBackground,
+                      color: _tableHeaderBg,
                       borderRadius: const BorderRadius.only(
                         topRight: Radius.circular(8),
                       ),
@@ -1271,16 +1272,17 @@ class _DialysisPageState extends State<DialysisPage> {
           width: monthColumnWidth,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
           decoration: BoxDecoration(
-            color: _tableHeaderBackground,
+            color: _tableHeaderBg,
             borderRadius: const BorderRadius.only(topLeft: Radius.circular(8)),
           ),
           child: Center(
             child: Text(
               'MONTH',
               style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w900,
-                fontSize: 12,
-                color: Colors.black,
+                fontWeight: FontWeight.w700,
+                fontSize: 11,
+                color: _textPrimary,
+                letterSpacing: 0.5,
               ),
             ),
           ),
@@ -1293,18 +1295,14 @@ class _DialysisPageState extends State<DialysisPage> {
               final data = financialData[index];
               final isSummaryRow = data.isSummary;
               final bool isEvenRow = index % 2 == 0;
-              final backgroundColor = isEvenRow
-                  ? _rowBackgroundEven
-                  : _rowBackgroundOdd;
+              final backgroundColor = isEvenRow ? _rowEven : _rowOdd;
 
               return Container(
                 height: 44,
                 width: monthColumnWidth,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                 decoration: BoxDecoration(
-                  color: isSummaryRow
-                      ? _summaryBackgroundColor
-                      : backgroundColor,
+                  color: isSummaryRow ? _summaryBackground : backgroundColor,
                   border: Border(
                     bottom: BorderSide(color: _borderColor, width: 0.5),
                   ),
@@ -1317,16 +1315,20 @@ class _DialysisPageState extends State<DialysisPage> {
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             decoration: BoxDecoration(
-                              color: _monthCellColor,
+                              color: _monthCellBg,
                               borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: _primaryColor.withOpacity(0.2),
+                                width: 1,
+                              ),
                             ),
                             child: Text(
                               data.period,
                               textAlign: TextAlign.center,
                               style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w600,
                                 fontSize: 10,
-                                color: Colors.deepPurple.shade800,
+                                color: _clickableMonth,
                               ),
                             ),
                           ),
@@ -1334,9 +1336,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       : Text(
                           data.period,
                           style: GoogleFonts.poppins(
-                            fontWeight: FontWeight.bold,
+                            fontWeight: FontWeight.w700,
                             fontSize: 10,
-                            color: _summaryTextColor,
+                            color: _summaryText,
                           ),
                         ),
                 ),
@@ -1363,9 +1365,10 @@ class _DialysisPageState extends State<DialysisPage> {
               Text(
                 'CASH',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: Colors.black,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1378,9 +1381,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -1390,9 +1393,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -1411,9 +1414,10 @@ class _DialysisPageState extends State<DialysisPage> {
               Text(
                 'CREDIT',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: Colors.black,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1426,9 +1430,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -1438,9 +1442,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -1459,9 +1463,10 @@ class _DialysisPageState extends State<DialysisPage> {
               Text(
                 'TOTAL',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: Colors.black,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1474,9 +1479,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -1486,9 +1491,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -1510,14 +1515,12 @@ class _DialysisPageState extends State<DialysisPage> {
         final data = entry.value;
         final isSummaryRow = data.isSummary;
         final bool isEvenRow = index % 2 == 0;
-        final backgroundColor = isEvenRow
-            ? _rowBackgroundEven
-            : _rowBackgroundOdd;
+        final backgroundColor = isEvenRow ? _rowEven : _rowOdd;
 
         return Container(
           height: 44,
           decoration: BoxDecoration(
-            color: isSummaryRow ? _summaryBackgroundColor : backgroundColor,
+            color: isSummaryRow ? _summaryBackground : backgroundColor,
             border: Border(bottom: BorderSide(color: _borderColor, width: 0.5)),
           ),
           child: Row(
@@ -1535,10 +1538,10 @@ class _DialysisPageState extends State<DialysisPage> {
                         data.cashCount.toString(),
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.bold,
-                          color: isSummaryRow
-                              ? _summaryTextColor
-                              : _dataTextColor,
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
                           fontSize: 10,
                         ),
                       ),
@@ -1549,10 +1552,10 @@ class _DialysisPageState extends State<DialysisPage> {
                         data.cashAmount,
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.bold,
-                          color: isSummaryRow
-                              ? _summaryTextColor
-                              : _dataTextColor,
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
                           fontSize: 10,
                         ),
                       ),
@@ -1573,10 +1576,10 @@ class _DialysisPageState extends State<DialysisPage> {
                         data.creditCount.toString(),
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.bold,
-                          color: isSummaryRow
-                              ? _summaryTextColor
-                              : _dataTextColor,
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
                           fontSize: 10,
                         ),
                       ),
@@ -1587,10 +1590,10 @@ class _DialysisPageState extends State<DialysisPage> {
                         data.creditAmount,
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.bold,
-                          color: isSummaryRow
-                              ? _summaryTextColor
-                              : _dataTextColor,
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
                           fontSize: 10,
                         ),
                       ),
@@ -1611,10 +1614,10 @@ class _DialysisPageState extends State<DialysisPage> {
                         data.totalCount.toString(),
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.bold,
-                          color: isSummaryRow
-                              ? _summaryTextColor
-                              : _dataTextColor,
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
                           fontSize: 10,
                         ),
                       ),
@@ -1625,10 +1628,10 @@ class _DialysisPageState extends State<DialysisPage> {
                         data.totalAmount,
                         textAlign: TextAlign.center,
                         style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.bold,
-                          color: isSummaryRow
-                              ? _summaryTextColor
-                              : _dataTextColor,
+                          fontWeight: isSummaryRow
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSummaryRow ? _summaryText : _textPrimary,
                           fontSize: 10,
                         ),
                       ),
@@ -1646,34 +1649,36 @@ class _DialysisPageState extends State<DialysisPage> {
   Widget _buildModernVerticalView() {
     return Column(
       children: [
+        // Header Card
         Container(
           margin: const EdgeInsets.all(16),
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [_primaryColor, _primaryColor.withOpacity(0.8)],
-            ),
-            borderRadius: BorderRadius.circular(16),
+            color: _headerBackground,
+            borderRadius: BorderRadius.circular(12),
             boxShadow: [
               BoxShadow(
-                color: _primaryColor.withOpacity(0.3),
-                blurRadius: 15,
-                offset: const Offset(0, 6),
+                color: _primaryColor.withOpacity(0.15),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
               ),
             ],
           ),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                selectedYear,
-                style: GoogleFonts.poppins(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w900,
-                  color: Colors.white,
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    selectedYear,
+                    style: GoogleFonts.poppins(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
               ),
               Container(
                 padding: const EdgeInsets.symmetric(
@@ -1681,14 +1686,14 @@ class _DialysisPageState extends State<DialysisPage> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(20),
+                  color: Colors.white.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
                   selectedLocation,
                   style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: Colors.white,
                   ),
                 ),
@@ -1696,17 +1701,19 @@ class _DialysisPageState extends State<DialysisPage> {
             ],
           ),
         ),
+
+        // Table Section
         Expanded(
           child: Container(
             margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
+              color: _backgroundColor,
+              borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.grey.withOpacity(0.1),
-                  blurRadius: 10,
-                  offset: const Offset(0, 4),
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
                 ),
               ],
             ),
@@ -1746,11 +1753,11 @@ class _DialysisPageState extends State<DialysisPage> {
                 children: [
                   // Header
                   Container(
-                    height: 60,
+                    height: 52,
                     decoration: BoxDecoration(
-                      color: _tableHeaderBackground,
+                      color: _tableHeaderBg,
                       borderRadius: const BorderRadius.only(
-                        topRight: Radius.circular(8),
+                        topRight: Radius.circular(12),
                       ),
                     ),
                     child: _buildVerticalDataHeaders(
@@ -1777,21 +1784,22 @@ class _DialysisPageState extends State<DialysisPage> {
           // Month Header
           Container(
             width: monthColumnWidth,
-            height: 60,
+            height: 52,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: _tableHeaderBackground,
+              color: _tableHeaderBg,
               borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(8),
+                topLeft: Radius.circular(12),
               ),
             ),
             child: Center(
               child: Text(
                 'MONTH',
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: Colors.black,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
                 ),
               ),
             ),
@@ -1806,16 +1814,12 @@ class _DialysisPageState extends State<DialysisPage> {
                   final data = entry.value;
                   final isSummary = data.isSummary;
                   final bool isEvenRow = index % 2 == 0;
-                  final Color backgroundColor = isEvenRow
-                      ? _rowBackgroundEven
-                      : _rowBackgroundOdd;
+                  final Color backgroundColor = isEvenRow ? _rowEven : _rowOdd;
 
                   return Container(
-                    height: 45,
+                    height: 46,
                     width: monthColumnWidth,
-                    color: isSummary
-                        ? _summaryBackgroundColor
-                        : backgroundColor,
+                    color: isSummary ? _summaryBackground : backgroundColor,
                     child: Center(
                       child: !isSummary
                           ? GestureDetector(
@@ -1831,16 +1835,20 @@ class _DialysisPageState extends State<DialysisPage> {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: _monthCellColor,
+                                  color: _monthCellBg,
                                   borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: _primaryColor.withOpacity(0.2),
+                                    width: 1,
+                                  ),
                                 ),
                                 child: Text(
                                   data.period,
                                   textAlign: TextAlign.center,
                                   style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.deepPurple.shade800,
-                                    fontSize: isSummary ? 11 : 10,
+                                    fontWeight: FontWeight.w600,
+                                    color: _clickableMonth,
+                                    fontSize: 10,
                                   ),
                                 ),
                               ),
@@ -1848,9 +1856,9 @@ class _DialysisPageState extends State<DialysisPage> {
                           : Text(
                               data.period,
                               style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.bold,
-                                color: _summaryTextColor,
-                                fontSize: isSummary ? 11 : 10,
+                                fontWeight: FontWeight.w700,
+                                color: _summaryText,
+                                fontSize: 10,
                               ),
                             ),
                     ),
@@ -1879,9 +1887,10 @@ class _DialysisPageState extends State<DialysisPage> {
                 'CASH',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: Colors.black,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1894,9 +1903,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -1906,9 +1915,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -1927,9 +1936,10 @@ class _DialysisPageState extends State<DialysisPage> {
                 'CREDIT',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: Colors.black,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1942,9 +1952,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -1954,9 +1964,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -1975,9 +1985,10 @@ class _DialysisPageState extends State<DialysisPage> {
                 'TOTAL',
                 textAlign: TextAlign.center,
                 style: GoogleFonts.poppins(
-                  fontWeight: FontWeight.w900,
-                  fontSize: 12,
-                  color: Colors.black,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: _textPrimary,
+                  letterSpacing: 0.5,
                 ),
               ),
               const SizedBox(height: 4),
@@ -1990,9 +2001,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'CNT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -2002,9 +2013,9 @@ class _DialysisPageState extends State<DialysisPage> {
                       'AMT',
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 10,
-                        color: Colors.black,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 9,
+                        color: _textSecondary,
                       ),
                     ),
                   ),
@@ -2029,13 +2040,11 @@ class _DialysisPageState extends State<DialysisPage> {
             final data = entry.value;
             final isSummary = data.isSummary;
             final bool isEvenRow = index % 2 == 0;
-            final Color backgroundColor = isEvenRow
-                ? _rowBackgroundEven
-                : _rowBackgroundOdd;
+            final Color backgroundColor = isEvenRow ? _rowEven : _rowOdd;
 
             return Container(
-              height: 45,
-              color: isSummary ? _summaryBackgroundColor : backgroundColor,
+              height: 46,
+              color: isSummary ? _summaryBackground : backgroundColor,
               child: Row(
                 children: [
                   // CASH CNT
@@ -2045,8 +2054,10 @@ class _DialysisPageState extends State<DialysisPage> {
                       data.cashCount.toString(),
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.bold,
-                        color: isSummary ? _summaryTextColor : _dataTextColor,
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
                         fontSize: 10,
                       ),
                     ),
@@ -2058,8 +2069,10 @@ class _DialysisPageState extends State<DialysisPage> {
                       data.cashAmount,
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.bold,
-                        color: isSummary ? _summaryTextColor : _dataTextColor,
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
                         fontSize: 10,
                       ),
                     ),
@@ -2071,8 +2084,10 @@ class _DialysisPageState extends State<DialysisPage> {
                       data.creditCount.toString(),
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.bold,
-                        color: isSummary ? _summaryTextColor : _dataTextColor,
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
                         fontSize: 10,
                       ),
                     ),
@@ -2084,8 +2099,10 @@ class _DialysisPageState extends State<DialysisPage> {
                       data.creditAmount,
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.bold,
-                        color: isSummary ? _summaryTextColor : _dataTextColor,
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
                         fontSize: 10,
                       ),
                     ),
@@ -2097,8 +2114,10 @@ class _DialysisPageState extends State<DialysisPage> {
                       data.totalCount.toString(),
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.bold,
-                        color: isSummary ? _summaryTextColor : _dataTextColor,
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
                         fontSize: 10,
                       ),
                     ),
@@ -2110,8 +2129,10 @@ class _DialysisPageState extends State<DialysisPage> {
                       data.totalAmount,
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.bold,
-                        color: isSummary ? _summaryTextColor : _dataTextColor,
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary ? _summaryText : _textPrimary,
                         fontSize: 10,
                       ),
                     ),
