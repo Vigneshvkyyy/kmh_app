@@ -45,4 +45,6 @@ class ApiEndpoints {
   static const String laboratory = "skyranger/v1/statics/lap/daywise";
   static const String patientOutstanding =
       "skyranger/v1/statics/patientoutstanding/osperiod";
+  static const String admissionAndDischarge =
+      "operations/admissiondischargelist";
 }

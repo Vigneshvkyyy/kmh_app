@@ -931,7 +931,7 @@ class _ImagingPageState extends State<ImagingPage> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Month Dropdown
+                    // Month Dropdown - CHANGED TO SHOW ABBREVIATIONS
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -949,18 +949,23 @@ class _ImagingPageState extends State<ImagingPage> {
                             key: monthDropdownKey,
                             selectedValue: _tempSelectedMonth.isEmpty
                                 ? null
-                                : _tempSelectedMonth,
+                                : _getMonthAbbreviationFromNumber(
+                                    _tempSelectedMonth,
+                                  ),
                             items: months
-                                .map((month) => month["number"]!)
+                                .map(
+                                  (month) => month["abbr"]!,
+                                ) // Use abbreviations instead of numbers
                                 .toList(),
                             onChanged: (value) {
                               if (value != null) {
                                 final selectedMonthData = months.firstWhere(
-                                  (month) => month["number"] == value,
+                                  (month) => month["abbr"] == value,
                                   orElse: () => {"abbr": "", "number": ""},
                                 );
                                 setDialogState(() {
-                                  _tempSelectedMonth = value;
+                                  _tempSelectedMonth =
+                                      selectedMonthData["number"]!;
                                   _tempSelectedMonthName =
                                       selectedMonthData["abbr"]!;
                                 });
@@ -1074,6 +1079,19 @@ class _ImagingPageState extends State<ImagingPage> {
         },
       ),
     );
+  }
+
+  // Helper method to get month abbreviation from month number
+  String _getMonthAbbreviationFromNumber(String monthNumber) {
+    try {
+      final month = months.firstWhere(
+        (m) => m["number"] == monthNumber,
+        orElse: () => {"abbr": monthNumber},
+      );
+      return month["abbr"] ?? monthNumber;
+    } catch (e) {
+      return monthNumber;
+    }
   }
 
   // Handle modality cell tap with proper arguments

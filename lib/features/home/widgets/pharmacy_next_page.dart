@@ -46,15 +46,11 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
 
   // Enhanced Color Scheme - Matching DialysisPage
   final Color _primaryColor = Colors.deepPurple;
-  final Color _accentColor = Colors.deepPurpleAccent;
   final Color _backgroundColor = Colors.white;
   final Color _surfaceColor = Colors.grey.shade50;
   final Color _textPrimary = Colors.black87;
-  final Color _textSecondary = Colors.grey.shade700;
-  final Color _textTertiary = Colors.grey.shade600;
   final Color _borderColor = Colors.grey.shade300;
   final Color _headerBackground = Colors.deepPurple;
-  final Color _headerTextColor = Colors.white;
   final Color _rowEven = Colors.white;
   final Color _rowOdd = Colors.grey.shade50;
   final Color _summaryBackground = Colors.deepPurple.withOpacity(0.06);
@@ -996,7 +992,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                 horizontal: 4,
                               ),
                               child: Text(
-                                data['date']!,
+                                _formatDateWithoutYear(data['date']!),
                                 style: GoogleFonts.poppins(
                                   fontWeight: FontWeight.w600,
                                   color: isSpecialRow
@@ -1351,7 +1347,7 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
                                     width: dateColumnWidth,
                                     child: Center(
                                       child: Text(
-                                        data['date']!,
+                                        _formatDateWithoutYear(data['date']!),
                                         style: GoogleFonts.poppins(
                                           fontWeight: FontWeight.w600,
                                           color: isSpecialRow
@@ -1495,5 +1491,17 @@ class _PharmacyNextPageState extends State<PharmacyNextPage> {
         ),
       ),
     );
+  }
+
+  String _formatDateWithoutYear(String date) {
+    // Remove the year part from dates like "01 Nov 2025" to "01 Nov"
+    if (date.contains(' ')) {
+      List<String> parts = date.split(' ');
+      if (parts.length >= 2) {
+        // Take only the first two parts (day and month)
+        return '${parts[0]} ${parts[1]}';
+      }
+    }
+    return date;
   }
 }

@@ -165,7 +165,7 @@ class _CancelOpDetailPageState extends State<CancelOpDetailPage> {
       "LoginId": storeId,
       'locationid': locationId,
     };
-
+    print(queryParams);
     final apiUrl = Uri(
       scheme: "http",
       host: "111.93.118.27",

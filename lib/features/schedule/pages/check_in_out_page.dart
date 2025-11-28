@@ -152,7 +152,7 @@ class _CheckInOutState extends State<CheckInOut> {
       "VisitId": widget.consultant["VisitId"].toString(),
       "ScheduleId": widget.consultant["ScheduleId"].toString(),
       "VisitDate": startTime.toIso8601String(),
-      "VisitEndDate": endTime.toIso8601String(),    
+      "VisitEndDate": endTime.toIso8601String(),
       "VisitStatus": statusCode,
       "VisitRemarks": selectedReasonValue == "Other"
           ? customReason
@@ -172,8 +172,7 @@ class _CheckInOutState extends State<CheckInOut> {
       queryParameters: queryParams,
     );
 
-    final appAuthToken =
-       AppConstants.appAuthToken;
+    final appAuthToken = AppConstants.appAuthToken;
 
     HttpClient client = HttpClient();
     HttpClientRequest request = await client.openUrl('POST', apiUrl);
@@ -264,7 +263,6 @@ class _CheckInOutState extends State<CheckInOut> {
                     ),
 
                     SizedBox(height: size.height * 0.02),
-                   
                   ],
                 ),
               ),
@@ -274,16 +272,17 @@ class _CheckInOutState extends State<CheckInOut> {
 
   Container editDropdownButton(BuildContext context) {
     return Container(
-        padding: EdgeInsets.only(
-          bottom: MediaQuery.of(context).viewInsets.bottom > 0 
-              ? 0 // No extra padding when keyboard is visible
-              : MediaQuery.of(context).padding.bottom, // Add padding for navigation bar
-        ),
+      padding: EdgeInsets.only(
+        bottom: MediaQuery.of(context).viewInsets.bottom > 0
+            ? 0 // No extra padding when keyboard is visible
+            : MediaQuery.of(
+                context,
+              ).padding.bottom, // Add padding for navigation bar
+      ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16,vertical: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
         child: Row(
           children: [
-           
             Expanded(
               child: ElevatedButton(
                 onPressed: () => Navigator.pop(context),

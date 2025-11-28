@@ -537,7 +537,7 @@ class _EditPageState extends State<EditPage> {
     try {
       final prefs = await SharedPreferences.getInstance();
       final storedData = prefs.getString('loginData');
-      final storeId = prefs.getString('firstId');
+      final storeId = prefs.getInt('firstId').toString();
 
       String userAuthToken = '';
       if (storedData != null) {
@@ -821,60 +821,102 @@ class _EditPageState extends State<EditPage> {
     }
   }
 
-  // Handle update button press with validation
+  // FIXED: Improved validation logic
   void _handleUpdate() async {
-    bool isFormValid = _formKey.currentState?.validate() ?? true;
+    debugPrint('Update button pressed');
+    debugPrint('Selected Status: $selectedValue');
+    debugPrint('Selected Reason: $selectedReasonValue');
+    debugPrint('Custom Reason: $customReason');
+    debugPrint('Stop Booking Value: ${stopBookingController.text}');
 
+    // Reset all errors
     setState(() {
-      // Reset all manual error messages
       statusError = reasonError = customReasonError = timeErrorText =
           durationErrorText = stopBookingError = null;
-
-      // Validate Status dropdown
-      if (selectedValue == 'Select Status') {
-        statusError = 'Please select a Status';
-        isFormValid = false;
-      }
-
-      // Validate Stop Booking input field
-      if (selectedValue == "Stop Booking" &&
-          (stopBookingController.text.isEmpty ||
-              !RegExp(r'^[0-9]+$').hasMatch(stopBookingController.text))) {
-        stopBookingError = 'Please enter count';
-        isFormValid = false;
-      }
-
-      // Validate Reason dropdown
-      if (selectedReasonValue == 'Select Reason') {
-        reasonError = 'Please select a Reason';
-        isFormValid = false;
-      }
-
-      // Validate custom remarks if "Others" is selected
-      if (selectedReasonValue == 'Others' && customReason.trim().isEmpty) {
-        customReasonError = 'Please enter reason';
-        isFormValid = false;
-      }
-
-      // Validate Deferred time & duration
-      if (selectedValue == "Deferred") {
-        if (_selectedHour == null ||
-            _selectedMinute == null ||
-            _selectedAmPm == null) {
-          timeErrorText = 'Please select OP Time';
-          isFormValid = false;
-        }
-
-        if (selectedDurationValue == "Select OPDuration") {
-          durationErrorText = 'Please select OP Duration';
-          isFormValid = false;
-        }
-      }
     });
+
+    bool isFormValid = true;
+
+    // Validate Status dropdown
+    if (selectedValue == 'Select Status') {
+      setState(() {
+        statusError = 'Please select a Status';
+      });
+      isFormValid = false;
+      debugPrint('Status validation failed');
+    }
+
+    // Validate Stop Booking input field
+    if (selectedValue == "Stop Booking") {
+      if (stopBookingController.text.isEmpty) {
+        setState(() {
+          stopBookingError = 'Please enter count';
+        });
+        isFormValid = false;
+        debugPrint('Stop Booking validation failed - empty');
+      } else if (!RegExp(r'^[0-9]+$').hasMatch(stopBookingController.text)) {
+        setState(() {
+          stopBookingError = 'Please enter valid numbers only';
+        });
+        isFormValid = false;
+        debugPrint('Stop Booking validation failed - invalid format');
+      }
+    }
+
+    // Validate Reason dropdown
+    if (selectedReasonValue == 'Select Reason') {
+      setState(() {
+        reasonError = 'Please select a Reason';
+      });
+      isFormValid = false;
+      debugPrint('Reason validation failed');
+    }
+
+    // Validate custom remarks if "Others" is selected
+    if (selectedReasonValue == 'Others' && customReason.trim().isEmpty) {
+      setState(() {
+        customReasonError = 'Please enter reason';
+      });
+      isFormValid = false;
+      debugPrint('Custom reason validation failed');
+    }
+
+    // Validate Deferred time & duration
+    if (selectedValue == "Deferred") {
+      if (_selectedHour == null ||
+          _selectedMinute == null ||
+          _selectedAmPm == null) {
+        setState(() {
+          timeErrorText = 'Please select OP Time';
+        });
+        isFormValid = false;
+        debugPrint('Time validation failed');
+      }
+
+      if (selectedDurationValue == "Select OPDuration") {
+        setState(() {
+          durationErrorText = 'Please select OP Duration';
+        });
+        isFormValid = false;
+        debugPrint('Duration validation failed');
+      }
+    }
+
+    debugPrint('Form validation result: $isFormValid');
 
     // If everything is valid, proceed to post data
     if (isFormValid) {
+      debugPrint('Calling API...');
       await _postData(widget.selectedDate);
+    } else {
+      debugPrint('Form validation failed, not calling API');
+      // Show snackbar to indicate validation errors
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Please fix the errors above'),
+          backgroundColor: Colors.orange,
+        ),
+      );
     }
   }
 
