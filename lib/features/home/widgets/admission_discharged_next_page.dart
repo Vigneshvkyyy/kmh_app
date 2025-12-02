@@ -6,11 +6,11 @@ class SamplePage extends StatelessWidget {
   final String value;
 
   const SamplePage({
-    Key? key,
+    super.key,
     required this.rowTitle,
     required this.columnHeader,
     required this.value,
-  }) : super(key: key);
+  });
 
   @override
   Widget build(BuildContext context) {

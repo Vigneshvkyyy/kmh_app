@@ -538,21 +538,19 @@ class _PharmacyPageState extends State<PharmacyPage> {
                                 : tempSelectedMonth,
                             items: months.map((m) => m["number"]!).toList(),
                             onChanged: (value) {
-                              if (value != null) {
-                                final selectedMonthData = months.firstWhere(
-                                  (month) => month["number"] == value,
-                                  orElse: () => {
-                                    "name": "",
-                                    "shortName": "",
-                                    "number": "",
-                                  },
-                                );
-                                setState(() {
-                                  tempSelectedMonth = value;
-                                  tempSelectedMonthName =
-                                      selectedMonthData["shortName"]!;
-                                });
-                              }
+                              final selectedMonthData = months.firstWhere(
+                                (month) => month["number"] == value,
+                                orElse: () => {
+                                  "name": "",
+                                  "shortName": "",
+                                  "number": "",
+                                },
+                              );
+                              setState(() {
+                                tempSelectedMonth = value;
+                                tempSelectedMonthName =
+                                    selectedMonthData["shortName"]!;
+                              });
                             },
                             isExpanded: false,
                             onExpand: () {

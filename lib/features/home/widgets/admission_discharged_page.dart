@@ -1,76 +1,82 @@
 // ignore_for_file: unused_field, non_constant_identifier_names, deprecated_member_use, use_build_context_synchronously, avoid_print, unnecessary_brace_in_string_interps
 
-import 'dart:async';
-import 'dart:convert';
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
+import 'dart:convert';
+import 'dart:async';
+import 'dart:io';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:kmh_my_app/features/auth/pages/login.dart';
-import 'dart:ui' as ui;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
-class AdmissionAndDischargePage extends StatefulWidget {
-  const AdmissionAndDischargePage({super.key});
+class AdmissionsDischargePage extends StatefulWidget {
+  const AdmissionsDischargePage({super.key});
 
   @override
-  State<AdmissionAndDischargePage> createState() =>
-      _AdmissionAndDischargePageState();
+  State<AdmissionsDischargePage> createState() =>
+      _AdmissionsDischargePageState();
 }
 
-class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
+class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
   int selectedIndex = 0;
   late List<String> years;
   bool isHorizontalView = false;
   String selectedLocation = "Pallikaranai";
+  String selectedMonth = "12";
   String selectedYear = "2025";
-  String selectedMonth = "";
-  String selectedMonthName = "";
   List<AdmissionDischargeData> admissionData = [];
   bool isLoading = true;
   String errorMessage = '';
   bool _sessionExpired = false;
   bool _appTokenExpired = false;
-  int _countdown = 10;
-  Timer? _countdownTimer;
+  bool _isConnected = true;
+  bool _apiMessageShown = false;
 
-  // Enhanced Color Scheme - Same as PharmacyPage
-  final Color _primaryColor = Colors.deepPurple;
-  final Color _accentColor = Colors.deepPurpleAccent;
-  final Color _backgroundColor = Colors.white;
-  final Color _surfaceColor = Colors.grey.shade50;
-  final Color _textPrimary = Colors.black87;
-  final Color _textSecondary = Colors.grey.shade700;
-  final Color _textTertiary = Colors.grey.shade600;
-  final Color _borderColor = Colors.grey.shade300;
-  final Color _headerBackground = Colors.deepPurple;
-  final Color _headerTextColor = Colors.white;
-  final Color _rowEven = Colors.white;
-  final Color _rowOdd = Colors.grey.shade50;
-  final Color _summaryBackground = Colors.deepPurple.withOpacity(0.06);
-  final Color _summaryText = Colors.deepPurple.shade800;
-  final Color _clickableCellColor = Colors.deepPurple;
-  final Color _tableHeaderBg = Colors.grey.shade100;
-  final Color _dataCellBg = Colors.deepPurple.withOpacity(0.08);
-
-  // Scroll controllers for synchronization
+  // Scroll controllers
   final ScrollController _headerHorizontalScrollController = ScrollController();
   final ScrollController _dataHorizontalScrollController = ScrollController();
-  final ScrollController _dayVerticalScrollController = ScrollController();
+  final ScrollController _monthVerticalScrollController = ScrollController();
   final ScrollController _dataVerticalScrollController = ScrollController();
 
-  // Location codes for main locations
+  // Timer for session expiry
+  int _countdown = 5;
+  Timer? _countdownTimer;
+
+  // Connectivity
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+
+  // Location mapping
   final Map<String, String> locationCodes = {
     "Pallikaranai": "300300",
     "Adyar": "200300",
+    "Medavakkam": "500500",
     "Siruseri": "900900",
   };
 
+  // Month mapping
+  final Map<String, String> monthNames = {
+    "01": "Jan",
+    "02": "Feb",
+    "03": "Mar",
+    "04": "Apr",
+    "05": "May",
+    "06": "Jun",
+    "07": "Jul",
+    "08": "Aug",
+    "09": "Sep",
+    "10": "Oct",
+    "11": "Nov",
+    "12": "Dec",
+  };
+
+  // Month list for dropdown
   final List<Map<String, String>> months = [
     {"name": "January", "shortName": "Jan", "number": "01"},
     {"name": "February", "shortName": "Feb", "number": "02"},
@@ -86,90 +92,164 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
     {"name": "December", "shortName": "Dec", "number": "12"},
   ];
 
-  String get currentMonth {
-    return DateFormat('MM').format(DateTime.now());
-  }
+  // Enhanced Color Scheme - Matching PharmacyPage
+  final Color _primaryColor = Colors.deepPurple;
+  final Color _accentColor = Colors.deepPurpleAccent;
+  final Color _backgroundColor = Colors.white;
+  final Color _surfaceColor = Colors.grey.shade50;
+  final Color _textPrimary = Colors.black87;
+  final Color _textSecondary = Colors.grey.shade700;
+  final Color _textTertiary = Colors.grey.shade600;
+  final Color _borderColor = Colors.grey.shade300;
+  final Color _headerBackground = Colors.deepPurple;
+  final Color _headerTextColor = Colors.white;
+  final Color _rowEven = Colors.white;
+  final Color _rowOdd = Colors.grey.shade50;
+  final Color _summaryBackground = Colors.deepPurple.withOpacity(0.06);
+  final Color _summaryText = Colors.deepPurple.shade800;
+  final Color _clickableDay = Colors.deepPurple;
+  final Color _tableHeaderBg = Colors.grey.shade100;
 
-  String get currentMonthName {
-    return DateFormat('MMM').format(DateTime.now());
-  }
+  bool _isMounted = false;
 
   @override
   void initState() {
     super.initState();
+    _isMounted = true;
+
+    // Generate years from 2025 down to 2014
     years = List.generate(12, (i) => '${2025 - i}');
     selectedYear = years[selectedIndex];
-    selectedMonth = currentMonth;
-    selectedMonthName = currentMonthName;
+
+    // Initialize connectivity check
+    _initConnectivity();
+
+    // Listen to connectivity changes
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _updateConnectionStatus,
+    );
 
     // Setup scroll synchronization
     _setupScrollSync();
 
-    _fetchAdmissionData();
+    _fetchAdmissionsData();
   }
 
+  void _safeSetState(VoidCallback fn) {
+    if (_isMounted) {
+      setState(fn);
+    }
+  }
+
+  // Setup scroll synchronization
   void _setupScrollSync() {
-    _headerHorizontalScrollController.addListener(() {
-      if (_headerHorizontalScrollController.hasClients &&
-          _dataHorizontalScrollController.hasClients) {
-        final headerOffset = _headerHorizontalScrollController.offset;
-        final dataOffset = _dataHorizontalScrollController.offset;
-
-        if ((headerOffset - dataOffset).abs() > 1.0) {
-          _dataHorizontalScrollController.jumpTo(headerOffset);
-        }
-      }
-    });
-
-    _dataHorizontalScrollController.addListener(() {
-      if (_dataHorizontalScrollController.hasClients &&
-          _headerHorizontalScrollController.hasClients) {
-        final dataOffset = _dataHorizontalScrollController.offset;
-        final headerOffset = _headerHorizontalScrollController.offset;
-
-        if ((dataOffset - headerOffset).abs() > 1.0) {
-          _headerHorizontalScrollController.jumpTo(dataOffset);
-        }
-      }
-    });
-
-    _dayVerticalScrollController.addListener(() {
-      if (_dayVerticalScrollController.hasClients &&
+    // Sync month column vertical scrolling with data vertical scrolling
+    _monthVerticalScrollController.addListener(() {
+      if (_monthVerticalScrollController.hasClients &&
           _dataVerticalScrollController.hasClients) {
-        final dayOffset = _dayVerticalScrollController.offset;
+        final monthOffset = _monthVerticalScrollController.offset;
         final dataOffset = _dataVerticalScrollController.offset;
 
-        if ((dayOffset - dataOffset).abs() > 1.0) {
-          _dataVerticalScrollController.jumpTo(dayOffset);
+        if ((monthOffset - dataOffset).abs() > 1.0) {
+          _dataVerticalScrollController.jumpTo(monthOffset);
         }
       }
     });
 
     _dataVerticalScrollController.addListener(() {
       if (_dataVerticalScrollController.hasClients &&
-          _dayVerticalScrollController.hasClients) {
+          _monthVerticalScrollController.hasClients) {
         final dataOffset = _dataVerticalScrollController.offset;
-        final dayOffset = _dayVerticalScrollController.offset;
+        final monthOffset = _monthVerticalScrollController.offset;
 
-        if ((dataOffset - dayOffset).abs() > 1.0) {
-          _dayVerticalScrollController.jumpTo(dataOffset);
+        if ((dataOffset - monthOffset).abs() > 1.0) {
+          _monthVerticalScrollController.jumpTo(dataOffset);
         }
       }
     });
   }
 
+  // -------------------- Connectivity Methods --------------------
+  Future<void> _initConnectivity() async {
+    try {
+      final List<ConnectivityResult> result = await _connectivity
+          .checkConnectivity();
+      await _updateConnectionStatus(result);
+    } catch (e) {
+      _handleError("Couldn't check connectivity status: $e");
+    }
+  }
+
+  Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
+    try {
+      final previouslyConnected = _isConnected;
+
+      // Check if any of the connectivity results indicate a connection
+      final isConnected =
+          results.isNotEmpty &&
+          results.any((result) => result != ConnectivityResult.none);
+
+      if (_isMounted) {
+        _safeSetState(() {
+          _isConnected = isConnected;
+        });
+      }
+
+      // If we just regained connectivity, fetch data immediately
+      if (!previouslyConnected && _isConnected && _isMounted) {
+        _safeSetState(() {
+          errorMessage = ''; // Clear error message
+          isLoading = true; // Show loading
+        });
+        await _fetchAdmissionsData();
+      }
+      // If we lost connectivity, show error message
+      else if (previouslyConnected && !_isConnected && _isMounted) {
+        _safeSetState(() {
+          errorMessage = 'No internet connection.';
+          isLoading = false;
+        });
+      }
+    } catch (e) {
+      _handleError("Error updating connection status: $e");
+    }
+  }
+
   @override
   void dispose() {
+    _isMounted = false;
     _countdownTimer?.cancel();
+    _connectivitySubscription?.cancel();
     _headerHorizontalScrollController.dispose();
     _dataHorizontalScrollController.dispose();
-    _dayVerticalScrollController.dispose();
+    _monthVerticalScrollController.dispose();
     _dataVerticalScrollController.dispose();
     super.dispose();
   }
 
-  Future<void> _fetchAdmissionData() async {
-    setState(() {
+  Future<void> _fetchAdmissionsData() async {
+    // First, check the current connectivity status
+    final connectivityResult = await _connectivity.checkConnectivity();
+    final currentlyConnected =
+        connectivityResult.isNotEmpty &&
+        connectivityResult.any((result) => result != ConnectivityResult.none);
+
+    if (_isMounted) {
+      _safeSetState(() {
+        _isConnected = currentlyConnected;
+      });
+    }
+
+    // Don't try to fetch data if there's no internet connection
+    if (!_isConnected && _isMounted) {
+      _safeSetState(() {
+        isLoading = false;
+        errorMessage = 'No internet connection.';
+      });
+      return;
+    }
+
+    _safeSetState(() {
       isLoading = true;
       errorMessage = '';
       _sessionExpired = false;
@@ -177,307 +257,414 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
     });
 
     try {
-      // Use the sample data directly instead of API call
-      await Future.delayed(
-        const Duration(milliseconds: 500),
-      ); // Simulate loading
+      final year = selectedYear;
+      final month = selectedMonth;
+      final locationCode = locationCodes[selectedLocation] ?? "300300";
 
-      final List<AdmissionDischargeData> parsedData = _getSampleData();
+      final prefs = await SharedPreferences.getInstance();
+      String userJsonData = prefs.getString('loginData') ?? "{}";
+      Map<String, dynamic> userData = jsonDecode(userJsonData);
 
-      print("✅ Using sample data with count: ${parsedData.length}");
-      if (parsedData.isNotEmpty) {
-        print("📋 Sample Data Preview:");
-        for (int i = 0; i < math.min(parsedData.length, 3); i++) {
-          final data = parsedData[i];
-          print(
-            "  Day ${data.day}: DC=${data.dc}, OP=${data.op}, IP-A=${data.ipA}, IP-D=${data.ipD}, MHC=${data.mhc}",
-          );
+      Object userId =
+          prefs.getInt('firstId') ??
+          ((userData.isNotEmpty) ? userData['LoginId']?.toString() ?? '' : '');
+
+      String authToken = (userData.isNotEmpty)
+          ? userData['UserAuthToken']?.toString() ?? ''
+          : '';
+
+      Map<String, String> queryParams = {
+        "ReportMonth": month,
+        "ReportYear": year,
+        "loginid": userId.toString(),
+        "locationid": locationCode,
+      };
+
+      Map<String, String> headers = {
+        'AppAuthToken': AppConstants.appAuthToken,
+        'AuthToken': authToken,
+        'registeredBy': userId.toString(),
+      };
+
+      final apiResponse = await ApiService().get(
+        ApiEndpoints.admissionAndDischarge,
+        queryParams: queryParams,
+        headers: headers,
+      );
+
+      if (!_isMounted) return;
+
+      if (apiResponse.statusCode == 200) {
+        final List<AdmissionDischargeData> parsedData = _parseApiResponse(
+          apiResponse.responce,
+        );
+
+        if (_isMounted) {
+          _safeSetState(() {
+            admissionData = parsedData;
+            isLoading = false;
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            _apiMessageShown = false;
+          });
+        }
+      } else if (apiResponse.statusCode == 401 ||
+          apiResponse.statusCode == 403) {
+        final responseBody = apiResponse.responce?.toString() ?? '';
+        var errorMessageText = responseBody.toLowerCase();
+
+        if (errorMessageText.contains('invalid application token') ||
+            errorMessageText.contains('app token') ||
+            errorMessageText.contains('application token')) {
+          if (_isMounted) {
+            _safeSetState(() {
+              admissionData = [];
+              isLoading = false;
+              _appTokenExpired = true;
+              _sessionExpired = false;
+              errorMessage =
+                  'Application token expired. Please update the app.';
+              _apiMessageShown = false;
+            });
+          }
+        } else {
+          if (_isMounted) {
+            _safeSetState(() {
+              admissionData = [];
+              isLoading = false;
+              _sessionExpired = true;
+              _appTokenExpired = false;
+              errorMessage =
+                  'Your session has ended. Please sign in again to continue using the app.';
+              _apiMessageShown = false;
+              _countdown = 10;
+            });
+          }
+
+          _countdownTimer?.cancel();
+          _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+            if (_countdown > 1) {
+              if (_isMounted) {
+                _safeSetState(() {
+                  _countdown--;
+                });
+              }
+            } else {
+              timer.cancel();
+              if (_isMounted) {
+                _navigateToLogin();
+              }
+            }
+          });
+        }
+      } else if (apiResponse.statusCode == 204) {
+        if (_isMounted) {
+          _safeSetState(() {
+            admissionData = [];
+            isLoading = false;
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            errorMessage = 'No data available for the selected period.';
+          });
+        }
+      } else if (apiResponse.statusCode == 500) {
+        if (_isMounted) {
+          _safeSetState(() {
+            admissionData = [];
+            isLoading = false;
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            errorMessage = 'Server error. Please try again later.';
+            _apiMessageShown = false;
+          });
+        }
+      } else {
+        if (_isMounted) {
+          _safeSetState(() {
+            admissionData = [];
+            isLoading = false;
+            _sessionExpired = false;
+            _appTokenExpired = false;
+            errorMessage =
+                'Error: ${apiResponse.statusCode}. Please try again.';
+          });
         }
       }
-
-      setState(() {
-        admissionData = parsedData;
-        isLoading = false;
-      });
+    } on SocketException catch (_) {
+      if (_isMounted) {
+        _safeSetState(() {
+          _isConnected = false;
+          isLoading = false;
+          errorMessage = 'No internet connection.';
+        });
+      }
     } catch (e) {
-      print("❌ Error in _fetchAdmissionData: $e");
-      setState(() {
-        errorMessage = 'Error loading data: $e';
+      _handleError("An error occurred while fetching data: ${e.toString()}");
+    }
+  }
+
+  void _handleError(String error) {
+    if (_isMounted) {
+      _safeSetState(() {
         isLoading = false;
-        admissionData = _getSampleData(); // Fallback to sample data
+        _sessionExpired = false;
+        _appTokenExpired = false;
+        errorMessage = error;
       });
     }
   }
 
+  void _navigateToLogin() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+
+      if (_isMounted) {
+        Navigator.pushAndRemoveUntil(
+          context,
+          MaterialPageRoute(builder: (context) => const LoginPage()),
+          (route) => false,
+        );
+      }
+    } catch (e) {
+      _handleError("Error during logout: $e");
+    }
+  }
+
   List<AdmissionDischargeData> _parseApiResponse(dynamic apiData) {
-    // Always return sample data since we're not using API
-    return _getSampleData();
+    final List<AdmissionDischargeData> allData = [];
+
+    try {
+      if (apiData == null) {
+        return allData;
+      }
+
+      if (apiData is String) {
+        try {
+          apiData = jsonDecode(apiData);
+        } catch (e) {
+          return allData;
+        }
+      }
+
+      if (apiData is List) {
+        for (var item in apiData) {
+          if (item is Map) {
+            final Map<String, dynamic> itemMap = {};
+            item.forEach((key, value) {
+              itemMap[key.toString()] = value;
+            });
+
+            String? title;
+            if (itemMap.containsKey('TitLe')) {
+              title = itemMap['TitLe']?.toString();
+            } else if (itemMap.containsKey('title')) {
+              title = itemMap['title']?.toString();
+            } else if (itemMap.containsKey('Title')) {
+              title = itemMap['Title']?.toString();
+            }
+
+            if (title != null && title.isNotEmpty) {
+              final dcCount = _parseInt(
+                itemMap['DCCount'] ??
+                    itemMap['dcCount'] ??
+                    itemMap['DcCount'] ??
+                    0,
+              );
+
+              final opCount = _parseInt(
+                itemMap['OPCount'] ??
+                    itemMap['opCount'] ??
+                    itemMap['OpCount'] ??
+                    0,
+              );
+
+              final ipaCount = _parseInt(
+                itemMap['IPACount'] ??
+                    itemMap['ipaCount'] ??
+                    itemMap['IpaCount'] ??
+                    0,
+              );
+
+              final ipdCount = _parseInt(
+                itemMap['IPDCount'] ??
+                    itemMap['ipdCount'] ??
+                    itemMap['IpdCount'] ??
+                    0,
+              );
+
+              final mhcCount = _parseInt(
+                itemMap['MHCCount'] ??
+                    itemMap['mhcCount'] ??
+                    itemMap['MhcCount'] ??
+                    0,
+              );
+
+              allData.add(
+                AdmissionDischargeData(
+                  title: title,
+                  dcCount: dcCount,
+                  opCount: opCount,
+                  ipaCount: ipaCount,
+                  ipdCount: ipdCount,
+                  mhcCount: mhcCount,
+                ),
+              );
+            } else {
+              String? alternativeTitle;
+              if (itemMap.containsKey('Date')) {
+                alternativeTitle = itemMap['Date']?.toString();
+              } else if (itemMap.containsKey('date')) {
+                alternativeTitle = itemMap['date']?.toString();
+              } else if (itemMap.containsKey('DAY')) {
+                alternativeTitle = itemMap['DAY']?.toString();
+              } else if (itemMap.containsKey('Day')) {
+                alternativeTitle = itemMap['Day']?.toString();
+              }
+
+              if (alternativeTitle != null) {
+                final dcCount = _parseInt(itemMap['DCCount'] ?? 0);
+                final opCount = _parseInt(itemMap['OPCount'] ?? 0);
+                final ipaCount = _parseInt(itemMap['IPACount'] ?? 0);
+                final ipdCount = _parseInt(itemMap['IPDCount'] ?? 0);
+                final mhcCount = _parseInt(itemMap['MHCCount'] ?? 0);
+
+                allData.add(
+                  AdmissionDischargeData(
+                    title: alternativeTitle,
+                    dcCount: dcCount,
+                    opCount: opCount,
+                    ipaCount: ipaCount,
+                    ipdCount: ipdCount,
+                    mhcCount: mhcCount,
+                  ),
+                );
+              }
+            }
+          } else if (item is String) {
+            allData.add(
+              AdmissionDischargeData(
+                title: item,
+                dcCount: 0,
+                opCount: 0,
+                ipaCount: 0,
+                ipdCount: 0,
+                mhcCount: 0,
+              ),
+            );
+          }
+        }
+      } else if (apiData is Map) {
+        if (apiData.containsKey('TitLe') || apiData.containsKey('title')) {
+          String? title =
+              apiData['TitLe']?.toString() ?? apiData['title']?.toString();
+          if (title != null) {
+            final dcCount = _parseInt(apiData['DCCount'] ?? 0);
+            final opCount = _parseInt(apiData['OPCount'] ?? 0);
+            final ipaCount = _parseInt(apiData['IPACount'] ?? 0);
+            final ipdCount = _parseInt(apiData['IPDCount'] ?? 0);
+            final mhcCount = _parseInt(apiData['MHCCount'] ?? 0);
+
+            allData.add(
+              AdmissionDischargeData(
+                title: title,
+                dcCount: dcCount,
+                opCount: opCount,
+                ipaCount: ipaCount,
+                ipdCount: ipdCount,
+                mhcCount: mhcCount,
+              ),
+            );
+          }
+        } else {
+          apiData.forEach((key, value) {
+            if (value is Map) {
+              final Map<String, dynamic> dayMap = {};
+              value.forEach((k, v) {
+                dayMap[k.toString()] = v;
+              });
+
+              String? title =
+                  dayMap['TitLe']?.toString() ??
+                  dayMap['title']?.toString() ??
+                  key.toString();
+
+              final dcCount = _parseInt(dayMap['DCCount'] ?? 0);
+              final opCount = _parseInt(dayMap['OPCount'] ?? 0);
+              final ipaCount = _parseInt(dayMap['IPACount'] ?? 0);
+              final ipdCount = _parseInt(dayMap['IPDCount'] ?? 0);
+              final mhcCount = _parseInt(dayMap['MHCCount'] ?? 0);
+
+              allData.add(
+                AdmissionDischargeData(
+                  title: title,
+                  dcCount: dcCount,
+                  opCount: opCount,
+                  ipaCount: ipaCount,
+                  ipdCount: ipdCount,
+                  mhcCount: mhcCount,
+                ),
+              );
+            }
+          });
+        }
+      }
+    } catch (e) {
+      _handleError("Error parsing API response: $e");
+    }
+
+    return allData;
   }
 
-  List<AdmissionDischargeData> _getSampleData() {
-    print("📋 Using integrated sample data");
-    return [
-      // Data from first screenshot (Nov 1-11)
-      AdmissionDischargeData(
-        day: '01',
-        dc: '25',
-        op: '701',
-        ipA: '38',
-        ipD: '47',
-        mhc: '20',
-      ),
-      AdmissionDischargeData(
-        day: '02',
-        dc: '0',
-        op: '97',
-        ipA: '27',
-        ipD: '24',
-        mhc: '9',
-      ),
-      AdmissionDischargeData(
-        day: '03',
-        dc: '20',
-        op: '620',
-        ipA: '33',
-        ipD: '35',
-        mhc: '16',
-      ),
-      AdmissionDischargeData(
-        day: '04',
-        dc: '27',
-        op: '580',
-        ipA: '42',
-        ipD: '30',
-        mhc: '11',
-      ),
-      AdmissionDischargeData(
-        day: '05',
-        dc: '76',
-        op: '619',
-        ipA: '58',
-        ipD: '41',
-        mhc: '20',
-      ),
-      AdmissionDischargeData(
-        day: '06',
-        dc: '27',
-        op: '540',
-        ipA: '37',
-        ipD: '42',
-        mhc: '15',
-      ),
-      AdmissionDischargeData(
-        day: '07',
-        dc: '31',
-        op: '599',
-        ipA: '36',
-        ipD: '45',
-        mhc: '13',
-      ),
-      AdmissionDischargeData(
-        day: '08',
-        dc: '22',
-        op: '734',
-        ipA: '30',
-        ipD: '61',
-        mhc: '25',
-      ),
-      AdmissionDischargeData(
-        day: '09',
-        dc: '1',
-        op: '131',
-        ipA: '29',
-        ipD: '19',
-        mhc: '8',
-      ),
-      AdmissionDischargeData(
-        day: '10',
-        dc: '90',
-        op: '710',
-        ipA: '44',
-        ipD: '31',
-        mhc: '32',
-      ),
-      AdmissionDischargeData(
-        day: '11',
-        dc: '30',
-        op: '644',
-        ipA: '49',
-        ipD: '34',
-        mhc: '22',
-      ),
-
-      // Data from second screenshot (Nov 12-21)
-      AdmissionDischargeData(
-        day: '12',
-        dc: '23',
-        op: '576',
-        ipA: '44',
-        ipD: '36',
-        mhc: '44',
-      ),
-      AdmissionDischargeData(
-        day: '13',
-        dc: '26',
-        op: '492',
-        ipA: '41',
-        ipD: '46',
-        mhc: '47',
-      ),
-      AdmissionDischargeData(
-        day: '14',
-        dc: '20',
-        op: '605',
-        ipA: '40',
-        ipD: '41',
-        mhc: '82',
-      ),
-      AdmissionDischargeData(
-        day: '15',
-        dc: '22',
-        op: '765',
-        ipA: '41',
-        ipD: '48',
-        mhc: '100',
-      ),
-      AdmissionDischargeData(
-        day: '16',
-        dc: '2',
-        op: '103',
-        ipA: '32',
-        ipD: '26',
-        mhc: '36',
-      ),
-      AdmissionDischargeData(
-        day: '17',
-        dc: '60',
-        op: '628',
-        ipA: '33',
-        ipD: '43',
-        mhc: '62',
-      ),
-      AdmissionDischargeData(
-        day: '18',
-        dc: '71',
-        op: '574',
-        ipA: '40',
-        ipD: '41',
-        mhc: '110',
-      ),
-      AdmissionDischargeData(
-        day: '19',
-        dc: '30',
-        op: '530',
-        ipA: '39',
-        ipD: '47',
-        mhc: '75',
-      ),
-      AdmissionDischargeData(
-        day: '20',
-        dc: '21',
-        op: '487',
-        ipA: '44',
-        ipD: '31',
-        mhc: '78',
-      ),
-      AdmissionDischargeData(
-        day: '21',
-        dc: '22',
-        op: '519',
-        ipA: '34',
-        ipD: '32',
-        mhc: '98',
-      ),
-
-      // Data from third screenshot (Nov 22-25 + Totals)
-      AdmissionDischargeData(
-        day: '22',
-        dc: '38',
-        op: '719',
-        ipA: '35',
-        ipD: '40',
-        mhc: '76',
-      ),
-      AdmissionDischargeData(
-        day: '23',
-        dc: '8',
-        op: '107',
-        ipA: '35',
-        ipD: '27',
-        mhc: '50',
-      ),
-      AdmissionDischargeData(
-        day: '24',
-        dc: '58',
-        op: '667',
-        ipA: '53',
-        ipD: '42',
-        mhc: '66',
-      ),
-      AdmissionDischargeData(
-        day: '25',
-        dc: '55',
-        op: '472',
-        ipA: '31',
-        ipD: '8',
-        mhc: '63',
-      ),
-
-      // Summary rows (from third screenshot)
-      AdmissionDischargeData(
-        day: 'TOTAL',
-        dc: '805',
-        op: '13219',
-        ipA: '965',
-        ipD: '917',
-        mhc: '1178',
-        isSummary: true,
-      ),
-      AdmissionDischargeData(
-        day: 'AVERAGE',
-        dc: '31',
-        op: '531',
-        ipA: '38',
-        ipD: '37',
-        mhc: '46',
-        isSummary: true,
-      ),
-    ];
+  int _parseInt(dynamic value) {
+    try {
+      if (value == null) return 0;
+      if (value is String) {
+        final parsed = int.tryParse(value.replaceAll(',', '').trim()) ?? 0;
+        return parsed;
+      } else if (value is int) {
+        return value;
+      } else if (value is double) {
+        return value.round();
+      } else if (value is bool) {
+        return value ? 1 : 0;
+      }
+      return 0;
+    } catch (e) {
+      return 0;
+    }
   }
 
-  String? _toString(dynamic value) {
-    if (value == null) return null;
-    if (value is String) return value.trim();
-    if (value is num) return value.toString();
-    if (value is bool) return value ? '1' : '0';
-
-    final stringValue = value.toString();
-    return stringValue == 'null' ? null : stringValue;
-  }
-
-  void _onCellClicked(String day, String columnHeader, String value) {
-    if (!_sessionExpired &&
-        !_appTokenExpired &&
-        day != 'TOTAL' &&
-        day != 'AVERAGE' &&
-        value != '0' &&
-        value != '∞' &&
-        columnHeader != 'Day') {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (context) => AdmissionDischargeNextPage(
-            selectedDay: day,
-            selectedColumn: columnHeader,
-            selectedValue: value,
-            selectedYear: selectedYear,
-            selectedMonth: selectedMonth,
-            monthName: selectedMonthName,
-            locationCode: locationCodes[selectedLocation] ?? "300300",
-            locationRawData: selectedLocation,
+  void _onCellClicked(String title, AdmissionDischargeData data) {
+    try {
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text('Details for $title'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('📍 Location: $selectedLocation'),
+              Text('📅 Month: $title'),
+              const SizedBox(height: 10),
+              Text('🏥 DC Count: ${data.dcCount}'),
+              Text('🏥 OP Count: ${data.opCount}'),
+              Text('🏥 IPA Count: ${data.ipaCount}'),
+              Text('🏥 IPD Count: ${data.ipdCount}'),
+              Text('🏥 MHC Count: ${data.mhcCount}'),
+            ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Close'),
+            ),
+          ],
         ),
       );
+    } catch (e) {
+      _handleError("Error handling cell click: $e");
     }
   }
 
@@ -485,12 +672,11 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
     String tempSelectedLocation = selectedLocation;
     String tempSelectedYear = selectedYear;
     String tempSelectedMonth = selectedMonth;
-    String tempSelectedMonthName = selectedMonthName;
 
-    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
+    final GlobalKey<AnimatedFancyDropdownState> locationDropdownKey =
         GlobalKey();
-    final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
-    final GlobalKey<_AnimatedFancyDropdownState> monthDropdownKey = GlobalKey();
+    final GlobalKey<AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
+    final GlobalKey<AnimatedFancyDropdownState> monthDropdownKey = GlobalKey();
 
     showDialog(
       context: context,
@@ -524,13 +710,13 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
                     ),
                     const SizedBox(height: 16),
 
-                    // Location Dropdown
+                    // Month Selection
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Location',
+                            'Month',
                             style: TextStyle(
                               fontWeight: FontWeight.w500,
                               color: Colors.black87,
@@ -539,19 +725,23 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
                           ),
                           const SizedBox(height: 6),
                           AnimatedFancyDropdown(
-                            key: locationDropdownKey,
-                            selectedValue: tempSelectedLocation,
-                            items: locationCodes.keys.toList(),
-                            onChanged: (value) =>
-                                setState(() => tempSelectedLocation = value),
+                            key: monthDropdownKey,
+                            selectedValue: months.firstWhere(
+                              (m) => m["number"] == tempSelectedMonth,
+                              orElse: () => months.last,
+                            )["number"]!,
+                            items: months.map((m) => m["number"]!).toList(),
+                            onChanged: (value) {
+                              setState(() => tempSelectedMonth = value);
+                            },
                             isExpanded: false,
                             onExpand: () {
                               yearDropdownKey.currentState?.collapse();
-                              monthDropdownKey.currentState?.collapse();
+                              locationDropdownKey.currentState?.collapse();
                             },
                             otherDropdownKeys: [
                               yearDropdownKey,
-                              monthDropdownKey,
+                              locationDropdownKey,
                             ],
                             maxDropdownHeight: 120,
                           ),
@@ -560,7 +750,7 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Year Dropdown
+                    // Year Selection
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -582,12 +772,12 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
                                 setState(() => tempSelectedYear = value),
                             isExpanded: false,
                             onExpand: () {
-                              locationDropdownKey.currentState?.collapse();
                               monthDropdownKey.currentState?.collapse();
+                              locationDropdownKey.currentState?.collapse();
                             },
                             otherDropdownKeys: [
-                              locationDropdownKey,
                               monthDropdownKey,
+                              locationDropdownKey,
                             ],
                             maxDropdownHeight: 120,
                           ),
@@ -596,13 +786,13 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
                     ),
                     const SizedBox(height: 12),
 
-                    // Month Dropdown
+                    // Location Selection
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Text(
-                            'Month',
+                            'Location',
                             style: TextStyle(
                               fontWeight: FontWeight.w500,
                               color: Colors.black87,
@@ -611,35 +801,18 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
                           ),
                           const SizedBox(height: 6),
                           AnimatedFancyDropdown(
-                            key: monthDropdownKey,
-                            selectedValue: tempSelectedMonth.isEmpty
-                                ? null
-                                : tempSelectedMonth,
-                            items: months.map((m) => m["number"]!).toList(),
-                            onChanged: (value) {
-                              if (value != null) {
-                                final selectedMonthData = months.firstWhere(
-                                  (month) => month["number"] == value,
-                                  orElse: () => {
-                                    "name": "",
-                                    "shortName": "",
-                                    "number": "",
-                                  },
-                                );
-                                setState(() {
-                                  tempSelectedMonth = value;
-                                  tempSelectedMonthName =
-                                      selectedMonthData["shortName"]!;
-                                });
-                              }
-                            },
+                            key: locationDropdownKey,
+                            selectedValue: tempSelectedLocation,
+                            items: locationCodes.keys.toList(),
+                            onChanged: (value) =>
+                                setState(() => tempSelectedLocation = value),
                             isExpanded: false,
                             onExpand: () {
-                              locationDropdownKey.currentState?.collapse();
+                              monthDropdownKey.currentState?.collapse();
                               yearDropdownKey.currentState?.collapse();
                             },
                             otherDropdownKeys: [
-                              locationDropdownKey,
+                              monthDropdownKey,
                               yearDropdownKey,
                             ],
                             maxDropdownHeight: 120,
@@ -679,24 +852,13 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
                         Expanded(
                           child: ElevatedButton(
                             onPressed: () {
-                              if (tempSelectedMonth.isEmpty) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Please select a month'),
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
-                                return;
-                              }
-
-                              setState(() {
+                              _safeSetState(() {
                                 selectedLocation = tempSelectedLocation;
                                 selectedYear = tempSelectedYear;
                                 selectedMonth = tempSelectedMonth;
-                                selectedMonthName = tempSelectedMonthName;
                               });
                               Navigator.of(context).pop();
-                              _fetchAdmissionData();
+                              _fetchAdmissionsData();
                             },
                             style: ElevatedButton.styleFrom(
                               padding: EdgeInsets.zero,
@@ -736,6 +898,417 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
             ),
           );
         },
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screenSize = MediaQuery.of(context).size;
+
+    return WillPopScope(
+      onWillPop: () async {
+        if (_sessionExpired || _appTokenExpired) {
+          return false;
+        }
+        return true;
+      },
+      child: Scaffold(
+        backgroundColor: _surfaceColor,
+        appBar: AppBar(
+          backgroundColor: _backgroundColor,
+          foregroundColor: _textPrimary,
+          centerTitle: true,
+          elevation: 0,
+          title: Text(
+            'Admissions & Discharge',
+            overflow: TextOverflow.visible,
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+              color: _textPrimary,
+            ),
+          ),
+          leading: IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: _primaryColor.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(Icons.arrow_back, color: _primaryColor, size: 18),
+            ),
+            onPressed: _sessionExpired || _appTokenExpired
+                ? null
+                : () => Navigator.of(context).pop(),
+          ),
+          actions: [
+            Container(
+              margin: const EdgeInsets.only(right: 8),
+              child: IconButton(
+                icon: Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: _primaryColor.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(
+                    isHorizontalView
+                        ? Icons.screen_rotation
+                        : Icons.screen_rotation,
+                    color: _primaryColor,
+                    size: 18,
+                  ),
+                ),
+                onPressed: _sessionExpired || _appTokenExpired
+                    ? null
+                    : () => _safeSetState(
+                        () => isHorizontalView = !isHorizontalView,
+                      ),
+              ),
+            ),
+            Container(
+              margin: const EdgeInsets.only(right: 12),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: _sessionExpired || _appTokenExpired
+                      ? null
+                      : () => _showFilterDialog(context),
+                  borderRadius: BorderRadius.circular(8),
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: BoxDecoration(
+                      color: _primaryColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Icon(
+                      Icons.filter_list_rounded,
+                      size: 18,
+                      color: _primaryColor,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+        body: AnimatedSwitcher(
+          duration: 500.ms,
+          transitionBuilder: (child, animation) => FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(0, 0.1),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+          ),
+          child: _appTokenExpired
+              ? _buildAppTokenExpiredUI()
+              : _sessionExpired
+              ? _buildSessionExpiredUI()
+              : !_isConnected
+              ? _buildNoInternetUI()
+              : isLoading
+              ? _buildLoadingState()
+              : errorMessage.isNotEmpty
+              ? _buildErrorState()
+              : admissionData.isEmpty
+              ? _buildEmptyState()
+              : isHorizontalView
+              ? _buildHorizontalView(screenSize)
+              : _buildModernVerticalView(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHorizontalView(Size screenSize) {
+    return Scaffold(
+      backgroundColor: _backgroundColor,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _headerBackground,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '${monthNames[selectedMonth] ?? "Dec"} - $selectedYear',
+                    style: GoogleFonts.poppins(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: _headerTextColor,
+                    ),
+                  ),
+                  Text(
+                    selectedLocation,
+                    style: GoogleFonts.poppins(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                      color: _headerTextColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: _backgroundColor,
+                  border: Border.all(color: _borderColor),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: AdmissionsDischargeTable(
+                  key: ValueKey(
+                    "horizontal_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
+                  ),
+                  admissionData: admissionData,
+                  selectedYear: selectedYear,
+                  selectedLocation: selectedLocation,
+                  currentMonthName: monthNames[selectedMonth] ?? "Dec",
+                  isHorizontalView: true,
+                  screenSize: screenSize,
+                  onCellClicked: _onCellClicked,
+                  primaryColor: _primaryColor,
+                  textPrimary: _textPrimary,
+                  textSecondary: _textSecondary,
+                  textTertiary: _textTertiary,
+                  tableHeaderBackground: _tableHeaderBg,
+                  rowBackgroundEven: _rowEven,
+                  rowBackgroundOdd: _rowOdd,
+                  summaryBackgroundColor: _summaryBackground,
+                  borderColor: _borderColor,
+                  clickableDayColor: _clickableDay,
+                  summaryTextColor: _summaryText,
+                  headerHorizontalScrollController:
+                      _headerHorizontalScrollController,
+                  dataHorizontalScrollController:
+                      _dataHorizontalScrollController,
+                  monthVerticalScrollController: _monthVerticalScrollController,
+                  dataVerticalScrollController: _dataVerticalScrollController,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModernVerticalView() {
+    return Column(
+      children: [
+        // Header Card
+        Container(
+          margin: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: _headerBackground,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: _primaryColor.withOpacity(0.15),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${monthNames[selectedMonth] ?? "Dec"} - $selectedYear',
+                    style: GoogleFonts.poppins(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  selectedLocation,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: AdmissionsDischargeTable(
+              key: ValueKey(
+                "vertical_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
+              ),
+              admissionData: admissionData,
+              selectedYear: selectedYear,
+              selectedLocation: selectedLocation,
+              currentMonthName: monthNames[selectedMonth] ?? "Dec",
+              isHorizontalView: false,
+              screenSize: MediaQuery.of(context).size,
+              onCellClicked: _onCellClicked,
+              primaryColor: _primaryColor,
+              textPrimary: _textPrimary,
+              textSecondary: _textSecondary,
+              textTertiary: _textTertiary,
+              tableHeaderBackground: _tableHeaderBg,
+              rowBackgroundEven: _rowEven,
+              rowBackgroundOdd: _rowOdd,
+              summaryBackgroundColor: _summaryBackground,
+              borderColor: _borderColor,
+              clickableDayColor: _clickableDay,
+              summaryTextColor: _summaryText,
+              headerHorizontalScrollController:
+                  _headerHorizontalScrollController,
+              dataHorizontalScrollController: _dataHorizontalScrollController,
+              monthVerticalScrollController: _monthVerticalScrollController,
+              dataVerticalScrollController: _dataVerticalScrollController,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildAppTokenExpiredUI() {
+    return TokenExpiredScreen(
+      message:
+          'Your application is outdated. For continued access, please contact your administrator to install the latest version.',
+      title: 'App Update Required',
+    );
+  }
+
+  Widget _buildSessionExpiredUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildReLoginImage(),
+            const SizedBox(height: 12),
+            Text(
+              "Your session has ended. Please sign in again to continue using the app.",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 20),
+            RichText(
+              text: TextSpan(
+                style: GoogleFonts.poppins(
+                  fontSize: 13,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.grey,
+                ),
+                children: [
+                  const TextSpan(
+                    text: "Automatically redirecting to login page in ",
+                  ),
+                  TextSpan(
+                    text: "$_countdown seconds..",
+                    style: const TextStyle(color: Colors.red),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoInternetUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 50),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildNoInternetImage(),
+            const SizedBox(height: 12),
+            Text(
+              "No internet connection",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              "Please check your connection and try again",
+              textAlign: TextAlign.center,
+              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton(
+              onPressed: _fetchAdmissionsData,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _primaryColor,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                elevation: 2,
+              ),
+              child: Text(
+                "Retry",
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -805,16 +1378,12 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
             const SizedBox(height: 16),
             Text(
               errorMessage,
-              style: GoogleFonts.poppins(
-                fontSize: 12,
-                color: Colors.red,
-                fontWeight: FontWeight.w500,
-              ),
+              style: GoogleFonts.poppins(fontSize: 12, color: Colors.red),
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 20),
             ElevatedButton(
-              onPressed: _fetchAdmissionData,
+              onPressed: _fetchAdmissionsData,
               style: ElevatedButton.styleFrom(
                 backgroundColor: _primaryColor,
                 foregroundColor: Colors.white,
@@ -826,13 +1395,7 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
-              child: Text(
-                'Retry',
-                style: GoogleFonts.poppins(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
+              child: Text('Retry', style: GoogleFonts.poppins(fontSize: 12)),
             ),
           ],
         ),
@@ -861,55 +1424,22 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
             Icon(Icons.inbox_outlined, size: 48, color: Colors.grey.shade400),
             const SizedBox(height: 16),
             Text(
-              'No data available',
-              style: GoogleFonts.poppins(
-                fontSize: 14,
-                color: Colors.grey,
-                fontWeight: FontWeight.w500,
-              ),
+              'No admissions data available',
+              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSessionExpiredUI() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 50),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildReLoginImage(),
-            const SizedBox(height: 12),
+            const SizedBox(height: 8),
             Text(
-              "Your session has ended. Please sign in again to continue using the app.",
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
+              'for ${monthNames[selectedMonth]} $selectedYear',
+              style: GoogleFonts.poppins(fontSize: 12, color: Colors.grey),
             ),
-            const SizedBox(height: 20),
-            RichText(
-              text: TextSpan(
-                style: GoogleFonts.poppins(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey,
-                ),
-                children: [
-                  const TextSpan(
-                    text: "Automatically redirecting to login page in ",
-                  ),
-                  TextSpan(
-                    text: "$_countdown seconds..",
-                    style: const TextStyle(color: Colors.red),
-                  ),
-                ],
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: _fetchAdmissionsData,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _primaryColor,
+                foregroundColor: Colors.white,
               ),
+              child: Text('Refresh', style: GoogleFonts.poppins(fontSize: 12)),
             ),
           ],
         ),
@@ -917,6 +1447,7 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
     );
   }
 
+  // Image methods
   Widget _buildReLoginImage() {
     return SizedBox(
       height: MediaQuery.of(context).size.height * 0.35,
@@ -925,211 +1456,33 @@ class _AdmissionAndDischargePageState extends State<AdmissionAndDischargePage> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final screenSize = MediaQuery.of(context).size;
-
-    return WillPopScope(
-      onWillPop: () async {
-        if (_sessionExpired || _appTokenExpired) {
-          return false;
-        }
-        return true;
-      },
-      child: Scaffold(
-        backgroundColor: _surfaceColor,
-        appBar: AppBar(
-          backgroundColor: _backgroundColor,
-          foregroundColor: Colors.white, // White back arrow
-          centerTitle: true,
-          elevation: 0,
-          title: Text(
-            'Admission & Discharge',
-            style: GoogleFonts.poppins(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: _textPrimary,
-            ),
-          ),
-          leading: IconButton(
-            icon: Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: _primaryColor.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Icon(Icons.arrow_back, color: _primaryColor, size: 18),
-            ),
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-          actions: [
-            Container(
-              margin: const EdgeInsets.only(right: 8),
-              child: IconButton(
-                icon: Container(
-                  padding: const EdgeInsets.all(6),
-                  decoration: BoxDecoration(
-                    color: _primaryColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Icon(
-                    isHorizontalView
-                        ? Icons.screen_rotation
-                        : Icons.screen_rotation,
-                    color: _primaryColor,
-                    size: 18,
-                  ),
-                ),
-                onPressed: _sessionExpired || _appTokenExpired
-                    ? null
-                    : () =>
-                          setState(() => isHorizontalView = !isHorizontalView),
-              ),
-            ),
-            Container(
-              margin: const EdgeInsets.only(right: 12),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  onTap: _sessionExpired || _appTokenExpired
-                      ? null
-                      : () => _showFilterDialog(context),
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      color: _primaryColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Icon(
-                      Icons.filter_list_rounded,
-                      size: 18,
-                      color: _primaryColor,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-        body: AnimatedSwitcher(
-          duration: 500.ms,
-          transitionBuilder: (child, animation) => FadeTransition(
-            opacity: animation,
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.1),
-                end: Offset.zero,
-              ).animate(animation),
-              child: child,
-            ),
-          ),
-          child: _appTokenExpired
-              ? TokenExpiredScreen(
-                  message:
-                      'Your application is outdated. For continued access, please contact your administrator to install the latest version.',
-                  title: '',
-                )
-              : _sessionExpired
-              ? _buildSessionExpiredUI()
-              : isLoading
-              ? _buildLoadingState()
-              : errorMessage.isNotEmpty
-              ? _buildErrorState()
-              : admissionData.isEmpty
-              ? _buildEmptyState()
-              : isHorizontalView
-              ? SizedBox(
-                  key: ValueKey(
-                    "horizontal_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
-                  ),
-                  width: screenSize.width,
-                  height: screenSize.height,
-                  child: RotatedBox(
-                    quarterTurns: 1,
-                    child: SizedBox(
-                      width: screenSize.height,
-                      height: screenSize.width,
-                      child: AdmissionDischargeStyleTable(
-                        admissionData: admissionData,
-                        selectedYear: selectedYear,
-                        selectedLocation: selectedLocation,
-                        currentMonthName: selectedMonthName,
-                        isHorizontalView: true,
-                        screenSize: screenSize,
-                        onCellClicked: _onCellClicked,
-                        headerHorizontalScrollController:
-                            _headerHorizontalScrollController,
-                        dataHorizontalScrollController:
-                            _dataHorizontalScrollController,
-                        dayVerticalScrollController:
-                            _dayVerticalScrollController,
-                        dataVerticalScrollController:
-                            _dataVerticalScrollController,
-                        primaryColor: _primaryColor,
-                        textPrimary: _textPrimary,
-                        textSecondary: _textSecondary,
-                        textTertiary: _textTertiary,
-                        tableHeaderBackground: _tableHeaderBg,
-                        rowBackgroundEven: _rowEven,
-                        rowBackgroundOdd: _rowOdd,
-                        summaryBackgroundColor: _summaryBackground,
-                        borderColor: _borderColor,
-                        clickableCellColor: _clickableCellColor,
-                        dataCellColor: _dataCellBg,
-                        summaryTextColor: _summaryText,
-                      ),
-                    ),
-                  ),
-                )
-              : AdmissionDischargeStyleTable(
-                  key: ValueKey(
-                    "vertical_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
-                  ),
-                  admissionData: admissionData,
-                  selectedYear: selectedYear,
-                  selectedLocation: selectedLocation,
-                  currentMonthName: selectedMonthName,
-                  isHorizontalView: false,
-                  screenSize: screenSize,
-                  onCellClicked: _onCellClicked,
-                  headerHorizontalScrollController:
-                      _headerHorizontalScrollController,
-                  dataHorizontalScrollController:
-                      _dataHorizontalScrollController,
-                  dayVerticalScrollController: _dayVerticalScrollController,
-                  dataVerticalScrollController: _dataVerticalScrollController,
-                  primaryColor: _primaryColor,
-                  textPrimary: _textPrimary,
-                  textSecondary: _textSecondary,
-                  textTertiary: _textTertiary,
-                  tableHeaderBackground: _tableHeaderBg,
-                  rowBackgroundEven: _rowEven,
-                  rowBackgroundOdd: _rowOdd,
-                  summaryBackgroundColor: _summaryBackground,
-                  borderColor: _borderColor,
-                  clickableCellColor: _clickableCellColor,
-                  dataCellColor: _dataCellBg,
-                  summaryTextColor: _summaryText,
-                ),
+  Widget _buildNoInternetImage() {
+    return Center(
+      child: SizedBox(
+        child: Image.asset(
+          "assets/images/no-internet.jpg",
+          height: 200,
+          width: 200,
+          fit: BoxFit.contain,
         ),
       ),
     );
   }
 }
 
-class AdmissionDischargeStyleTable extends StatelessWidget {
+class AdmissionsDischargeTable extends StatefulWidget {
   final List<AdmissionDischargeData> admissionData;
   final String selectedYear;
   final String selectedLocation;
   final String currentMonthName;
   final bool isHorizontalView;
   final Size screenSize;
-  final Function(String, String, String) onCellClicked;
+  final Function(String, AdmissionDischargeData) onCellClicked;
 
+  // Scroll controllers
   final ScrollController headerHorizontalScrollController;
   final ScrollController dataHorizontalScrollController;
-  final ScrollController dayVerticalScrollController;
+  final ScrollController monthVerticalScrollController;
   final ScrollController dataVerticalScrollController;
 
   final Color primaryColor;
@@ -1141,11 +1494,10 @@ class AdmissionDischargeStyleTable extends StatelessWidget {
   final Color rowBackgroundOdd;
   final Color summaryBackgroundColor;
   final Color borderColor;
-  final Color clickableCellColor;
-  final Color dataCellColor;
+  final Color clickableDayColor;
   final Color summaryTextColor;
 
-  const AdmissionDischargeStyleTable({
+  const AdmissionsDischargeTable({
     super.key,
     required this.admissionData,
     required this.selectedYear,
@@ -1156,7 +1508,7 @@ class AdmissionDischargeStyleTable extends StatelessWidget {
     required this.onCellClicked,
     required this.headerHorizontalScrollController,
     required this.dataHorizontalScrollController,
-    required this.dayVerticalScrollController,
+    required this.monthVerticalScrollController,
     required this.dataVerticalScrollController,
     this.primaryColor = Colors.deepPurple,
     this.textPrimary = Colors.black87,
@@ -1167,287 +1519,115 @@ class AdmissionDischargeStyleTable extends StatelessWidget {
     this.rowBackgroundOdd = Colors.grey,
     this.summaryBackgroundColor = Colors.deepPurple,
     this.borderColor = Colors.grey,
-    this.clickableCellColor = Colors.deepPurple,
-    this.dataCellColor = Colors.yellow,
+    this.clickableDayColor = Colors.deepPurple,
     this.summaryTextColor = Colors.deepPurple,
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        // Header Card
-        Container(
-          margin: const EdgeInsets.all(16),
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: primaryColor,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: primaryColor.withOpacity(0.15),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '$currentMonthName - $selectedYear',
-                    style: GoogleFonts.poppins(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
-                  ),
-                ],
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  selectedLocation,
-                  style: GoogleFonts.poppins(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
-                ),
-              ],
-            ),
-            child: _buildTable(),
-          ),
-        ),
-      ],
-    );
+  State<AdmissionsDischargeTable> createState() =>
+      _AdmissionsDischargeTableState();
+}
+
+class _AdmissionsDischargeTableState extends State<AdmissionsDischargeTable> {
+  // Helper method to format month title (remove year if present)
+  String _formatMonthTitle(String originalTitle) {
+    // If title contains year like "01 Nov 2025", remove the year
+    final yearPattern = RegExp(r'\s+\d{4}$');
+    if (yearPattern.hasMatch(originalTitle)) {
+      return originalTitle.replaceAll(yearPattern, '').trim();
+    }
+    return originalTitle;
   }
 
-  Widget _buildTable() {
-    if (isHorizontalView) {
-      return _buildHorizontalTable();
-    } else {
-      return _buildVerticalTable();
-    }
+  @override
+  Widget build(BuildContext context) {
+    return widget.isHorizontalView
+        ? _buildHorizontalTable()
+        : _buildVerticalTable();
   }
 
   Widget _buildHorizontalTable() {
-    final double dayColumnWidth = _calculateMaxDayWidth() + 20;
-    final double dataColumnWidth = _calculateMaxDataWidth() + 16;
-    final double totalWidth = dayColumnWidth + (dataColumnWidth * 5);
+    final double dayColumnWidth =
+        _calculateMaxDayWidth() + 25; // Increased padding for better spacing
+    final double countColumnWidth =
+        _calculateMaxCountWidth() + 25; // Increased padding
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
+    // Calculate total width - use 95% of screen width to ensure it occupies full screen
+    final double availableWidth = widget.screenSize.width * 0.95;
+    final double calculatedTotalWidth =
+        dayColumnWidth + (countColumnWidth * 2.1);
+
+    // Scale factor to fill the available width
+    final double scaleFactor = availableWidth / calculatedTotalWidth;
+
+    // Apply scaling to make table occupy more width
+    final double scaledDayColumnWidth = dayColumnWidth * scaleFactor;
+    final double scaledCountColumnWidth = countColumnWidth * scaleFactor;
+
+    final double totalWidth =
+        scaledDayColumnWidth + (scaledCountColumnWidth * 5);
+
+    return RotatedBox(
+      quarterTurns: 1,
       child: SizedBox(
-        width: totalWidth,
-        child: Column(
-          children: [
-            _buildHorizontalHeader(dayColumnWidth, dataColumnWidth),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.vertical,
-                physics: const BouncingScrollPhysics(),
-                child: SizedBox(
-                  width: totalWidth,
-                  child: DataTable(
-                    columns: [
-                      DataColumn(label: Container()),
-                      DataColumn(label: Container()),
-                      DataColumn(label: Container()),
-                      DataColumn(label: Container()),
-                      DataColumn(label: Container()),
-                      DataColumn(label: Container()),
-                    ],
-                    columnSpacing: 0,
-                    horizontalMargin: 0,
-                    dividerThickness: 1.5,
-                    dataRowMaxHeight: 70,
-                    headingRowHeight: 0,
-                    dataTextStyle: GoogleFonts.poppins(
-                      fontSize: 11,
-                      color: textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    rows: admissionData.asMap().entries.map((entry) {
-                      final index = entry.key;
-                      final data = entry.value;
-                      final isSummary = data.isSummary;
-                      final bool isEvenRow = index % 2 == 0;
-                      final Color rowColor = isEvenRow
-                          ? rowBackgroundEven
-                          : rowBackgroundOdd;
-
-                      return DataRow(
-                        color: WidgetStateProperty.resolveWith<Color?>((
-                          states,
-                        ) {
-                          if (isSummary) {
-                            return summaryBackgroundColor;
-                          }
-                          return rowColor;
-                        }),
-                        cells: [
-                          DataCell(
-                            Container(
-                              width: dayColumnWidth,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 12,
-                              ),
-                              child: Text(
-                                data.day,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.poppins(
-                                  fontWeight: isSummary
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: isSummary
-                                      ? summaryTextColor
-                                      : textPrimary,
-                                  fontSize: 11,
+        width: widget.screenSize.height,
+        height: widget.screenSize.width,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: SizedBox(
+            width: totalWidth,
+            child: Column(
+              children: [
+                _buildHorizontalHeader(
+                  scaledDayColumnWidth,
+                  scaledCountColumnWidth,
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.vertical,
+                    physics: const BouncingScrollPhysics(),
+                    child: SizedBox(
+                      width: totalWidth,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Fixed Day Column
+                          SizedBox(
+                            width: scaledDayColumnWidth,
+                            child: _buildHorizontalDayColumn(
+                              scaledDayColumnWidth,
+                            ),
+                          ),
+                          // Scrollable Data Columns
+                          Expanded(
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: SizedBox(
+                                width: scaledCountColumnWidth * 5,
+                                child: _buildHorizontalDataColumn(
+                                  scaledCountColumnWidth,
                                 ),
                               ),
                             ),
                           ),
-                          DataCell(
-                            _buildClickableCell(
-                              data.day,
-                              'DC',
-                              data.dc,
-                              dataColumnWidth,
-                              isSummary,
-                            ),
-                          ),
-                          DataCell(
-                            _buildClickableCell(
-                              data.day,
-                              'OP',
-                              data.op,
-                              dataColumnWidth,
-                              isSummary,
-                            ),
-                          ),
-                          DataCell(
-                            _buildClickableCell(
-                              data.day,
-                              'IP-A',
-                              data.ipA,
-                              dataColumnWidth,
-                              isSummary,
-                            ),
-                          ),
-                          DataCell(
-                            _buildClickableCell(
-                              data.day,
-                              'IP-D',
-                              data.ipD,
-                              dataColumnWidth,
-                              isSummary,
-                            ),
-                          ),
-                          DataCell(
-                            _buildClickableCell(
-                              data.day,
-                              'MHC',
-                              data.mhc,
-                              dataColumnWidth,
-                              isSummary,
-                            ),
-                          ),
                         ],
-                      );
-                    }).toList(),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildClickableCell(
-    String day,
-    String columnHeader,
-    String value,
-    double width,
-    bool isSummary,
+  Widget _buildHorizontalHeader(
+    double dayColumnWidth,
+    double countColumnWidth,
   ) {
-    final bool isClickable =
-        !isSummary &&
-        day != 'TOTAL' &&
-        day != 'AVERAGE' &&
-        value != '0' &&
-        value != '∞';
-
-    return GestureDetector(
-      onTap: isClickable ? () => onCellClicked(day, columnHeader, value) : null,
-      child: Container(
-        width: width,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-        child: isClickable
-            ? Container(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                decoration: BoxDecoration(
-                  color: dataCellColor,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(
-                    color: primaryColor.withOpacity(0.2),
-                    width: 1,
-                  ),
-                ),
-                child: Text(
-                  value,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.w600,
-                    color: clickableCellColor,
-                    fontSize: 11,
-                  ),
-                ),
-              )
-            : Text(
-                value,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(
-                  fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
-                  color: isSummary ? summaryTextColor : textPrimary,
-                  fontSize: 11,
-                ),
-              ),
-      ),
-    );
-  }
-
-  Widget _buildHorizontalHeader(double dayColumnWidth, double dataColumnWidth) {
     return Container(
       child: Row(
         children: [
@@ -1455,31 +1635,31 @@ class AdmissionDischargeStyleTable extends StatelessWidget {
             width: dayColumnWidth,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: tableHeaderBackground,
+              color: widget.tableHeaderBackground,
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(8),
               ),
             ),
             child: Text(
-              'DAY',
+              'MONTH',
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
                 fontWeight: FontWeight.w700,
-                color: textPrimary,
-                fontSize: 11,
+                color: widget.textPrimary,
+                fontSize: 12,
                 letterSpacing: 0.5,
               ),
             ),
           ),
-          _buildHorizontalDataHeader('DC', dataColumnWidth),
-          _buildHorizontalDataHeader('OP', dataColumnWidth),
-          _buildHorizontalDataHeader('IP-A', dataColumnWidth),
-          _buildHorizontalDataHeader('IP-D', dataColumnWidth),
+          _buildHorizontalCountHeader('DC', countColumnWidth),
+          _buildHorizontalCountHeader('OP', countColumnWidth),
+          _buildHorizontalCountHeader('IP-A', countColumnWidth),
+          _buildHorizontalCountHeader('IP-D', countColumnWidth),
           Container(
-            width: dataColumnWidth,
+            width: countColumnWidth,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: tableHeaderBackground,
+              color: widget.tableHeaderBackground,
               borderRadius: const BorderRadius.only(
                 topRight: Radius.circular(8),
               ),
@@ -1489,8 +1669,8 @@ class AdmissionDischargeStyleTable extends StatelessWidget {
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
                 fontWeight: FontWeight.w700,
-                color: textPrimary,
-                fontSize: 11,
+                color: widget.textPrimary,
+                fontSize: 12,
                 letterSpacing: 0.5,
               ),
             ),
@@ -1500,186 +1680,114 @@ class AdmissionDischargeStyleTable extends StatelessWidget {
     );
   }
 
-  Widget _buildHorizontalDataHeader(String title, double width) {
+  Widget _buildHorizontalCountHeader(String title, double width) {
     return Container(
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      decoration: BoxDecoration(color: tableHeaderBackground),
+      decoration: BoxDecoration(color: widget.tableHeaderBackground),
       child: Text(
         title,
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
           fontWeight: FontWeight.w700,
-          color: textPrimary,
-          fontSize: 11,
+          color: widget.textPrimary,
+          fontSize: 12,
           letterSpacing: 0.5,
         ),
       ),
     );
   }
 
-  Widget _buildVerticalTable() {
-    final double dayColumnWidth = _calculateMaxDayWidth() + 20;
-    final double dataColumnWidth = _calculateMaxDataWidth() + 16;
+  Widget _buildHorizontalDayColumn(double dayColumnWidth) {
+    return SingleChildScrollView(
+      child: Column(
+        children: widget.admissionData.asMap().entries.map((entry) {
+          final index = entry.key;
+          final data = entry.value;
+          final bool isEvenRow = index % 2 == 0;
+          final Color rowColor = isEvenRow
+              ? widget.rowBackgroundEven
+              : widget.rowBackgroundOdd;
 
-    return Column(
-      children: [
-        Container(
-          height: 52,
-          decoration: BoxDecoration(
-            color: tableHeaderBackground,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(12),
-              topRight: Radius.circular(12),
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: dayColumnWidth,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  border: Border(
-                    right: BorderSide(color: borderColor, width: 1),
-                  ),
-                ),
-                child: Text(
-                  'DAY',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.w700,
-                    color: textPrimary,
-                    fontSize: 11,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: headerHorizontalScrollController,
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: SizedBox(
-                    width: dataColumnWidth * 5,
-                    child: Row(
-                      children: [
-                        _buildDataHeaderCell('DC', dataColumnWidth),
-                        _buildDataHeaderCell('OP', dataColumnWidth),
-                        _buildDataHeaderCell('IP-A', dataColumnWidth),
-                        _buildDataHeaderCell('IP-D', dataColumnWidth),
-                        _buildDataHeaderCell('MHC', dataColumnWidth),
-                      ],
+          return Container(
+            height: 50,
+            width: dayColumnWidth,
+            color: rowColor,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: GestureDetector(
+                  onTap: () => widget.onCellClicked(data.title, data),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: Colors.deepPurple.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: widget.primaryColor.withOpacity(0.2),
+                        width: 1,
+                      ),
+                    ),
+                    child: Text(
+                      _formatMonthTitle(data.title), // Use formatted title
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: FontWeight.w600,
+                        color: widget.clickableDayColor,
+                        fontSize: 10,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: dayColumnWidth,
-                decoration: BoxDecoration(
-                  border: Border(
-                    right: BorderSide(color: borderColor, width: 1),
-                  ),
-                ),
-                child: _buildDayColumn(dayColumnWidth),
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: dataHorizontalScrollController,
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: SizedBox(
-                    width: dataColumnWidth * 5,
-                    child: _buildDataColumn(dataColumnWidth),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDataHeaderCell(String title, double width) {
-    return Container(
-      width: width,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      child: Text(
-        title,
-        textAlign: TextAlign.center,
-        style: GoogleFonts.poppins(
-          fontWeight: FontWeight.w700,
-          color: textPrimary,
-          fontSize: 11,
-          letterSpacing: 0.5,
-        ),
+            ),
+          );
+        }).toList(),
       ),
     );
   }
 
-  Widget _buildDataColumn(double dataColumnWidth) {
+  Widget _buildHorizontalDataColumn(double countColumnWidth) {
     return SingleChildScrollView(
-      controller: dataVerticalScrollController,
       child: Column(
-        children: admissionData.asMap().entries.map((entry) {
+        children: widget.admissionData.asMap().entries.map((entry) {
           final index = entry.key;
           final data = entry.value;
-          final isSummary = data.isSummary;
           final bool isEvenRow = index % 2 == 0;
           final Color rowColor = isEvenRow
-              ? rowBackgroundEven
-              : rowBackgroundOdd;
+              ? widget.rowBackgroundEven
+              : widget.rowBackgroundOdd;
 
           return Container(
-            height: 46,
-            color: isSummary ? summaryBackgroundColor : rowColor,
+            height: 50,
+            color: rowColor,
             child: Row(
               children: [
-                _buildDataCell(
-                  data.day,
-                  'DC',
-                  data.dc,
-                  dataColumnWidth,
-                  isSummary,
+                _buildCountDataCell(
+                  data.dcCount.toString(),
+                  countColumnWidth,
+                  false,
                 ),
-                _buildDataCell(
-                  data.day,
-                  'OP',
-                  data.op,
-                  dataColumnWidth,
-                  isSummary,
+                _buildCountDataCell(
+                  data.opCount.toString(),
+                  countColumnWidth,
+                  false,
                 ),
-                _buildDataCell(
-                  data.day,
-                  'IP-A',
-                  data.ipA,
-                  dataColumnWidth,
-                  isSummary,
+                _buildCountDataCell(
+                  data.ipaCount.toString(),
+                  countColumnWidth,
+                  false,
                 ),
-                _buildDataCell(
-                  data.day,
-                  'IP-D',
-                  data.ipD,
-                  dataColumnWidth,
-                  isSummary,
+                _buildCountDataCell(
+                  data.ipdCount.toString(),
+                  countColumnWidth,
+                  false,
                 ),
-                _buildDataCell(
-                  data.day,
-                  'MHC',
-                  data.mhc,
-                  dataColumnWidth,
-                  isSummary,
-                  isLastCell: true,
+                _buildCountDataCell(
+                  data.mhcCount.toString(),
+                  countColumnWidth,
+                  true,
                 ),
               ],
             ),
@@ -1689,134 +1797,275 @@ class AdmissionDischargeStyleTable extends StatelessWidget {
     );
   }
 
-  Widget _buildDataCell(
-    String day,
-    String columnHeader,
-    String value,
-    double width,
-    bool isSummary, {
-    bool isLastCell = false,
-  }) {
-    final bool isClickable =
-        !isSummary &&
-        day != 'TOTAL' &&
-        day != 'AVERAGE' &&
-        value != '0' &&
-        value != '∞';
-
-    return GestureDetector(
-      onTap: isClickable ? () => onCellClicked(day, columnHeader, value) : null,
-      child: Container(
-        width: width,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-        decoration: BoxDecoration(
-          border: Border(
-            right: isLastCell
-                ? BorderSide.none
-                : BorderSide(color: borderColor, width: 1),
-          ),
+  Widget _buildCountDataCell(String value, double width, bool isLastCell) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(
+          right: isLastCell
+              ? BorderSide.none
+              : BorderSide(color: widget.borderColor, width: 1),
         ),
-        child: isClickable
-            ? Container(
-                padding: const EdgeInsets.symmetric(vertical: 4),
-                decoration: BoxDecoration(
-                  color: dataCellColor,
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(
-                    color: primaryColor.withOpacity(0.2),
-                    width: 1,
-                  ),
-                ),
-                child: Text(
-                  value,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.w600,
-                    color: clickableCellColor,
-                    fontSize: 10,
-                  ),
-                ),
-              )
-            : Text(
-                value,
-                textAlign: TextAlign.center,
-                style: GoogleFonts.poppins(
-                  fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
-                  color: isSummary ? summaryTextColor : textPrimary,
-                  fontSize: 10,
-                ),
-              ),
+      ),
+      child: Text(
+        value,
+        textAlign: TextAlign.center,
+        style: GoogleFonts.poppins(
+          fontWeight: FontWeight.w600,
+          color: widget.textPrimary,
+          fontSize: 11,
+        ),
       ),
     );
   }
 
-  Widget _buildDayColumn(double dayColumnWidth) {
-    return SingleChildScrollView(
-      controller: dayVerticalScrollController,
-      child: Column(
-        children: admissionData.asMap().entries.map((entry) {
-          final index = entry.key;
-          final data = entry.value;
-          final isSummary = data.isSummary;
-          final bool isEvenRow = index % 2 == 0;
-          final Color backgroundColor = isEvenRow
-              ? rowBackgroundEven
-              : rowBackgroundOdd;
+  Widget _buildVerticalTable() {
+    final double dayColumnWidth = _calculateMaxDayWidth() + 25;
+    final double countColumnWidth = _calculateMaxCountWidth() + 20;
 
-          return Container(
-            height: 46,
-            width: dayColumnWidth,
-            color: isSummary ? summaryBackgroundColor : backgroundColor,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: Text(
-                  data.day,
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
-                    color: isSummary ? summaryTextColor : textPrimary,
-                    fontSize: 10,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // Fixed Month Column
+        Container(
+          width: dayColumnWidth,
+          decoration: BoxDecoration(
+            border: Border(
+              right: BorderSide(color: widget.borderColor, width: 1),
+            ),
+          ),
+          child: _buildVerticalDayColumn(dayColumnWidth),
+        ),
+        // Scrollable Data Columns
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: SizedBox(
+              width: countColumnWidth * 5,
+              child: Column(
+                children: [
+                  // Header
+                  Container(
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: widget.tableHeaderBackground,
+                      borderRadius: const BorderRadius.only(
+                        topRight: Radius.circular(12),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        _buildCountHeaderCell('DC', countColumnWidth),
+                        _buildCountHeaderCell('OP', countColumnWidth),
+                        _buildCountHeaderCell('IP-A', countColumnWidth),
+                        _buildCountHeaderCell('IP-D', countColumnWidth),
+                        _buildCountHeaderCell('MHC', countColumnWidth),
+                      ],
+                    ),
                   ),
+                  // Data Rows
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: widget.dataVerticalScrollController,
+                      child: Column(
+                        children: widget.admissionData.asMap().entries.map((
+                          entry,
+                        ) {
+                          final index = entry.key;
+                          final data = entry.value;
+                          final bool isEvenRow = index % 2 == 0;
+                          final Color backgroundColor = isEvenRow
+                              ? widget.rowBackgroundEven
+                              : widget.rowBackgroundOdd;
+
+                          return Container(
+                            height: 46,
+                            color: backgroundColor,
+                            child: Row(
+                              children: [
+                                _buildCountDataCell(
+                                  data.dcCount.toString(),
+                                  countColumnWidth,
+                                  false,
+                                ),
+                                _buildCountDataCell(
+                                  data.opCount.toString(),
+                                  countColumnWidth,
+                                  false,
+                                ),
+                                _buildCountDataCell(
+                                  data.ipaCount.toString(),
+                                  countColumnWidth,
+                                  false,
+                                ),
+                                _buildCountDataCell(
+                                  data.ipdCount.toString(),
+                                  countColumnWidth,
+                                  false,
+                                ),
+                                _buildCountDataCell(
+                                  data.mhcCount.toString(),
+                                  countColumnWidth,
+                                  true,
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCountHeaderCell(String title, double width) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      child: Text(
+        title,
+        textAlign: TextAlign.center,
+        style: GoogleFonts.poppins(
+          fontWeight: FontWeight.w700,
+          color: widget.textPrimary,
+          fontSize: 11,
+          letterSpacing: 0.5,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVerticalDayColumn(double dayColumnWidth) {
+    return SizedBox(
+      width: dayColumnWidth,
+      child: Column(
+        children: [
+          // Month Header
+          Container(
+            width: dayColumnWidth,
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            decoration: BoxDecoration(
+              color: widget.tableHeaderBackground,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(12),
+              ),
+            ),
+            child: Center(
+              child: Text(
+                'MONTH',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: widget.textPrimary,
+                  letterSpacing: 0.5,
                 ),
               ),
             ),
-          );
-        }).toList(),
+          ),
+          // Month Data Rows
+          Expanded(
+            child: SingleChildScrollView(
+              controller: widget.monthVerticalScrollController,
+              child: Column(
+                children: widget.admissionData.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final data = entry.value;
+                  final bool isEvenRow = index % 2 == 0;
+                  final Color backgroundColor = isEvenRow
+                      ? widget.rowBackgroundEven
+                      : widget.rowBackgroundOdd;
+
+                  return Container(
+                    height: 46,
+                    width: dayColumnWidth,
+                    color: backgroundColor,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: GestureDetector(
+                          onTap: () => widget.onCellClicked(data.title, data),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color: Colors.deepPurple.withOpacity(0.08),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: widget.primaryColor.withOpacity(0.2),
+                                width: 1,
+                              ),
+                            ),
+                            child: Text(
+                              _formatMonthTitle(
+                                data.title,
+                              ), // Use formatted title
+                              textAlign: TextAlign.center,
+                              style: GoogleFonts.poppins(
+                                fontWeight: FontWeight.w600,
+                                color: widget.clickableDayColor,
+                                fontSize: 10,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   double _calculateMaxDayWidth() {
-    double maxWidth = isHorizontalView ? 80.0 : 60.0;
+    double maxWidth = widget.isHorizontalView ? 120.0 : 100.0;
     final textStyle = GoogleFonts.poppins(
-      fontSize: isHorizontalView ? 12 : 10,
+      fontSize: widget.isHorizontalView ? 11 : 10,
       fontWeight: FontWeight.w600,
     );
     final textPainter = TextPainter(textDirection: ui.TextDirection.ltr);
 
-    for (var data in admissionData) {
-      textPainter.text = TextSpan(text: data.day, style: textStyle);
+    for (var data in widget.admissionData) {
+      final formattedTitle = _formatMonthTitle(data.title);
+      textPainter.text = TextSpan(text: formattedTitle, style: textStyle);
       textPainter.layout();
-      maxWidth = math.max(maxWidth, textPainter.width + 16);
+      maxWidth = math.max(maxWidth, textPainter.width + 20);
     }
 
     return maxWidth;
   }
 
-  double _calculateMaxDataWidth() {
-    double maxWidth = isHorizontalView ? 80.0 : 70.0;
+  double _calculateMaxCountWidth() {
+    double maxWidth = widget.isHorizontalView ? 90.0 : 80.0;
     final textStyle = GoogleFonts.poppins(
-      fontSize: isHorizontalView ? 12 : 10,
+      fontSize: widget.isHorizontalView ? 11 : 10,
       fontWeight: FontWeight.w600,
     );
     final textPainter = TextPainter(textDirection: ui.TextDirection.ltr);
 
-    for (var data in admissionData) {
-      final values = [data.dc, data.op, data.ipA, data.ipD, data.mhc];
+    for (var data in widget.admissionData) {
+      final counts = [
+        data.dcCount.toString(),
+        data.opCount.toString(),
+        data.ipaCount.toString(),
+        data.ipdCount.toString(),
+        data.mhcCount.toString(),
+      ];
 
-      for (var value in values) {
-        textPainter.text = TextSpan(text: value, style: textStyle);
+      for (var count in counts) {
+        textPainter.text = TextSpan(text: count, style: textStyle);
         textPainter.layout();
         maxWidth = math.max(maxWidth, textPainter.width + 16);
       }
@@ -1827,143 +2076,25 @@ class AdmissionDischargeStyleTable extends StatelessWidget {
 }
 
 class AdmissionDischargeData {
-  final String day;
-  final String dc;
-  final String op;
-  final String ipA;
-  final String ipD;
-  final String mhc;
-  final bool isSummary;
+  final String title;
+  final int dcCount;
+  final int opCount;
+  final int ipaCount;
+  final int ipdCount;
+  final int mhcCount;
 
   const AdmissionDischargeData({
-    required this.day,
-    required this.dc,
-    required this.op,
-    required this.ipA,
-    required this.ipD,
-    required this.mhc,
-    this.isSummary = false,
+    required this.title,
+    required this.dcCount,
+    required this.opCount,
+    required this.ipaCount,
+    required this.ipdCount,
+    required this.mhcCount,
   });
 
   @override
   String toString() {
-    return 'AdmissionDischargeData{day: $day, dc: $dc, op: $op, ipA: $ipA, ipD: $ipD, mhc: $mhc, isSummary: $isSummary}';
-  }
-}
-
-// Next Page for Admission & Discharge
-class AdmissionDischargeNextPage extends StatelessWidget {
-  final String selectedDay;
-  final String selectedColumn;
-  final String selectedValue;
-  final String selectedYear;
-  final String selectedMonth;
-  final String monthName;
-  final String locationCode;
-  final String locationRawData;
-
-  const AdmissionDischargeNextPage({
-    super.key,
-    required this.selectedDay,
-    required this.selectedColumn,
-    required this.selectedValue,
-    required this.selectedYear,
-    required this.selectedMonth,
-    required this.monthName,
-    required this.locationCode,
-    required this.locationRawData,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        backgroundColor: Colors.deepPurple,
-        foregroundColor: Colors.white,
-        title: Text(
-          'Details - Day $selectedDay',
-          style: GoogleFonts.poppins(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
-        centerTitle: true,
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Card(
-              elevation: 4,
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Admission & Discharge Details',
-                      style: GoogleFonts.poppins(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.deepPurple,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildDetailRow('Day', selectedDay),
-                    _buildDetailRow('Category', selectedColumn),
-                    _buildDetailRow('Value', selectedValue),
-                    _buildDetailRow('Month', '$monthName $selectedYear'),
-                    _buildDetailRow('Location', locationRawData),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Expanded(
-              child: Center(
-                child: Text(
-                  'Detailed data for $selectedColumn on Day $selectedDay',
-                  style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    color: Colors.grey.shade600,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDetailRow(String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
-      child: Row(
-        children: [
-          Expanded(
-            flex: 2,
-            child: Text(
-              '$label:',
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w600,
-                color: Colors.grey.shade700,
-              ),
-            ),
-          ),
-          Expanded(
-            flex: 3,
-            child: Text(
-              value,
-              style: GoogleFonts.poppins(
-                fontWeight: FontWeight.w500,
-                color: Colors.black87,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
+    return 'AdmissionDischargeData{title: $title, dcCount: $dcCount, opCount: $opCount, ipaCount: $ipaCount, ipdCount: $ipdCount, mhcCount: $mhcCount}';
   }
 }
 
@@ -1975,7 +2106,7 @@ class AnimatedFancyDropdown extends StatefulWidget {
   final String? errorText;
   final bool isExpanded;
   final VoidCallback onExpand;
-  final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
+  final List<GlobalKey<AnimatedFancyDropdownState>> otherDropdownKeys;
   final double maxDropdownHeight;
 
   const AnimatedFancyDropdown({
@@ -1991,10 +2122,10 @@ class AnimatedFancyDropdown extends StatefulWidget {
   });
 
   @override
-  State<AnimatedFancyDropdown> createState() => _AnimatedFancyDropdownState();
+  State<AnimatedFancyDropdown> createState() => AnimatedFancyDropdownState();
 }
 
-class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
+class AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _expandAnimation;
@@ -2069,17 +2200,12 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
           child: Stack(
             children: [
               Positioned(
-                left: 0,
-                top: 0,
-                child: CompositedTransformFollower(
-                  link: _layerLink,
-                  showWhenUnlinked: false,
-                  offset: Offset(0, size.height + 3),
-                  child: Material(
-                    elevation: 6,
-                    borderRadius: BorderRadius.circular(12),
-                    child: _buildDropdownItems(),
-                  ),
+                left: offset.dx,
+                top: offset.dy + size.height + 3,
+                child: Material(
+                  elevation: 6,
+                  borderRadius: BorderRadius.circular(12),
+                  child: _buildDropdownItems(size.width),
                 ),
               ),
             ],
@@ -2123,7 +2249,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     super.dispose();
   }
 
-  Widget _buildDropdownItems() {
+  Widget _buildDropdownItems(double width) {
     final itemHeight = 32.0;
     final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
     final visibleItems = widget.items.length > maxVisibleItems
@@ -2139,7 +2265,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
         child: FadeTransition(
           opacity: _opacityAnimation,
           child: Container(
-            width: MediaQuery.of(context).size.width * 0.7,
+            width: width,
             height: dropdownHeight,
             decoration: BoxDecoration(
               color: Colors.white,
@@ -2155,7 +2281,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
             child: ScrollConfiguration(
               behavior: ScrollConfiguration.of(
                 context,
-              ).copyWith(scrollbars: true),
+              ).copyWith(scrollbars: false),
               child: SingleChildScrollView(
                 physics: const BouncingScrollPhysics(),
                 child: Column(
@@ -2212,68 +2338,65 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
   Widget build(BuildContext context) {
     final hasValue = _selected != null && _selected!.isNotEmpty;
 
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: _handleTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
-                  width: _isExpanded ? 1.2 : 1,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GestureDetector(
+          onTap: _handleTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
+                width: _isExpanded ? 1.2 : 1,
+              ),
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.04),
+                  blurRadius: 6,
+                  offset: const Offset(0, 1),
                 ),
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
-                    blurRadius: 6,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selected ?? 'Select...',
-                      style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: hasValue ? Colors.black : Colors.grey,
-                      ),
+              ],
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _selected ?? 'Select...',
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: hasValue ? Colors.black : Colors.grey,
                     ),
                   ),
-                  AnimatedRotation(
-                    duration: const Duration(milliseconds: 250),
-                    turns: _isExpanded ? 0.5 : 0,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 18,
-                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
-                    ),
+                ),
+                AnimatedRotation(
+                  duration: const Duration(milliseconds: 250),
+                  turns: _isExpanded ? 0.5 : 0,
+                  child: Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                    color: _isExpanded ? Colors.deepPurple : Colors.grey,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
-          if (widget.errorText != null) ...[
-            const SizedBox(height: 3),
-            Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: Text(
-                widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
-              ),
+        ),
+        if (widget.errorText != null) ...[
+          const SizedBox(height: 3),
+          Padding(
+            padding: const EdgeInsets.only(left: 12),
+            child: Text(
+              widget.errorText!,
+              style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
             ),
-          ],
+          ),
         ],
-      ),
+      ],
     );
   }
 }

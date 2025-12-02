@@ -1655,7 +1655,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                     ),
                   ),
                 );
-              }).toList(),
+              }),
             ],
           ),
         );

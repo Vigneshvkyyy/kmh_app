@@ -46,5 +46,7 @@ class ApiEndpoints {
   static const String patientOutstanding =
       "skyranger/v1/statics/patientoutstanding/osperiod";
   static const String admissionAndDischarge =
-      "operations/admissiondischargelist";
+      "skyranger/v1/statics/admissiondischarge/summary/daywise";
+  static const String bedOccupancy =
+      "skyranger/v1/statics/occupancy/statistics";
 }

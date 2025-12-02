@@ -11,8 +11,6 @@ void main() async {
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((
     _,
   ) {
-    // Global status/navigation bar style
-
     // app starts here
     runApp(const MyApp());
   });
@@ -42,6 +40,7 @@ class MyApp extends StatelessWidget {
 //adb devicesadb tcpip 5555
 //adb connect 192.168.137.158:5555
 //adb connect 192.168.137.26:5555
+//adb connect 192.168.137.101:5555
 //flutter build apk --target-platform android-arm64
 
 // Future<void> clearCacheOnVersionChange() async {

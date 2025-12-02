@@ -55,8 +55,8 @@ class _BilledPageState extends State<BilledPage> {
   final Map<String, String> locationCodes = {"Pallikaranai": "300300"};
 
   // Filter dialog variables
-  String _tempSelectedLocation = "Pallikaranai";
-  String _tempSelectedYear = "2025-2026";
+  final String _tempSelectedLocation = "Pallikaranai";
+  final String _tempSelectedYear = "2025-2026";
 
   // Timer for session expiry
   int _countdown = 5;

@@ -1276,17 +1276,17 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
         ),
         // FIXED: Scrollable data content with proper constraints
         Expanded(
-          child: Container(
+          child: SizedBox(
             width: totalWidth,
             child: SingleChildScrollView(
               scrollDirection: Axis.vertical,
-              child: Container(
+              child: SizedBox(
                 width: totalWidth,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Fixed Date Column
-                    Container(
+                    SizedBox(
                       width: _dateColumnWidth,
                       child: Column(
                         children: dailyData.asMap().entries.map((entry) {

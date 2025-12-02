@@ -606,7 +606,7 @@ class _HomePageState extends State<HomePage> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => AdmissionAndDischargePage(),
+                        builder: (context) => AdmissionsDischargePage(),
                       ),
                     );
                   },
@@ -633,7 +633,7 @@ class _HomePageState extends State<HomePage> {
                           ),
                           child: Center(
                             child: Icon(
-                              Icons.bed,
+                              Icons.door_front_door,
                               color: Colors.white,
                               size: MediaQuery.of(context).size.width * 0.07,
                             ),
