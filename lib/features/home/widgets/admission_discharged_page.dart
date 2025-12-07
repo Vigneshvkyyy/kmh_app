@@ -689,8 +689,8 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.25,
-                minHeight: 120,
+                maxHeight: MediaQuery.of(context).size.height * 0.35,
+                minHeight: 200,
                 minWidth: MediaQuery.of(context).size.width * 0.9,
                 maxWidth: MediaQuery.of(context).size.width * 0.9,
               ),
@@ -751,40 +751,40 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
                     // const SizedBox(height: 12),
 
                     // // Year Selection
-                    // Expanded(
-                    //   child: Column(
-                    //     crossAxisAlignment: CrossAxisAlignment.start,
-                    //     children: [
-                    //       const Text(
-                    //         'Year',
-                    //         style: TextStyle(
-                    //           fontWeight: FontWeight.w500,
-                    //           color: Colors.black87,
-                    //           fontSize: 12,
-                    //         ),
-                    //       ),
-                    //       const SizedBox(height: 6),
-                    //       AnimatedFancyDropdown(
-                    //         key: yearDropdownKey,
-                    //         selectedValue: tempSelectedYear,
-                    //         items: years,
-                    //         onChanged: (value) =>
-                    //             setState(() => tempSelectedYear = value),
-                    //         isExpanded: false,
-                    //         onExpand: () {
-                    //           monthDropdownKey.currentState?.collapse();
-                    //           locationDropdownKey.currentState?.collapse();
-                    //         },
-                    //         otherDropdownKeys: [
-                    //           monthDropdownKey,
-                    //           locationDropdownKey,
-                    //         ],
-                    //         maxDropdownHeight: 120,
-                    //       ),
-                    //     ],
-                    //   ),
-                    // ),
-                    // const SizedBox(height: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Year',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.black87,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          AnimatedFancyDropdown(
+                            key: yearDropdownKey,
+                            selectedValue: tempSelectedYear,
+                            items: years,
+                            onChanged: (value) =>
+                                setState(() => tempSelectedYear = value),
+                            isExpanded: false,
+                            onExpand: () {
+                              monthDropdownKey.currentState?.collapse();
+                              locationDropdownKey.currentState?.collapse();
+                            },
+                            otherDropdownKeys: [
+                              monthDropdownKey,
+                              locationDropdownKey,
+                            ],
+                            maxDropdownHeight: 120,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
 
                     // Location Selection
                     Expanded(
