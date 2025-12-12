@@ -66,12 +66,10 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 
   // Enhanced Color Scheme - Professional & Readable (Same as first page)
   final Color _primaryColor = Colors.deepPurple;
-  final Color _accentColor = Colors.deepPurpleAccent;
   final Color _backgroundColor = Colors.white;
   final Color _surfaceColor = Colors.grey.shade50;
   final Color _textPrimary = Colors.black87;
   final Color _textSecondary = Colors.grey.shade700;
-  final Color _textTertiary = Colors.grey.shade600;
   final Color _borderColor = Colors.grey.shade300;
   final Color _headerBackground = Colors.deepPurple;
   final Color _headerTextColor = Colors.white;

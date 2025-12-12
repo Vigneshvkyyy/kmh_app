@@ -13,6 +13,9 @@ import 'package:kmh_my_app/features/auth/pages/login.dart';
 import 'package:fl_chart/fl_chart.dart';
 
 import '../../../core/services/api_services.dart';
+import 'dart:ui' as ui;
+
+
 
 // ---------- UTILITY FUNCTIONS ----------
 Map<String, dynamic> convertMapToStringKey(Map<dynamic, dynamic> dynamicMap) {
@@ -122,7 +125,12 @@ class AgeWiseOsData {
   }
 
   String formatCurrency(double value) {
-    final formatter = NumberFormat('#,##,###.##', 'en_IN');
+    final formatter = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '', // Rupee symbol
+      decimalDigits: 2, // Show two decimal places for currency
+    );
+    //final formatter = NumberFormat('#,##,###.##', 'en_IN');
     return formatter.format(value);
   }
 }
@@ -168,7 +176,6 @@ class AgeWiseOsApiService {
       final prefs = await SharedPreferences.getInstance();
       String userJsonData = prefs.getString('loginData') ?? "{}";
       Map<String, dynamic> userData = jsonDecode(userJsonData);
-
       String userId;
       dynamic firstId = prefs.get('firstId');
 
@@ -764,6 +771,90 @@ class AgingBucketData {
   double get total => corporateAmount + insuranceAmount;
 }
 
+// ---------- MARQUEE WIDGET FOR LONG TEXT ----------
+class MarqueeText extends StatefulWidget {
+  final String text;
+  final TextStyle style;
+  final double velocity;
+
+  const MarqueeText({
+    super.key,
+    required this.text,
+    required this.style,
+    this.velocity = 50.0,
+  });
+
+  @override
+  State<MarqueeText> createState() => _MarqueeTextState();
+}
+
+class _MarqueeTextState extends State<MarqueeText>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: Duration(seconds: (widget.text.length * 0.1).toInt() + 2),
+    );
+
+    _animation = Tween<double>(begin: 0.0, end: 1.0).animate(_controller)
+      ..addListener(() {
+        setState(() {});
+      });
+
+    _controller.repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textWidth = _calculateTextWidth(widget.text, widget.style);
+    final containerWidth = MediaQuery.of(context).size.width * 0.5;
+
+    if (textWidth <= containerWidth) {
+      return Text(
+        widget.text,
+        style: widget.style,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
+
+    return SizedBox(
+      width: containerWidth,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: -_animation.value * (textWidth - containerWidth + 20),
+            child: Text(widget.text, style: widget.style, maxLines: 1),
+          ),
+        ],
+      ),
+    );
+  }
+
+ double _calculateTextWidth(String text, TextStyle style) {
+  final textPainter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    maxLines: 1,
+    textDirection: ui.TextDirection.ltr, // Now valid
+  )..layout(minWidth: 0, maxWidth: double.infinity);
+
+  return textPainter.size.width;
+}
+
+}
+
 // ---------- MAIN WIDGET ----------
 class AgeWiseOsTable extends StatefulWidget {
   const AgeWiseOsTable({super.key});
@@ -955,6 +1046,9 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   }
 
   Future<List<AgeWiseOsData>> _fetchAgeWiseOsData() async {
+    print(
+      "Fetching AgeWiseOsData for location: ${locationCodes[selectedLocation]}",
+    );
     try {
       final data = await AgeWiseOsApiService.getAgeWiseOsData(
         locationCodes[selectedLocation]!,
@@ -969,6 +1063,9 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   Future<List<AgingAnalysisData>> _fetchAgingAnalysisData(
     String osPeriod,
   ) async {
+    print(
+      "Fetching AgingAnalysisData for location: ${locationCodes[selectedLocation]} with osPeriod: $osPeriod",
+    );
     try {
       final data = await AgeWiseOsApiService.getAgingAnalysisData(
         locationCodes[selectedLocation]!,
@@ -1336,7 +1433,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         ),
                       ),
                       Text(
-                        '₹${_formatCompactCurrency(totalAmount)}',
+                        '${_formatCompactCurrency(totalAmount)}',
                         style: GoogleFonts.poppins(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
@@ -1365,7 +1462,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
               return _buildLegendItem(
                 _pieChartColors[index % _pieChartColors.length],
                 bucket.ageRange,
-                '₹${_formatCompactCurrency(bucket.totalAmount)}',
+                '${_formatCompactCurrency(bucket.totalAmount)}',
                 '${percentage.toStringAsFixed(1)}%',
               );
             }).toList(),
@@ -1533,7 +1630,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 ),
               ),
 
-              // Companies List with improved colors
+              // Companies List with improved colors and marquee text
               ...agingData.asMap().entries.map((entry) {
                 final index = entry.key;
                 final company = entry.value;
@@ -1571,15 +1668,13 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         ),
                       ),
                     ),
-                    title: Text(
-                      _truncateCompanyName(company.companyName),
+                    title: MarqueeText(
+                      text: company.companyName,
                       style: GoogleFonts.poppins(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
                         color: _topCompaniesTitle,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                     subtitle: Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -1597,7 +1692,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                 ),
                               ),
                               Text(
-                                '₹${_formatCompactCurrency(company.outstandingAmount)}',
+                                '${_formatCompactCurrency(company.outstandingAmount)}',
                                 style: GoogleFonts.poppins(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
@@ -1661,12 +1756,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         );
       },
     );
-  }
-
-  // Helper method to truncate long company names
-  String _truncateCompanyName(String name) {
-    if (name.length <= 25) return name;
-    return '${name.substring(0, 22)}...';
   }
 
   Widget _buildAgingAnalysisLoading() {
@@ -2430,7 +2519,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // AGE COLUMN - NOW WITH BUTTON-STYLE SELECTABLE ROWS
+          // AGE COLUMN - NOW WITH BUTTON-STYLE SELECTABLE ROWS (TICK ICON REMOVED)
           Container(
             width: ageColumnWidth,
             decoration: BoxDecoration(
@@ -2472,7 +2561,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                     ),
                   ),
                 ),
-                // Age rows - NOW BUTTON-STYLE SELECTABLE
+                // Age rows - NOW BUTTON-STYLE SELECTABLE (TICK ICON REMOVED)
                 ...rows.asMap().entries.map((entry) {
                   final index = entry.key;
                   final row = entry.value;
@@ -2576,19 +2665,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                     ),
                             ),
                           ),
-                          if (isSelected && isSelectable)
-                            Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: _primaryColor,
-                                shape: BoxShape.circle,
-                              ),
-                              child: Icon(
-                                Icons.check,
-                                size: 12,
-                                color: Colors.white,
-                              ),
-                            ),
+                          // TICK ICON REMOVED FROM HERE - Only showing deep purple color for selection
                         ],
                       ),
                     ),

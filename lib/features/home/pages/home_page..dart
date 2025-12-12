@@ -89,6 +89,7 @@ class _HomePageState extends State<HomePage> {
           scrollDirection: Axis.vertical,
           child: Column(
             children: [
+            //////////////////////////////////////////////////////////1111111111111111111111111
               Container(
                 margin: const EdgeInsets.all(12),
                 width: double.infinity,
@@ -98,10 +99,7 @@ class _HomePageState extends State<HomePage> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => SchedulePage(
-                          loginId: widget.loginId,
-                          loginDatas: widget.loginData,
-                        ),
+                        builder: (context) => BedOccupancyScreen(),
                       ),
                     );
                   },
@@ -127,18 +125,17 @@ class _HomePageState extends State<HomePage> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Center(
-                            child: SvgPicture.asset(
-                              "assets/images/schedule.svg",
+                            child: Icon(
+                              Icons.bed,
                               color: Colors.white,
-                              width: MediaQuery.of(context).size.width * 0.07,
-                              height: MediaQuery.of(context).size.width * 0.07,
+                              size: MediaQuery.of(context).size.width * 0.07,
                             ),
                           ),
                         ),
                       ),
                       SizedBox(width: size.width * 0.05),
                       Text(
-                        "Consultants Schedule (OP)",
+                        "Bed Occupancy",
                         style: TextStyle(
                           fontSize: 16,
                           color: Colors.black,
@@ -149,8 +146,124 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
-              //============================================
+
+            /////////////////////////////////////////////////////////1111111111111111111111111
+            /////////////////////////////////////////////////////////22222222222222222222222
               Container(
+                margin: const EdgeInsets.all(12),
+                width: double.infinity,
+                height: size.height * 0.08,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => AgeWiseOsTable()),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.deepPurple,
+                    elevation: 5,
+                    splashFactory: NoSplash.splashFactory,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: MediaQuery.of(context).size.width * 0.12,
+                        height: MediaQuery.of(context).size.width * 0.12,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.deepPurple,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.home_repair_service_rounded,
+                              color: Colors.white,
+                              size: MediaQuery.of(context).size.width * 0.07,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: size.width * 0.05),
+                      Text(
+                        "Age wise OS",
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            /////////////////////////////////////////////////////////22222222222222222222222
+            /////////////////////////////////////////////////////////33333333333333333333333
+               Container(
+                margin: const EdgeInsets.all(12),
+                width: double.infinity,
+                height: size.height * 0.08,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => AdmissionsDischargePage(),
+                      ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.deepPurple,
+                    elevation: 5,
+                    splashFactory: NoSplash.splashFactory,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: MediaQuery.of(context).size.width * 0.12,
+                        height: MediaQuery.of(context).size.width * 0.12,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.deepPurple,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.door_front_door,
+                              color: Colors.white,
+                              size: MediaQuery.of(context).size.width * 0.07,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: size.width * 0.05),
+                      Text(
+                        "Admission & Discharge",
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ////////////////////////////////////////////////////////333333333333333333333333
+            ////////////////////////////////////////////////////////444444444444444444444444
+             Container(
                 margin: const EdgeInsets.all(12),
                 width: double.infinity,
                 height: size.height * 0.08,
@@ -260,8 +373,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
-
-              Container(
+                Container(
                 margin: const EdgeInsets.all(12),
                 width: double.infinity,
                 height: size.height * 0.08,
@@ -269,7 +381,7 @@ class _HomePageState extends State<HomePage> {
                   onPressed: () {
                     Navigator.push(
                       context,
-                      MaterialPageRoute(builder: (context) => AgeWiseOsTable()),
+                      MaterialPageRoute(builder: (context) => ImagingPage()),
                     );
                   },
                   style: ElevatedButton.styleFrom(
@@ -295,7 +407,7 @@ class _HomePageState extends State<HomePage> {
                           ),
                           child: Center(
                             child: Icon(
-                              Icons.home_repair_service_rounded,
+                              Icons.biotech,
                               color: Colors.white,
                               size: MediaQuery.of(context).size.width * 0.07,
                             ),
@@ -304,7 +416,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       SizedBox(width: size.width * 0.05),
                       Text(
-                        "Age wise OS",
+                        "Imaging",
                         style: TextStyle(
                           fontSize: 16,
                           color: Colors.black,
@@ -315,6 +427,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
+
               //==================================================
               Container(
                 margin: const EdgeInsets.all(12),
@@ -485,61 +598,9 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               //===================================================================
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => ImagingPage()),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.biotech,
-                              color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Imaging",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              //================================================================
+            
+
+            ////////////////////////////////////////////////////////44444444444444444444444
               Container(
                 margin: const EdgeInsets.all(12),
                 width: double.infinity,
@@ -549,7 +610,10 @@ class _HomePageState extends State<HomePage> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => BedOccupancyScreen(),
+                        builder: (context) => SchedulePage(
+                          loginId: widget.loginId,
+                          loginDatas: widget.loginData,
+                        ),
                       ),
                     );
                   },
@@ -575,17 +639,18 @@ class _HomePageState extends State<HomePage> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Center(
-                            child: Icon(
-                              Icons.bed,
+                            child: SvgPicture.asset(
+                              "assets/images/schedule.svg",
                               color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
+                              width: MediaQuery.of(context).size.width * 0.07,
+                              height: MediaQuery.of(context).size.width * 0.07,
                             ),
                           ),
                         ),
                       ),
                       SizedBox(width: size.width * 0.05),
                       Text(
-                        "Bed Occupancy",
+                        "Consultants Schedule (OP)",
                         style: TextStyle(
                           fontSize: 16,
                           color: Colors.black,
@@ -596,63 +661,12 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
+              //============================================
+             
               //================================================================
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => AdmissionsDischargePage(),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.door_front_door,
-                              color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Admission & Discharge",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+            
+              //================================================================
+            
             ],
           ),
         ),

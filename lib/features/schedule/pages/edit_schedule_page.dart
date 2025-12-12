@@ -119,7 +119,7 @@ class _EditPageState extends State<EditPage> {
     // Initialize with current consultant time for deferred status
     _initializeTimeFromConsultant();
 
-    // Check if consultant time has ended
+    // Check if consultant time has ended (ONLY FOR TODAY)
     _checkIfConsultantTimeEnded();
 
     // Initialize connectivity check
@@ -161,6 +161,29 @@ class _EditPageState extends State<EditPage> {
 
   void _checkIfConsultantTimeEnded() {
     try {
+      // Get current date
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+
+      // Get selected date (date of the schedule)
+      final selectedDate = widget.selectedDate;
+      final scheduleDate = DateTime(
+        selectedDate.year,
+        selectedDate.month,
+        selectedDate.day,
+      );
+
+      // Check if the schedule is for TODAY
+      final bool isToday = today.isAtSameMomentAs(scheduleDate);
+
+      // If it's not today, don't check for end time
+      if (!isToday) {
+        setState(() {
+          _hasConsultantTimeEnded = false;
+        });
+        return;
+      }
+
       // Parse the end time from the consultant's slot time
       final opSlot = widget.consultant['OPSlotTime'] ?? '';
       if (opSlot.isNotEmpty) {
@@ -171,7 +194,6 @@ class _EditPageState extends State<EditPage> {
         if (times.length >= 2) {
           final endTimeStr = times[1].trim();
           final endTime = parseCustomTime(endTimeStr);
-          final now = DateTime.now();
 
           // Create a DateTime for today with the end time
           final endTimeToday = DateTime(
@@ -183,11 +205,16 @@ class _EditPageState extends State<EditPage> {
           );
 
           // Check if current time is after the end time
-          _hasConsultantTimeEnded = now.isAfter(endTimeToday);
+          setState(() {
+            _hasConsultantTimeEnded = now.isAfter(endTimeToday);
+          });
         }
       }
     } catch (e) {
       debugPrint('Error checking consultant time: $e');
+      setState(() {
+        _hasConsultantTimeEnded = false;
+      });
     }
   }
 
@@ -531,6 +558,21 @@ class _EditPageState extends State<EditPage> {
       return;
     }
 
+    // Don't allow update if consultant time has ended for today
+    if (_hasConsultantTimeEnded) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Consultant time has ended. Update is no longer available for today.',
+            ),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+      return;
+    }
+
     // Use ValueNotifier for button loading state
     _isButtonLoading.value = true;
 
@@ -829,6 +871,19 @@ class _EditPageState extends State<EditPage> {
     debugPrint('Custom Reason: $customReason');
     debugPrint('Stop Booking Value: ${stopBookingController.text}');
 
+    // Don't allow update if consultant time has ended for today
+    if (_hasConsultantTimeEnded) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Consultant time has ended. Update is no longer available for today.',
+          ),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
     // Reset all errors
     setState(() {
       statusError = reasonError = customReasonError = timeErrorText =
@@ -978,7 +1033,7 @@ class _EditPageState extends State<EditPage> {
                           ),
                         ),
 
-                        // Show message if consultant time has ended
+                        // Show message if consultant time has ended TODAY
                         if (_hasConsultantTimeEnded)
                           Container(
                             width: double.infinity,

@@ -17,7 +17,6 @@ import 'dart:ui' as ui;
 
 class AdmissionsDischargePage extends StatefulWidget {
   const AdmissionsDischargePage({super.key});
-
   @override
   State<AdmissionsDischargePage> createState() =>
       _AdmissionsDischargePageState();
@@ -28,7 +27,8 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
   late List<String> years;
   bool isHorizontalView = false;
   String selectedLocation = "Pallikaranai";
-  String selectedMonth = "12";
+  String selectedMonth = "";
+  String selectedMonthName = "";
   String selectedYear = "2025";
   List<AdmissionDischargeData> admissionData = [];
   bool isLoading = true;
@@ -38,6 +38,11 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
   bool _isConnected = true;
   bool _apiMessageShown = false;
 
+  // Temporary variables for filter dialog
+  String _tempSelectedLocation = "Pallikaranai";
+  String _tempSelectedYear = "2025";
+  String _tempSelectedMonth = "";
+  String _tempSelectedMonthName = "";
   // Scroll controllers
   final ScrollController _headerHorizontalScrollController = ScrollController();
   final ScrollController _dataHorizontalScrollController = ScrollController();
@@ -109,8 +114,22 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
   final Color _summaryText = Colors.deepPurple.shade800;
   final Color _clickableDay = Colors.deepPurple;
   final Color _tableHeaderBg = Colors.grey.shade100;
+  final Color _monthCellBg = Colors.deepPurple.withOpacity(
+    0.08,
+  ); // Added month cell background
 
   bool _isMounted = false;
+  String _getMonthName(String monthNumber) {
+    try {
+      final month = months.firstWhere(
+        (m) => m["number"] == monthNumber,
+        orElse: () => {"name": "Unknown", "number": monthNumber},
+      );
+      return month["name"]!;
+    } catch (e) {
+      return "Unknown";
+    }
+  }
 
   @override
   void initState() {
@@ -120,6 +139,13 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
     // Generate years from 2025 down to 2014
     years = List.generate(12, (i) => '${2025 - i}');
     selectedYear = years[selectedIndex];
+    selectedMonth = DateTime.now().month.toString().padLeft(2, '0');
+    selectedMonthName = _getMonthName(selectedMonth);
+    // Initialize temp variables
+    _tempSelectedLocation = selectedLocation;
+    _tempSelectedYear = selectedYear;
+    _tempSelectedMonth = selectedMonth;
+    _tempSelectedMonthName = selectedMonthName;
 
     // Initialize connectivity check
     _initConnectivity();
@@ -259,6 +285,8 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
     try {
       final year = selectedYear;
       final month = selectedMonth;
+      final selectedLocation = this.selectedLocation;
+      final selectedMonthName = monthNames[month] ?? "";
       final locationCode = locationCodes[selectedLocation] ?? "300300";
 
       final prefs = await SharedPreferences.getInstance();
@@ -274,8 +302,8 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
           : '';
 
       Map<String, String> queryParams = {
-        "ReportMonth": month,
-        "ReportYear": year,
+        "ReportMonth": selectedMonth.toString(),
+        "ReportYear": selectedYear,
         "loginid": userId.toString(),
         "locationid": locationCode,
       };
@@ -508,6 +536,7 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
                   ipaCount: ipaCount,
                   ipdCount: ipdCount,
                   mhcCount: mhcCount,
+                  isSummary: _isSummaryRow(title),
                 ),
               );
             } else {
@@ -537,6 +566,7 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
                     ipaCount: ipaCount,
                     ipdCount: ipdCount,
                     mhcCount: mhcCount,
+                    isSummary: _isSummaryRow(alternativeTitle),
                   ),
                 );
               }
@@ -550,6 +580,7 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
                 ipaCount: 0,
                 ipdCount: 0,
                 mhcCount: 0,
+                isSummary: _isSummaryRow(item),
               ),
             );
           }
@@ -573,6 +604,7 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
                 ipaCount: ipaCount,
                 ipdCount: ipdCount,
                 mhcCount: mhcCount,
+                isSummary: _isSummaryRow(title),
               ),
             );
           }
@@ -603,6 +635,7 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
                   ipaCount: ipaCount,
                   ipdCount: ipdCount,
                   mhcCount: mhcCount,
+                  isSummary: _isSummaryRow(title),
                 ),
               );
             }
@@ -614,6 +647,14 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
     }
 
     return allData;
+  }
+
+  bool _isSummaryRow(String title) {
+    final upperTitle = title.toUpperCase().trim();
+    return upperTitle.contains('TOTAL') ||
+        upperTitle.contains('AVERAGE') ||
+        upperTitle.contains('PROJECTION') ||
+        upperTitle.contains('GRAND');
   }
 
   int _parseInt(dynamic value) {
@@ -689,8 +730,8 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.35,
-                minHeight: 200,
+                maxHeight: MediaQuery.of(context).size.height * 0.45,
+                minHeight: 280,
                 minWidth: MediaQuery.of(context).size.width * 0.9,
                 maxWidth: MediaQuery.of(context).size.width * 0.9,
               ),
@@ -711,46 +752,46 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
                     const SizedBox(height: 16),
 
                     // Month Selection
-                    // Expanded(
-                    //   child: Column(
-                    //     crossAxisAlignment: CrossAxisAlignment.start,
-                    //     children: [
-                    //       const Text(
-                    //         'Month',
-                    //         style: TextStyle(
-                    //           fontWeight: FontWeight.w500,
-                    //           color: Colors.black87,
-                    //           fontSize: 12,
-                    //         ),
-                    //       ),
-                    //       const SizedBox(height: 6),
-                    //       AnimatedFancyDropdown(
-                    //         key: monthDropdownKey,
-                    //         selectedValue: months.firstWhere(
-                    //           (m) => m["number"] == tempSelectedMonth,
-                    //           orElse: () => months.last,
-                    //         )["number"]!,
-                    //         items: months.map((m) => m["number"]!).toList(),
-                    //         onChanged: (value) {
-                    //           setState(() => tempSelectedMonth = value);
-                    //         },
-                    //         isExpanded: false,
-                    //         onExpand: () {
-                    //           yearDropdownKey.currentState?.collapse();
-                    //           locationDropdownKey.currentState?.collapse();
-                    //         },
-                    //         otherDropdownKeys: [
-                    //           yearDropdownKey,
-                    //           locationDropdownKey,
-                    //         ],
-                    //         maxDropdownHeight: 120,
-                    //       ),
-                    //     ],
-                    //   ),
-                    // ),
-                    // const SizedBox(height: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Month',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.black87,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          AnimatedFancyDropdown(
+                            key: monthDropdownKey,
+                            selectedValue: months.firstWhere(
+                              (m) => m["number"] == tempSelectedMonth,
+                              orElse: () => months.last,
+                            )["number"]!,
+                            items: months.map((m) => m["number"]!).toList(),
+                            onChanged: (value) {
+                              setState(() => tempSelectedMonth = value);
+                            },
+                            isExpanded: false,
+                            onExpand: () {
+                              yearDropdownKey.currentState?.collapse();
+                              locationDropdownKey.currentState?.collapse();
+                            },
+                            otherDropdownKeys: [
+                              yearDropdownKey,
+                              locationDropdownKey,
+                            ],
+                            maxDropdownHeight: 120,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
 
-                    // // Year Selection
+                    // Year Selection
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1091,6 +1132,7 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
                   borderColor: _borderColor,
                   clickableDayColor: _clickableDay,
                   summaryTextColor: _summaryText,
+                  monthCellBg: _monthCellBg,
                   headerHorizontalScrollController:
                       _headerHorizontalScrollController,
                   dataHorizontalScrollController:
@@ -1198,6 +1240,7 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
               borderColor: _borderColor,
               clickableDayColor: _clickableDay,
               summaryTextColor: _summaryText,
+              monthCellBg: _monthCellBg,
               headerHorizontalScrollController:
                   _headerHorizontalScrollController,
               dataHorizontalScrollController: _dataHorizontalScrollController,
@@ -1497,6 +1540,7 @@ class AdmissionsDischargeTable extends StatefulWidget {
   final Color borderColor;
   final Color clickableDayColor;
   final Color summaryTextColor;
+  final Color monthCellBg;
 
   const AdmissionsDischargeTable({
     super.key,
@@ -1522,6 +1566,7 @@ class AdmissionsDischargeTable extends StatefulWidget {
     this.borderColor = Colors.grey,
     this.clickableDayColor = Colors.deepPurple,
     this.summaryTextColor = Colors.deepPurple,
+    this.monthCellBg = Colors.deepPurple,
   });
 
   @override
@@ -1709,11 +1754,12 @@ class _AdmissionsDischargeTableState extends State<AdmissionsDischargeTable> {
           final Color rowColor = isEvenRow
               ? widget.rowBackgroundEven
               : widget.rowBackgroundOdd;
+          final isSummary = data.isSummary;
 
           return Container(
             height: 50,
             width: dayColumnWidth,
-            color: rowColor,
+            color: isSummary ? widget.summaryBackgroundColor : rowColor,
             child: Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1723,7 +1769,9 @@ class _AdmissionsDischargeTableState extends State<AdmissionsDischargeTable> {
                     width: double.infinity,
                     padding: const EdgeInsets.symmetric(vertical: 6),
                     decoration: BoxDecoration(
-                      color: Colors.deepPurple.withOpacity(0.08),
+                      color: isSummary
+                          ? widget.summaryBackgroundColor
+                          : widget.monthCellBg,
                       borderRadius: BorderRadius.circular(6),
                       border: Border.all(
                         color: widget.primaryColor.withOpacity(0.2),
@@ -1734,8 +1782,12 @@ class _AdmissionsDischargeTableState extends State<AdmissionsDischargeTable> {
                       _formatMonthTitle(data.title), // Use formatted title
                       textAlign: TextAlign.center,
                       style: GoogleFonts.poppins(
-                        fontWeight: FontWeight.w600,
-                        color: widget.clickableDayColor,
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary
+                            ? widget.summaryTextColor
+                            : widget.clickableDayColor,
                         fontSize: 10,
                       ),
                     ),
@@ -1759,36 +1811,42 @@ class _AdmissionsDischargeTableState extends State<AdmissionsDischargeTable> {
           final Color rowColor = isEvenRow
               ? widget.rowBackgroundEven
               : widget.rowBackgroundOdd;
+          final isSummary = data.isSummary;
 
           return Container(
             height: 50,
-            color: rowColor,
+            color: isSummary ? widget.summaryBackgroundColor : rowColor,
             child: Row(
               children: [
                 _buildCountDataCell(
                   data.dcCount.toString(),
                   countColumnWidth,
                   false,
+                  isSummary,
                 ),
                 _buildCountDataCell(
                   data.opCount.toString(),
                   countColumnWidth,
                   false,
+                  isSummary,
                 ),
                 _buildCountDataCell(
                   data.ipaCount.toString(),
                   countColumnWidth,
                   false,
+                  isSummary,
                 ),
                 _buildCountDataCell(
                   data.ipdCount.toString(),
                   countColumnWidth,
                   false,
+                  isSummary,
                 ),
                 _buildCountDataCell(
                   data.mhcCount.toString(),
                   countColumnWidth,
                   true,
+                  isSummary,
                 ),
               ],
             ),
@@ -1798,7 +1856,12 @@ class _AdmissionsDischargeTableState extends State<AdmissionsDischargeTable> {
     );
   }
 
-  Widget _buildCountDataCell(String value, double width, bool isLastCell) {
+  Widget _buildCountDataCell(
+    String value,
+    double width,
+    bool isLastCell,
+    bool isSummary,
+  ) {
     return Container(
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
@@ -1813,8 +1876,8 @@ class _AdmissionsDischargeTableState extends State<AdmissionsDischargeTable> {
         value,
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
-          fontWeight: FontWeight.w600,
-          color: widget.textPrimary,
+          fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
+          color: isSummary ? widget.summaryTextColor : widget.textPrimary,
           fontSize: 11,
         ),
       ),
@@ -1880,36 +1943,44 @@ class _AdmissionsDischargeTableState extends State<AdmissionsDischargeTable> {
                           final Color backgroundColor = isEvenRow
                               ? widget.rowBackgroundEven
                               : widget.rowBackgroundOdd;
+                          final isSummary = data.isSummary;
 
                           return Container(
                             height: 46,
-                            color: backgroundColor,
+                            color: isSummary
+                                ? widget.summaryBackgroundColor
+                                : backgroundColor,
                             child: Row(
                               children: [
                                 _buildCountDataCell(
                                   data.dcCount.toString(),
                                   countColumnWidth,
                                   false,
+                                  isSummary,
                                 ),
                                 _buildCountDataCell(
                                   data.opCount.toString(),
                                   countColumnWidth,
                                   false,
+                                  isSummary,
                                 ),
                                 _buildCountDataCell(
                                   data.ipaCount.toString(),
                                   countColumnWidth,
                                   false,
+                                  isSummary,
                                 ),
                                 _buildCountDataCell(
                                   data.ipdCount.toString(),
                                   countColumnWidth,
                                   false,
+                                  isSummary,
                                 ),
                                 _buildCountDataCell(
                                   data.mhcCount.toString(),
                                   countColumnWidth,
                                   true,
+                                  isSummary,
                                 ),
                               ],
                             ),
@@ -1984,11 +2055,14 @@ class _AdmissionsDischargeTableState extends State<AdmissionsDischargeTable> {
                   final Color backgroundColor = isEvenRow
                       ? widget.rowBackgroundEven
                       : widget.rowBackgroundOdd;
+                  final isSummary = data.isSummary;
 
                   return Container(
                     height: 46,
                     width: dayColumnWidth,
-                    color: backgroundColor,
+                    color: isSummary
+                        ? widget.summaryBackgroundColor
+                        : backgroundColor,
                     child: Center(
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1998,7 +2072,9 @@ class _AdmissionsDischargeTableState extends State<AdmissionsDischargeTable> {
                             width: double.infinity,
                             padding: const EdgeInsets.symmetric(vertical: 6),
                             decoration: BoxDecoration(
-                              color: Colors.deepPurple.withOpacity(0.08),
+                              color: isSummary
+                                  ? widget.summaryBackgroundColor
+                                  : widget.monthCellBg,
                               borderRadius: BorderRadius.circular(4),
                               border: Border.all(
                                 color: widget.primaryColor.withOpacity(0.2),
@@ -2011,8 +2087,12 @@ class _AdmissionsDischargeTableState extends State<AdmissionsDischargeTable> {
                               ), // Use formatted title
                               textAlign: TextAlign.center,
                               style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.w600,
-                                color: widget.clickableDayColor,
+                                fontWeight: isSummary
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: isSummary
+                                    ? widget.summaryTextColor
+                                    : widget.clickableDayColor,
                                 fontSize: 10,
                               ),
                             ),
@@ -2083,6 +2163,7 @@ class AdmissionDischargeData {
   final int ipaCount;
   final int ipdCount;
   final int mhcCount;
+  final bool isSummary;
 
   const AdmissionDischargeData({
     required this.title,
@@ -2091,11 +2172,12 @@ class AdmissionDischargeData {
     required this.ipaCount,
     required this.ipdCount,
     required this.mhcCount,
+    this.isSummary = false,
   });
 
   @override
   String toString() {
-    return 'AdmissionDischargeData{title: $title, dcCount: $dcCount, opCount: $opCount, ipaCount: $ipaCount, ipdCount: $ipdCount, mhcCount: $mhcCount}';
+    return 'AdmissionDischargeData{title: $title, dcCount: $dcCount, opCount: $opCount, ipaCount: $ipaCount, ipdCount: $ipdCount, mhcCount: $mhcCount, isSummary: $isSummary}';
   }
 }
 

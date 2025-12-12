@@ -28,14 +28,14 @@ class MyApp extends StatelessWidget {
         scaffoldBackgroundColor: Colors.white,
         textTheme: GoogleFonts.poppinsTextTheme(),
       ),
-      home: const SplashScreen(), //splace screen
-      //  BilledPage()
+      home: const SplashScreen(), 
+   
     );
   }
 }
 
 //adb pair 192.168.137.140:41551
 //adb tcpip 5555
-//adb devicesadb tcpip 5555
-//adb connect 192.168.137.101:5555
+//adb devices adb tcpip 5555
+//adb connect 192.168.137.158:5555
 //flutter build apk --target-platform android-arm64
