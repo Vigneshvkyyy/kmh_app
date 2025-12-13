@@ -854,17 +854,39 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              'Patients List',
-                              style: GoogleFonts.poppins(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w600,
-                                color: _primaryColor,
-                              ),
+                            Row(
+                              children: [
+                                Text(
+                                  'Patients List - ',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.black,
+                                  ),
+                                ),
+                                 Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _primaryColor.withOpacity(0.1),
+                                    borderRadius: BorderRadius.circular(20),
+                                  ),
+                                  child: Text(
+                                    patients.length.toString(),
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w700,
+                                      color: _primaryColor,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              refPhysicianName,
+                              "${refPhysicianName}",
                               style: GoogleFonts.poppins(
                                 fontSize: 14,
                                 color: _textSecondary,
@@ -884,51 +906,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                 ),
 
                 // Info Row
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 12,
-                  ),
-                  child: Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: _surfaceColor,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: _borderColor),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Total Patients',
-                          style: GoogleFonts.poppins(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w500,
-                            color: _textPrimary,
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _primaryColor.withOpacity(0.1),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            patients.length.toString(),
-                            style: GoogleFonts.poppins(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: _primaryColor,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
+                
 
                 // Patients List
                 Expanded(
@@ -954,6 +932,9 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                   patient['RoomNo']?.toString() ?? 'N/A';
                               final specialty =
                                   patient['Specialty']?.toString() ?? 'N/A';
+                                  final age =
+                                  patient['Age']?.toString() ?? 'N/A';
+                                  final sex = patient['Sex']?.toString() ?? 'N/A';
 
                               return Container(
                                 margin: const EdgeInsets.only(bottom: 8),
@@ -1020,44 +1001,42 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                                   ),
                                                 ),
                                                 child: Text(
-                                                  'Room: $roomNo',
+                                                  'age: $age',
                                                   style: GoogleFonts.poppins(
                                                     fontSize: 11,
-                                                    fontWeight: FontWeight.w500,
+                                                  
                                                     color: _textSecondary,
                                                   ),
                                                 ),
                                               ),
                                               const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 8,
-                                                        vertical: 4,
+                                              Container(
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 8,
+                                                      vertical: 4,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: _surfaceColor,
+                                                  borderRadius:
+                                                      BorderRadius.circular(
+                                                        6,
                                                       ),
-                                                  decoration: BoxDecoration(
-                                                    color: _surfaceColor,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          6,
-                                                        ),
-                                                    border: Border.all(
-                                                      color: _borderColor,
-                                                    ),
+                                                  border: Border.all(
+                                                    color: _borderColor,
                                                   ),
-                                                  child: Text(
-                                                    specialty,
-                                                    style: GoogleFonts.poppins(
-                                                      fontSize: 11,
-                                                      fontWeight:
-                                                          FontWeight.w500,
-                                                      color: _textSecondary,
-                                                    ),
-                                                    maxLines: 1,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
+                                                ),
+                                                child: Text(
+                                                  specialty,
+                                                  style: GoogleFonts.poppins(
+                                                    fontSize: 11,
+                                                    fontWeight:
+                                                        FontWeight.w500,
+                                                    color: _textSecondary,
                                                   ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                 ),
                                               ),
                                             ],
@@ -1151,7 +1130,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                           Text(
                             'Location',
                             style: GoogleFonts.poppins(
-                              fontWeight: FontWeight.w500,
+                            
                               color: _textPrimary,
                               fontSize: 12,
                             ),
@@ -1538,7 +1517,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         '${_occupiedPercentage.toStringAsFixed(1)}% Occupied',
                         style: GoogleFonts.poppins(
                           fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                        
                           color: _textSecondary,
                         ),
                       ),
@@ -1602,7 +1581,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                           'Occupancy Rate',
                           style: GoogleFonts.poppins(
                             fontSize: 11,
-                            fontWeight: FontWeight.w500,
+                          
                             color: _textSecondary,
                           ),
                         ),
@@ -1624,7 +1603,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                           'Vacancy Rate',
                           style: GoogleFonts.poppins(
                             fontSize: 11,
-                            fontWeight: FontWeight.w500,
+                          
                             color: _textSecondary,
                           ),
                         ),
@@ -1654,7 +1633,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                           'Average LOS',
                           style: GoogleFonts.poppins(
                             fontSize: 11,
-                            fontWeight: FontWeight.w500,
+                          
                             color: _textSecondary,
                           ),
                         ),
@@ -1675,7 +1654,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                           'Maximum LOS',
                           style: GoogleFonts.poppins(
                             fontSize: 11,
-                            fontWeight: FontWeight.w500,
+                          
                             color: _textSecondary,
                           ),
                         ),
@@ -1704,7 +1683,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                           'Date Admissions',
                           style: GoogleFonts.poppins(
                             fontSize: 11,
-                            fontWeight: FontWeight.w500,
+                          
                             color: _textSecondary,
                           ),
                         ),
@@ -1725,7 +1704,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                           'Bill Amount',
                           style: GoogleFonts.poppins(
                             fontSize: 11,
-                            fontWeight: FontWeight.w500,
+                          
                             color: _textSecondary,
                           ),
                         ),
@@ -1819,7 +1798,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         '0% Occupied',
                         style: GoogleFonts.poppins(
                           fontSize: 12,
-                          fontWeight: FontWeight.w500,
+                        
                           color: _textSecondary,
                         ),
                       ),
@@ -2184,7 +2163,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
             message,
             style: GoogleFonts.poppins(
               fontSize: 14,
-              fontWeight: FontWeight.w500,
+            
               color: _textSecondary,
             ),
             textAlign: TextAlign.center,
@@ -2218,7 +2197,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                   'Top Occupied Room Types',
                   style: GoogleFonts.poppins(
                     fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                  
                     color: _textSecondary,
                   ),
                 ),
@@ -2344,7 +2323,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                 text: 'Occupied: ',
                                 style: GoogleFonts.poppins(
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w500,
+                                
                                   color: _textSecondary,
                                 ),
                               ),
@@ -2366,7 +2345,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                 text: 'Vacant: ',
                                 style: GoogleFonts.poppins(
                                   fontSize: 11,
-                                  fontWeight: FontWeight.w500,
+                                
                                   color: _textSecondary,
                                 ),
                               ),
@@ -2400,7 +2379,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                       'Occupancy',
                       style: GoogleFonts.poppins(
                         fontSize: 10,
-                        fontWeight: FontWeight.w500,
+                      
                         color: _textTertiary,
                       ),
                     ),
@@ -2478,7 +2457,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                   'Room Types by Capacity',
                   style: GoogleFonts.poppins(
                     fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                  
                     color: _textSecondary,
                   ),
                 ),
@@ -2688,7 +2667,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                     headertext,
                     style: GoogleFonts.poppins(
                       fontSize: 12,
-                      fontWeight: FontWeight.w500,
+                    
                       color: _textSecondary,
                     ),
                     maxLines: 1,
@@ -2828,7 +2807,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                           '${client.count} ${trailingsubtext?.toLowerCase() ?? 'beds'}',
                           style: GoogleFonts.poppins(
                             fontSize: 10,
-                            fontWeight: FontWeight.w500,
+                          
                             color: _textTertiary,
                           ),
                         ),
@@ -2928,7 +2907,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                   'Specialty Analysis by LOS',
                   style: GoogleFonts.poppins(
                     fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                  
                     color: _textSecondary,
                   ),
                 ),
@@ -3007,43 +2986,28 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         child: RichText(
                           text: TextSpan(
                             children: [
+                            
                               TextSpan(
-                                text: 'P.Count: ',
+                                text: 'Max : ',
                                 style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
-                                  color: Colors.grey.shade600,
-                                ),
-                              ),
-                              TextSpan(
-                                text: '${summary.patientCount}    ',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.black,
-                                ),
-                              ),
-                              TextSpan(
-                                text: 'Max Los: ',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
+                                  fontSize: 12,
+                                
                                   color: Colors.grey.shade600,
                                 ),
                               ),
                               TextSpan(
                                 text: '${summary.maxLos} days    ',
                                 style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
                                   color: Colors.black,
                                 ),
                               ),
                               TextSpan(
-                                text: 'Avg Los: ',
+                                text: 'Avg : ',
                                 style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
+                                  fontSize: 12,
+                                
                                   color: Colors.grey.shade600,
                                 ),
                               ),
@@ -3051,8 +3015,8 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                 text:
                                     '${summary.avgLos.toStringAsFixed(1)} days',
                                 style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
                                   color: Colors.black,
                                 ),
                               ),
@@ -3068,27 +3032,44 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
 
                 trailing: Container(
                   padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
+                    horizontal: 8,
+                    vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        Colors.deepPurple.shade400,
-                        Colors.deepPurple.shade600,
-                      ],
+                    border: Border.all(
+                      color: Colors.deepPurple.shade300,
+                      width: 1,
                     ),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(10),
+                    color: Colors.deepPurple.shade50,
                   ),
-                  child: Text(
-                    'LOS',
-                    style: GoogleFonts.poppins(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: Colors.white,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${summary.patientCount}',
+                        style: GoogleFonts.poppins(
+                          fontSize: 11, // smaller
+                          fontWeight: FontWeight.w600,
+                          color: Colors.deepPurple.shade700,
+                        ),
+                      ),
+                      const SizedBox(height: 1),
+                      Text(
+                        'P.Count',
+                        style: GoogleFonts.poppins(
+                          fontSize: 8, // compact label
+                          fontWeight: FontWeight.w500,
+                          color: Colors.deepPurple.shade400,
+                          height: 1, // tight vertical spacing
+                        ),
+                      ),
+                    ],
                   ),
-                ),
+                )
+
+
+
               ),
             );
           }),
@@ -3158,7 +3139,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                   'Specialties by Patient Count',
                   style: GoogleFonts.poppins(
                     fontSize: 12,
-                    fontWeight: FontWeight.w500,
+                  
                     color: _textSecondary,
                   ),
                 ),
@@ -3282,7 +3263,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                           '${specialty.count} patients',
                           style: GoogleFonts.poppins(
                             fontSize: 10,
-                            fontWeight: FontWeight.w500,
+                          
                             color: _textTertiary,
                           ),
                         ),
@@ -3381,7 +3362,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
           title,
           style: GoogleFonts.poppins(
             fontSize: 10,
-            fontWeight: FontWeight.w500,
+          
             color: _textTertiary,
           ),
         ),
@@ -3998,7 +3979,7 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                     _selected ?? 'Select...',
                     style: GoogleFonts.poppins(
                       fontSize: 12,
-                      fontWeight: FontWeight.w500,
+                    
                       color: hasValue ? Colors.black : Colors.grey,
                     ),
                   ),
