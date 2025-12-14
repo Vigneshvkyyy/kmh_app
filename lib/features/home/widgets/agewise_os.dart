@@ -11,8 +11,7 @@ import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:kmh_my_app/features/auth/pages/login.dart';
 import 'package:fl_chart/fl_chart.dart';
-
-import '../../../core/services/api_services.dart';
+import 'package:kmh_my_app/core/services/api_services.dart';
 
 // ---------- UTILITY FUNCTIONS ----------
 Map<String, dynamic> convertMapToStringKey(Map<dynamic, dynamic> dynamicMap) {
@@ -123,7 +122,6 @@ class AgeWiseOsData {
 
   String formatCurrency(double value) {
     if (value == 0) return '0';
-    // Format without commas in Indian style
     final formatter = NumberFormat("#,##0.00", "en_US");
     return formatter.format(value);
   }
@@ -348,7 +346,6 @@ class AgeWiseOsApiService {
         for (var item in convertedList) {
           if (item is Map<String, dynamic>) {
             try {
-              // Validate required fields
               if (item['TpaCorpName'] != null &&
                   item['OutStandingAmount'] != null &&
                   item['ContributionRatio'] != null) {
@@ -391,7 +388,6 @@ class AgeWiseOsApiService {
         "Successfully parsed aging analysis data count: ${agingData.length}",
       );
 
-      // Sort by outstanding amount in descending order
       agingData.sort(
         (a, b) => b.outstandingAmount.compareTo(a.outstandingAmount),
       );
@@ -762,7 +758,7 @@ class AgingBucketData {
   double get total => corporateAmount + insuranceAmount;
 }
 
-// ---------- SIMPLE MARQUEE TEXT WIDGET ----------
+// ---------- IMPROVED MARQUEE TEXT WIDGET ----------
 class MarqueeText extends StatefulWidget {
   final String text;
   final TextStyle style;
@@ -788,7 +784,6 @@ class _MarqueeTextState extends State<MarqueeText> {
     super.initState();
     _scrollController = ScrollController();
 
-    // Start scrolling after widget is built
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _startScrolling();
     });
@@ -797,8 +792,8 @@ class _MarqueeTextState extends State<MarqueeText> {
   void _startScrolling() {
     if (!mounted) return;
 
-    // Only scroll if text is long (more than 15 characters)
-    if (widget.text.length < 15) return;
+    // Only scroll if text is long (more than 18 characters) - like "Service..."
+    if (widget.text.length < 18) return;
 
     const Duration interval = Duration(milliseconds: 50);
     const double scrollAmount = 1.0;
@@ -814,18 +809,15 @@ class _MarqueeTextState extends State<MarqueeText> {
         final currentPosition = _scrollController.position.pixels;
 
         if (currentPosition >= maxScroll) {
-          // Reset to start after a brief pause
-          Future.delayed(const Duration(milliseconds: 500), () {
+          Future.delayed(const Duration(milliseconds: 1000), () {
             if (mounted && _scrollController.hasClients) {
               _scrollController.jumpTo(0);
             }
           });
         } else {
-          // Scroll forward
           _scrollController.position.moveTo(currentPosition + scrollAmount);
         }
       } catch (e) {
-        // If there's an error, cancel the timer
         timer.cancel();
       }
     });
@@ -840,24 +832,32 @@ class _MarqueeTextState extends State<MarqueeText> {
 
   @override
   Widget build(BuildContext context) {
+    // Calculate if text needs marquee (like "Service...")
+    bool needsMarquee = widget.text.length > 18;
+
     return Container(
       height: widget.style.fontSize! * 1.5,
-      child: SingleChildScrollView(
-        controller: _scrollController,
-        scrollDirection: Axis.horizontal,
-        physics: const NeverScrollableScrollPhysics(),
-        child: Row(
-          children: [
-            Text(widget.text, style: widget.style, maxLines: 1),
-            // Add duplicate text for seamless scrolling effect
-            if (widget.text.length > 15)
-              Padding(
-                padding: const EdgeInsets.only(left: 30.0),
-                child: Text(widget.text, style: widget.style, maxLines: 1),
+      child: needsMarquee
+          ? SingleChildScrollView(
+              controller: _scrollController,
+              scrollDirection: Axis.horizontal,
+              physics: const NeverScrollableScrollPhysics(),
+              child: Row(
+                children: [
+                  Text(widget.text, style: widget.style, maxLines: 1),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 50.0),
+                    child: Text(widget.text, style: widget.style, maxLines: 1),
+                  ),
+                ],
               ),
-          ],
-        ),
-      ),
+            )
+          : Text(
+              widget.text,
+              style: widget.style,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
     );
   }
 }
@@ -909,42 +909,46 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   AgeWiseOsData? _insuranceData;
   AgeWiseOsData? _totalData;
 
-  // Color scheme with improved UI colors
-  final Color _primaryColor = Colors.deepPurple;
-  final Color _primaryLight = Color(0xFF7E57C2);
-  final Color _backgroundColor = Colors.white;
-  final Color _surfaceColor = Color(0xFFF5F7FA);
+  // IMPROVED Color scheme - Use deep purple minimally
+  final Color _primaryColor = Color(0xFF4A6FA5); // Soft blue as primary
+  final Color _primaryLight = Color(0xFF6B8CBC);
+  final Color _backgroundColor = Color(0xFFF8F9FA);
+  final Color _surfaceColor = Colors.white;
   final Color _textPrimary = Color(0xFF2C3E50);
   final Color _textSecondary = Color(0xFF546E7A);
   final Color _textTertiary = Color(0xFF78909C);
   final Color _borderColor = Color(0xFFE0E0E0);
   final Color _rowEven = Colors.white;
-  final Color _rowOdd = Color(0xFFF8FAFC);
-  final Color _summaryBackground = Color(0xFFEDE7F6);
-  final Color _summaryText = Color(0xFF4527A0);
-  final Color _tableHeaderBg = Color(0xFFF3F4F6);
-  final Color _monthCellBg = Color(0xFFE8EAF6);
-  final Color _selectedColor = Color(0xFF673AB7);
+  final Color _rowOdd = Color(0xFFF5F7FA);
+  final Color _summaryBackground = Color(0xFFE8F5E9);
+  final Color _summaryText = Color(0xFF2E7D32);
+  final Color _tableHeaderBg = Color(0xFFF1F5F9);
+  final Color _monthCellBg = Color(0xFFE3F2FD);
+  final Color _selectedColor = Color(0xFF1976D2);
+
+  // Use deep purple only for specific elements
+  final Color _deepPurpleAccent = Colors.deepPurple;
+  final Color _deepPurpleLight = Colors.deepPurple.shade100;
 
   // Enhanced colors for Top Outstanding Companies section
-  final Color _topCompaniesHeaderBg = Color(0xFFF3F4F6);
-  final Color _topCompaniesHeaderText = Colors.black;
+  final Color _topCompaniesHeaderBg = Color(0xFFF1F5F9);
+  final Color _topCompaniesHeaderText = Color(0xFF2C3E50);
   final Color _topCompaniesCardBg = Colors.white;
-  final Color _topCompaniesBorder = Color(0xFFF1F3F4);
-  final Color _topCompaniesIndexBg = Color(0xFF673AB7);
+  final Color _topCompaniesBorder = Color(0xFFE8EAED);
+  final Color _topCompaniesIndexBg = Color(0xFF4A6FA5);
   final Color _topCompaniesIndexText = Colors.white;
-  final Color _topCompaniesAmount = Color(0xFF4527A0);
+  final Color _topCompaniesAmount = Color(0xFF2E7D32);
   final Color _topCompaniesBillCount = Color(0xFF0288D1);
-  final Color _topCompaniesRatioBg = Color(0xFFE8EAF6);
-  final Color _topCompaniesRatioText = Color(0xFF3949AB);
+  final Color _topCompaniesRatioBg = Color(0xFFE3F2FD);
+  final Color _topCompaniesRatioText = Color(0xFF1565C0);
 
-  // Pie chart colors with improved palette
+  // Pie chart colors
   final List<Color> _pieChartColors = [
-    Color(0xFF2196F3), // Blue
-    Color(0xFF4CAF50), // Green
-    Color(0xFFFF9800), // Orange
-    Color(0xFF9C27B0), // Purple
-    Color(0xFFF44336), // Red
+    Color(0xFF4A6FA5),
+    Color(0xFF2E7D32),
+    Color(0xFFF57C00),
+    Color(0xFF7B1FA2), // Deep purple for one segment
+    Color(0xFFD32F2F),
   ];
 
   // Mapping for age ranges to osPeriod values
@@ -955,6 +959,18 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     '91 - 120': '4',
     '121 & Above': '5',
   };
+
+  // Key Statistics variables
+  double _totalOutstanding = 0.0;
+  double _corporateOutstanding = 0.0;
+  double _insuranceOutstanding = 0.0;
+  double _onAccountAmount = 0.0;
+  double _netOsAmount = 0.0;
+  int _totalCompanies = 0;
+  int _totalBills = 0;
+
+  // Pie chart age bucket data
+  List<AgingBucketData> _agingBuckets = [];
 
   @override
   void initState() {
@@ -1028,13 +1044,23 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   // -------------------- Data Loading Methods --------------------
   void _loadAllData() {
     print("Loading data for location: $selectedLocation");
+    print("Location code: ${locationCodes[selectedLocation]}");
 
     setState(() {
       _corporateData = null;
       _insuranceData = null;
       _totalData = null;
       _isLoading = true;
+      _totalOutstanding = 0.0;
+      _corporateOutstanding = 0.0;
+      _insuranceOutstanding = 0.0;
+      _onAccountAmount = 0.0;
+      _netOsAmount = 0.0;
+      _totalCompanies = 0;
+      _totalBills = 0;
+      _agingBuckets = [];
 
+      // FIXED: Load both data sources for the selected location
       _futureData = _fetchAgeWiseOsData();
       _futureAgingAnalysisData = _fetchAgingAnalysisData(_selectedOsPeriod);
     });
@@ -1044,6 +1070,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     setState(() {
       _selectedOsPeriod = osPeriod;
       _selectedAgeRange = ageRange;
+      // FIXED: Use selected location for aging analysis
       _futureAgingAnalysisData = _fetchAgingAnalysisData(osPeriod);
     });
 
@@ -1069,10 +1096,12 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   Future<List<AgingAnalysisData>> _fetchAgingAnalysisData(
     String osPeriod,
   ) async {
-    print("Fetching AgingAnalysisData with osPeriod: $osPeriod");
+    print(
+      "Fetching AgingAnalysisData with osPeriod: $osPeriod for location: ${locationCodes[selectedLocation]}",
+    );
     try {
       final data = await AgeWiseOsApiService.getAgingAnalysisData(
-        locationCodes[selectedLocation]!,
+        locationCodes[selectedLocation]!, // FIXED: Use selected location
         osPeriod,
       );
       return data;
@@ -1085,7 +1114,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   List<AgeWiseOsData> _handleApiError(dynamic error) {
     final errorString = error.toString();
 
-    // Check for app token expiration
     if (errorString.contains('APP_TOKEN_EXPIRED') ||
         errorString.toLowerCase().contains('invalid application token') ||
         errorString.toLowerCase().contains('app token') ||
@@ -1097,9 +1125,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           _apiResponse = 'Application token expired. Please update the app.';
         });
       }
-    }
-    // Check for user session expiration
-    else if (errorString.contains('401') ||
+    } else if (errorString.contains('401') ||
         errorString.contains('Unauthorized') ||
         errorString.toLowerCase().contains('session') ||
         errorString.toLowerCase().contains('token expired')) {
@@ -1112,9 +1138,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         });
       }
       _startLogoutCountdown();
-    }
-    // Check for network connectivity issues
-    else if (errorString.toLowerCase().contains('socket') ||
+    } else if (errorString.toLowerCase().contains('socket') ||
         errorString.toLowerCase().contains('connection') ||
         errorString.toLowerCase().contains('network')) {
       if (mounted) {
@@ -1124,9 +1148,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           _apiResponse = 'No internet connection.';
         });
       }
-    }
-    // Handle server errors
-    else if (errorString.contains('500') ||
+    } else if (errorString.contains('500') ||
         errorString.contains('Internal Server Error')) {
       if (mounted) {
         setState(() {
@@ -1134,9 +1156,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           _apiResponse = 'Server error. Please try again later.';
         });
       }
-    }
-    // Handle other API errors
-    else {
+    } else {
       if (mounted) {
         setState(() {
           _isLoading = false;
@@ -1185,6 +1205,58 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     _loadAllData();
   }
 
+  // -------------------- Calculate Key Statistics --------------------
+  void _calculateKeyStatistics(
+    AgeWiseOsData corporate,
+    AgeWiseOsData insurance,
+    AgeWiseOsData total,
+  ) {
+    _totalOutstanding = total.totalOs;
+    _corporateOutstanding = corporate.totalOs;
+    _insuranceOutstanding = insurance.totalOs;
+    _onAccountAmount = total.onAccount;
+    _netOsAmount = total.netOs;
+
+    // Calculate aging buckets for pie chart bottom data
+    _agingBuckets = [
+      AgingBucketData(
+        ageRange: '0-30 Days',
+        corporateAmount: corporate.below30,
+        insuranceAmount: insurance.below30,
+        totalAmount: total.below30,
+      ),
+      AgingBucketData(
+        ageRange: '31-60 Days',
+        corporateAmount: corporate.below60,
+        insuranceAmount: insurance.below60,
+        totalAmount: total.below60,
+      ),
+      AgingBucketData(
+        ageRange: '61-90 Days',
+        corporateAmount: corporate.below90,
+        insuranceAmount: insurance.below90,
+        totalAmount: total.below90,
+      ),
+      AgingBucketData(
+        ageRange: '91-120 Days',
+        corporateAmount: corporate.below120,
+        insuranceAmount: insurance.below120,
+        totalAmount: total.below120,
+      ),
+      AgingBucketData(
+        ageRange: '121+ Days',
+        corporateAmount: corporate.above120,
+        insuranceAmount: insurance.above120,
+        totalAmount: total.above120,
+      ),
+    ];
+  }
+
+  void _updateAgingAnalysisStats(List<AgingAnalysisData> agingData) {
+    _totalCompanies = agingData.length;
+    _totalBills = agingData.fold(0, (sum, item) => sum + item.billCount);
+  }
+
   // -------------------- UI Methods --------------------
   void _showFilterDialog(BuildContext context) {
     String tempSelectedLocation = selectedLocation;
@@ -1217,7 +1289,11 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.filter_alt, color: _primaryColor, size: 22),
+                        Icon(
+                          Icons.filter_alt,
+                          color: _deepPurpleAccent,
+                          size: 22,
+                        ), // Deep purple icon
                         const SizedBox(width: 10),
                         Text(
                           'Filter Location',
@@ -1233,13 +1309,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          'Select Location:',
-                          style: GoogleFonts.poppins(
-                            fontSize: 13,
-                            color: _textSecondary,
-                          ),
-                        ),
+                      
                         const SizedBox(height: 8),
                         AnimatedFancyDropdown(
                           key: locationDropdownKey,
@@ -1282,20 +1352,21 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         Expanded(
                           child: ElevatedButton(
                             onPressed: () {
+                              Navigator.of(context).pop();
                               setState(() {
                                 selectedLocation = tempSelectedLocation;
                               });
-                              Navigator.of(context).pop();
-                              _refreshData();
+                              _refreshData(); // FIXED: This will reload data for new location
                             },
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: _primaryColor,
+                              backgroundColor:
+                                  _deepPurpleAccent, // Deep purple button
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               elevation: 3,
-                              shadowColor: _primaryColor.withOpacity(0.3),
+                              shadowColor: _deepPurpleAccent.withOpacity(0.3),
                             ),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(vertical: 14),
@@ -1323,42 +1394,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
   // -------------------- Pie Chart Section --------------------
   Widget _buildPieChartSection(AgeWiseOsData totalData) {
-    // Create aging bucket data for pie chart
-    List<AgingBucketData> agingBuckets = [
-      AgingBucketData(
-        ageRange: '0-30 Days',
-        corporateAmount: _corporateData?.below30 ?? 0,
-        insuranceAmount: _insuranceData?.below30 ?? 0,
-        totalAmount: totalData.below30,
-      ),
-      AgingBucketData(
-        ageRange: '31-60 Days',
-        corporateAmount: _corporateData?.below60 ?? 0,
-        insuranceAmount: _insuranceData?.below60 ?? 0,
-        totalAmount: totalData.below60,
-      ),
-      AgingBucketData(
-        ageRange: '61-90 Days',
-        corporateAmount: _corporateData?.below90 ?? 0,
-        insuranceAmount: _insuranceData?.below90 ?? 0,
-        totalAmount: totalData.below90,
-      ),
-      AgingBucketData(
-        ageRange: '91-120 Days',
-        corporateAmount: _corporateData?.below120 ?? 0,
-        insuranceAmount: _insuranceData?.below120 ?? 0,
-        totalAmount: totalData.below120,
-      ),
-      AgingBucketData(
-        ageRange: '121+ Days',
-        corporateAmount: _corporateData?.above120 ?? 0,
-        insuranceAmount: _insuranceData?.above120 ?? 0,
-        totalAmount: totalData.above120,
-      ),
-    ];
-
-    // Calculate total for percentages
-    final double totalAmount = agingBuckets.fold(
+    final double totalAmount = _agingBuckets.fold(
       0,
       (sum, bucket) => sum + bucket.totalAmount,
     );
@@ -1368,22 +1404,26 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
       padding: const EdgeInsets.all(24),
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       decoration: BoxDecoration(
-        color: _backgroundColor,
+        color: _surfaceColor,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
-        border: Border.all(color: _borderColor.withOpacity(0.5), width: 1),
+        border: Border.all(color: _borderColor, width: 1),
       ),
       child: Column(
         children: [
           Row(
             children: [
-              Icon(Icons.pie_chart, color: _primaryColor, size: 22),
+              Icon(
+                Icons.pie_chart,
+                color: _deepPurpleAccent,
+                size: 22,
+              ), // Deep purple icon
               const SizedBox(width: 10),
               Text(
                 'AgeWise OS Analysis',
@@ -1401,7 +1441,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             child: Stack(
               alignment: Alignment.center,
               children: [
-                // Pie chart
                 SizedBox(
                   height: 200,
                   width: 200,
@@ -1410,12 +1449,11 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                           PieChartData(
                             sectionsSpace: 1,
                             centerSpaceRadius: 75,
-                            sections: agingBuckets.asMap().entries.map((entry) {
+                            sections: _agingBuckets.asMap().entries.map((
+                              entry,
+                            ) {
                               final index = entry.key;
                               final bucket = entry.value;
-                              final percentage = totalAmount > 0
-                                  ? (bucket.totalAmount / totalAmount * 100)
-                                  : 0;
 
                               return PieChartSectionData(
                                 color:
@@ -1455,7 +1493,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         ),
                 ),
 
-                // Center text
                 Positioned(
                   bottom: 70,
                   child: Column(
@@ -1475,7 +1512,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         style: GoogleFonts.poppins(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
-                          color: _primaryColor,
+                          color: _deepPurpleAccent, // Deep purple for total
                         ),
                       ),
                     ],
@@ -1485,76 +1522,256 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             ),
           ),
           const SizedBox(height: 24),
-          // Legend
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            alignment: WrapAlignment.center,
-            children: agingBuckets.asMap().entries.map((entry) {
-              final index = entry.key;
-              final bucket = entry.value;
-              final percentage = totalAmount > 0
-                  ? (bucket.totalAmount / totalAmount * 100)
-                  : 0;
+          // Pie Chart Bottom Data - Age Bucket Details
+          _buildAgeBucketDetails(),
+        ],
+      ),
+    );
+  }
 
-              return _buildLegendItem(
-                _pieChartColors[index % _pieChartColors.length],
-                bucket.ageRange,
-                '${_formatCompactCurrency(bucket.totalAmount)}',
-                '${percentage.toStringAsFixed(1)}%',
-              );
-            }).toList(),
+  Widget _buildAgeBucketDetails() {
+    final double totalAmount = _agingBuckets.fold(
+      0,
+      (sum, bucket) => sum + bucket.totalAmount,
+    );
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: _deepPurpleLight.withOpacity(
+          0.1,
+        ), // Light deep purple background
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: _deepPurpleLight, width: 1),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.timeline, color: _deepPurpleAccent, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                'Age Bucket Details',
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: _deepPurpleAccent, // Deep purple text
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ..._agingBuckets.asMap().entries.map((entry) {
+            final index = entry.key;
+            final bucket = entry.value;
+            final percentage = totalAmount > 0
+                ? (bucket.totalAmount / totalAmount * 100)
+                : 0;
+
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: _pieChartColors[index % _pieChartColors.length],
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      bucket.ageRange,
+                      style: GoogleFonts.poppins(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: _textPrimary,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    _formatCurrency(bucket.totalAmount),
+                    style: GoogleFonts.poppins(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: _textPrimary,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _deepPurpleLight.withOpacity(0.2),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      '${percentage.toStringAsFixed(1)}%',
+                      style: GoogleFonts.poppins(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: _deepPurpleAccent,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }).toList(),
+        ],
+      ),
+    );
+  }
+
+  // -------------------- Key Statistics Section --------------------
+  Widget _buildKeyStatisticsSection() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(20),
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: _surfaceColor,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+        border: Border.all(color: _borderColor, width: 1),
+      ),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.analytics,
+                color: _deepPurpleAccent,
+                size: 22,
+              ), // Deep purple icon
+              const SizedBox(width: 10),
+              Text(
+                'Key Statistics',
+                style: GoogleFonts.poppins(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: _textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: _borderColor),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 8),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    _buildStatItem(
+                      'Total OS',
+                      '${_formatCompactCurrency(_totalOutstanding)}',
+                      _deepPurpleAccent, // Deep purple for total
+                    ),
+                    _buildStatItem(
+                      'Corporate OS',
+                      '${_formatCompactCurrency(_corporateOutstanding)}',
+                      Color(0xFF2E7D32),
+                    ),
+                    _buildStatItem(
+                      'Insurance OS',
+                      '${_formatCompactCurrency(_insuranceOutstanding)}',
+                      Color(0xFF0288D1),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Divider(color: _borderColor, height: 1),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'On Account',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            color: _textSecondary,
+                          ),
+                        ),
+                        Text(
+                          _formatCurrency(_onAccountAmount),
+                          style: GoogleFonts.poppins(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.black,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Text(
+                          'Net OS',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            color: _textSecondary,
+                          ),
+                        ),
+                        Text(
+                          _formatCurrency(_netOsAmount),
+                          style: GoogleFonts.poppins(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.black,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+               
+              ],
+            ),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildLegendItem(
-    Color color,
-    String title,
-    String value,
-    String percentage,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.08),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withOpacity(0.2), width: 1),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 14,
-            height: 14,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+  Widget _buildStatItem(String title, String value, Color color) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: GoogleFonts.poppins(
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+            color: color,
           ),
-          const SizedBox(width: 10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: GoogleFonts.poppins(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  color: _textSecondary,
-                ),
-              ),
-              Text(
-                '$value ($percentage)',
-                style: GoogleFonts.poppins(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: color,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          title,
+          style: GoogleFonts.poppins(fontSize: 11, color: _textTertiary),
+        ),
+      ],
     );
   }
 
@@ -1578,29 +1795,27 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           return _buildAgingAnalysisEmpty();
         }
 
+        // Update stats
+        _updateAgingAnalysisStats(agingData);
+
         return Container(
           width: double.infinity,
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(18),
                 decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [_primaryColor, _primaryLight],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  color: _deepPurpleAccent, // Deep purple header
                   borderRadius: const BorderRadius.only(
                     topLeft: Radius.circular(16),
                     topRight: Radius.circular(16),
                   ),
                   boxShadow: [
                     BoxShadow(
-                      color: _primaryColor.withOpacity(0.3),
+                      color: _deepPurpleAccent.withOpacity(0.2),
                       blurRadius: 8,
                       offset: const Offset(0, 4),
                     ),
@@ -1651,9 +1866,9 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                     borderRadius: BorderRadius.circular(6),
                                   ),
                                   child: Text(
-                                    'Period: $_selectedAgeRange',
+                                    'Period: $_selectedAgeRange | Location: $selectedLocation',
                                     style: GoogleFonts.poppins(
-                                      fontSize: 11,
+                                      fontSize: 8,
                                       fontWeight: FontWeight.w600,
                                       color: Colors.white,
                                     ),
@@ -1686,7 +1901,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         style: GoogleFonts.poppins(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
-                          color: _primaryColor,
+                          color: _deepPurpleAccent,
                         ),
                       ),
                     ),
@@ -1694,7 +1909,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 ),
               ),
 
-              // Companies List
               Container(
                 decoration: BoxDecoration(
                   color: _topCompaniesCardBg,
@@ -1737,24 +1951,12 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Index
                           Container(
                             width: 32,
                             height: 32,
                             decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [_topCompaniesIndexBg, _primaryLight],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
+                              color: _deepPurpleAccent, // Deep purple index bg
                               borderRadius: BorderRadius.circular(8),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: _topCompaniesIndexBg.withOpacity(0.3),
-                                  blurRadius: 3,
-                                  offset: const Offset(0, 1),
-                                ),
-                              ],
                             ),
                             child: Center(
                               child: Text(
@@ -1762,14 +1964,13 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                 style: GoogleFonts.poppins(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w900,
-                                  color: _topCompaniesIndexText,
+                                  color: Colors.white,
                                 ),
                               ),
                             ),
                           ),
                           const SizedBox(width: 12),
 
-                          // Company Name with Marquee
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1841,28 +2042,16 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                             ),
                           ),
 
-                          // Contribution Ratio
                           Container(
                             width: 48,
                             height: 36,
                             decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [_topCompaniesRatioBg, Colors.white],
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                              ),
+                              color: _topCompaniesRatioBg,
                               borderRadius: BorderRadius.circular(8),
                               border: Border.all(
                                 color: _topCompaniesRatioBg.withOpacity(0.5),
                                 width: 1.5,
                               ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.05),
-                                  blurRadius: 2,
-                                  offset: const Offset(0, 1),
-                                ),
-                              ],
                             ),
                             child: Center(
                               child: Column(
@@ -1922,11 +2111,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             width: double.infinity,
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [_primaryColor, _primaryLight],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
+              color: _deepPurpleAccent,
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(16),
                 topRight: Radius.circular(16),
@@ -1977,9 +2162,9 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                'Period: $_selectedAgeRange',
+                                'Period: $_selectedAgeRange | Location: $selectedLocation',
                                 style: GoogleFonts.poppins(
-                                  fontSize: 11,
+                                  fontSize: 8,
                                   fontWeight: FontWeight.w600,
                                   color: Colors.white,
                                 ),
@@ -2005,7 +2190,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                     style: GoogleFonts.poppins(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
-                      color: _primaryColor,
+                      color: _deepPurpleAccent,
                     ),
                   ),
                 ),
@@ -2153,11 +2338,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             width: double.infinity,
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [_primaryColor, _primaryLight],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
+              color: _deepPurpleAccent,
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(16),
                 topRight: Radius.circular(16),
@@ -2208,9 +2389,9 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
-                                'Period: $_selectedAgeRange',
+                                'Period: $_selectedAgeRange | Location: $selectedLocation',
                                 style: GoogleFonts.poppins(
-                                  fontSize: 11,
+                                  fontSize: 8,
                                   fontWeight: FontWeight.w600,
                                   color: Colors.white,
                                 ),
@@ -2236,7 +2417,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                     style: GoogleFonts.poppins(
                       fontSize: 14,
                       fontWeight: FontWeight.w800,
-                      color: _primaryColor,
+                      color: _deepPurpleAccent,
                     ),
                   ),
                 ),
@@ -2263,7 +2444,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Try selecting a different age range',
+                  'Try selecting a different age range or location',
                   style: TextStyle(fontSize: 12, color: _textTertiary),
                 ),
               ],
@@ -2276,7 +2457,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
   String _formatCurrency(double value) {
     if (value == 0) return '0';
-    // Use standard US formatting without Indian style commas
     final formatter = NumberFormat("#,##0.00", "en_US");
     return formatter.format(value);
   }
@@ -2303,9 +2483,9 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         return true;
       },
       child: Scaffold(
-        backgroundColor: _surfaceColor,
+        backgroundColor: _backgroundColor,
         appBar: AppBar(
-          backgroundColor: _backgroundColor,
+          backgroundColor: _surfaceColor,
           foregroundColor: _textPrimary,
           centerTitle: true,
           elevation: 1,
@@ -2323,12 +2503,12 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             icon: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: _primaryColor.withOpacity(0.1),
+                color: _deepPurpleLight, // Light deep purple
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 Icons.arrow_back_ios_new_rounded,
-                color: _primaryColor,
+                color: _deepPurpleAccent, // Deep purple icon
                 size: 18,
               ),
             ),
@@ -2349,13 +2529,13 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: _primaryColor.withOpacity(0.1),
+                      color: _deepPurpleLight, // Light deep purple
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
                       Icons.filter_list_rounded,
                       size: 20,
-                      color: _primaryColor,
+                      color: _deepPurpleAccent, // Deep purple icon
                     ),
                   ),
                 ),
@@ -2435,16 +2615,17 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                     ),
                   );
 
+                  // Calculate key statistics
+                  _calculateKeyStatistics(
+                    corporateData,
+                    insuranceData,
+                    totalData,
+                  );
+
                   // Store data for pie chart
-                  if (mounted) {
-                    WidgetsBinding.instance.addPostFrameCallback((_) {
-                      setState(() {
-                        _corporateData = corporateData;
-                        _insuranceData = insuranceData;
-                        _totalData = totalData;
-                      });
-                    });
-                  }
+                  _corporateData = corporateData;
+                  _insuranceData = insuranceData;
+                  _totalData = totalData;
 
                   return _buildContentUI(
                     corporateData,
@@ -2465,11 +2646,11 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           Container(
             padding: const EdgeInsets.all(30),
             decoration: BoxDecoration(
-              color: _backgroundColor,
+              color: _surfaceColor,
               borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
-                  color: _primaryColor.withOpacity(0.15),
+                  color: _deepPurpleAccent.withOpacity(0.15),
                   blurRadius: 15,
                   offset: const Offset(0, 6),
                 ),
@@ -2479,8 +2660,8 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const CircularProgressIndicator(
-                  color: Colors.deepPurple,
+                CircularProgressIndicator(
+                  color: _deepPurpleAccent, // Deep purple progress
                   strokeWidth: 3.5,
                 ),
                 const SizedBox(height: 20),
@@ -2489,10 +2670,9 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   style: GoogleFonts.poppins(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: _primaryColor,
+                    color: _deepPurpleAccent, // Deep purple text
                   ),
                 ),
-                
               ],
             ),
           ),
@@ -2509,7 +2689,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           child: Container(
             padding: const EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color: _backgroundColor,
+              color: _surfaceColor,
               borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
@@ -2555,7 +2735,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 ElevatedButton(
                   onPressed: _refreshData,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _primaryColor,
+                    backgroundColor: _deepPurpleAccent, // Deep purple button
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 32,
@@ -2590,7 +2770,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           child: Container(
             padding: const EdgeInsets.all(28),
             decoration: BoxDecoration(
-              color: _backgroundColor,
+              color: _surfaceColor,
               borderRadius: BorderRadius.circular(20),
               boxShadow: [
                 BoxShadow(
@@ -2631,7 +2811,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 ElevatedButton(
                   onPressed: _refreshData,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _primaryColor,
+                    backgroundColor: _deepPurpleAccent, // Deep purple button
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 32,
@@ -2673,14 +2853,17 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             margin: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [_primaryColor, Color(0xFF7B1FA2)],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
+                colors: [
+                  _deepPurpleAccent,
+                  Colors.deepPurple.shade700,
+                ], // Deep purple gradient
               ),
               borderRadius: BorderRadius.circular(18),
               boxShadow: [
                 BoxShadow(
-                  color: _primaryColor.withOpacity(0.3),
+                  color: _deepPurpleAccent.withOpacity(0.3),
                   blurRadius: 15,
                   offset: const Offset(0, 6),
                 ),
@@ -2738,12 +2921,17 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
           const SizedBox(height: 20),
 
-          // TABLE SECTION - WIDER TABLE FOR FULL AMOUNTS
+          // KEY STATISTICS SECTION
+          _buildKeyStatisticsSection(),
+
+          const SizedBox(height: 20),
+
+          // TABLE SECTION
           _buildTableWithBlueContainer(corporate, insurance, total),
 
           const SizedBox(height: 24),
 
-          // AGING ANALYSIS SECTION - IMPROVED UI
+          // AGING ANALYSIS SECTION
           _buildAgingAnalysisSection(),
 
           const SizedBox(height: 50),
@@ -2771,7 +2959,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
 
     final double screenWidth = MediaQuery.of(context).size.width;
     final double ageColumnWidth = screenWidth * 0.35;
-    // Increased column width to show full amounts
     final double dataColumnWidth = 130.0;
     final double headerRowHeight = 54.0;
     final double dataRowHeight = 54.0;
@@ -2779,13 +2966,13 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       decoration: BoxDecoration(
-        color: _backgroundColor,
+        color: _surfaceColor,
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
         border: Border.all(color: _borderColor, width: 1),
@@ -2921,13 +3108,15 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: isSelected
-                                            ? _monthCellBg
+                                            ? _deepPurpleLight // Light deep purple for selected
                                             : Colors.transparent,
                                         borderRadius: BorderRadius.circular(8),
                                         border: Border.all(
                                           color: isSelected
-                                              ? _selectedColor
-                                              : _selectedColor.withOpacity(0.3),
+                                              ? _deepPurpleAccent // Deep purple border
+                                              : _deepPurpleAccent.withOpacity(
+                                                  0.3,
+                                                ),
                                           width: isSelected ? 2 : 1.5,
                                         ),
                                       ),
@@ -2938,7 +3127,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                           fontWeight: FontWeight.w700,
                                           fontSize: 11,
                                           color: isSelected
-                                              ? _selectedColor
+                                              ? _deepPurpleAccent // Deep purple text
                                               : _textPrimary,
                                         ),
                                       ),
@@ -2954,7 +3143,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             ),
           ),
 
-          // SCROLLABLE DATA COLUMNS - WIDER
+          // SCROLLABLE DATA COLUMNS
           Expanded(
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -3211,7 +3400,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             ElevatedButton(
               onPressed: _refreshData,
               style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryColor,
+                backgroundColor: _deepPurpleAccent, // Deep purple button
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 32,
@@ -3221,7 +3410,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   borderRadius: BorderRadius.circular(12),
                 ),
                 elevation: 3,
-                shadowColor: _primaryColor.withOpacity(0.3),
+                shadowColor: _deepPurpleAccent.withOpacity(0.3),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
