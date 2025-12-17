@@ -52,7 +52,12 @@ class _BilledPageState extends State<BilledPage> {
   ];
 
   // Location mapping
-  final Map<String, String> locationCodes = {"Pallikaranai": "300300"};
+  final Map<String, String> locationCodes = {
+    "Pallikaranai": "300300",
+    "Adyar": "200300",
+    "Medavakkam": "500500",
+    "Siruseri": "900900",
+  };
 
   // Filter dialog variables
   final String _tempSelectedLocation = "Pallikaranai";
@@ -704,9 +709,11 @@ class _BilledPageState extends State<BilledPage> {
     String tempSelectedYear = selectedYear;
     int tempSelectedIndex = selectedIndex;
 
-    final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
-    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
-        GlobalKey();
+    // Create a list of dropdown keys to manage multiple dropdowns
+    List<GlobalKey<ImprovedDropdownState>> dropdownKeys = [
+      GlobalKey<ImprovedDropdownState>(),
+      GlobalKey<ImprovedDropdownState>(),
+    ];
 
     showDialog(
       context: context,
@@ -717,72 +724,61 @@ class _BilledPageState extends State<BilledPage> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: MediaQuery.of(context).size.width * 0.05,
+              vertical: MediaQuery.of(context).size.height * 0.05,
+            ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.33,
-                minHeight: 180,
+                maxHeight: MediaQuery.of(context).size.height * 0.5,
+                minHeight: 320,
                 minWidth: MediaQuery.of(context).size.width * 0.9,
                 maxWidth: MediaQuery.of(context).size.width * 0.9,
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Filter',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Filter Header with Icon
+                      Row(
                         children: [
-                          const Text(
-                            'Location',
-                            style: TextStyle(
-                              fontWeight: FontWeight.w500,
-                              color: Colors.black87,
-                              fontSize: 12,
-                            ),
+                          Icon(
+                            Icons.filter_alt,
+                            color: _primaryColor,
+                            size: 22,
                           ),
-                          const SizedBox(height: 6),
-                          AnimatedFancyDropdown(
-                            key: locationDropdownKey,
-                            selectedValue: tempSelectedLocation,
-                            items: locationCodes.keys.toList(),
-                            onChanged: (value) =>
-                                setState(() => tempSelectedLocation = value),
-                            isExpanded: false,
-                            onExpand: () =>
-                                yearDropdownKey.currentState?.collapse(),
-                            otherDropdownKeys: [yearDropdownKey],
-                            maxDropdownHeight: 120,
+                          const SizedBox(width: 10),
+                          Text(
+                            'Filter Options',
+                            style: GoogleFonts.poppins(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: _textPrimary,
+                            ),
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
+                      const SizedBox(height: 20),
+
+                      // Year Selection
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Year',
-                            style: TextStyle(
+                            style: GoogleFonts.poppins(
                               fontWeight: FontWeight.w500,
-                              color: Colors.black87,
+                              color: Colors.grey.shade700, // Grey color
                               fontSize: 12,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          AnimatedFancyDropdown(
-                            key: yearDropdownKey,
+                          const SizedBox(height: 8),
+                          ImprovedDropdown(
+                            key: dropdownKeys[0],
                             selectedValue: tempSelectedYear,
                             items: years,
                             onChanged: (value) {
@@ -794,85 +790,102 @@ class _BilledPageState extends State<BilledPage> {
                                 });
                               }
                             },
-                            isExpanded: false,
-                            onExpand: () =>
-                                locationDropdownKey.currentState?.collapse(),
-                            otherDropdownKeys: [locationDropdownKey],
-                            maxDropdownHeight: 120,
+                            otherDropdownKeys: dropdownKeys,
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: _primaryColor,
-                              side: BorderSide(
-                                color: _primaryColor.withOpacity(0.5),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            child: Text(
-                              'Close',
-                              style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
+                      const SizedBox(height: 16),
+
+                      // Location Selection
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Location',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey.shade700, // Grey color
+                              fontSize: 12,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () {
-                              _safeSetState(() {
-                                selectedLocation = tempSelectedLocation;
-                                selectedYear = tempSelectedYear;
-                                selectedIndex = tempSelectedIndex;
-                              });
-                              Navigator.of(context).pop();
-                              _fetchFinancialData();
-                            },
-                            style: ElevatedButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              elevation: 3,
-                              shadowColor: _primaryColor.withOpacity(0.2),
-                            ),
-                            child: Ink(
-                              decoration: BoxDecoration(
-                                color: _primaryColor,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Container(
-                                alignment: Alignment.center,
+                          const SizedBox(height: 8),
+                          ImprovedDropdown(
+                            key: dropdownKeys[1],
+                            selectedValue: tempSelectedLocation,
+                            items: locationCodes.keys.toList(),
+                            onChanged: (value) =>
+                                setState(() => tempSelectedLocation = value),
+                            otherDropdownKeys: dropdownKeys,
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      // Buttons
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _primaryColor,
+                                side: BorderSide(
+                                  color: _primaryColor.withOpacity(0.5),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
                                 padding: const EdgeInsets.symmetric(
-                                  vertical: 10,
+                                  vertical: 12,
                                 ),
-                                child: Text(
-                                  'Apply',
-                                  style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                  ),
+                              ),
+                              child: Text(
+                                'Close',
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () {
+                                _safeSetState(() {
+                                  selectedLocation = tempSelectedLocation;
+                                  selectedYear = tempSelectedYear;
+                                  selectedIndex = tempSelectedIndex;
+                                });
+                                Navigator.of(context).pop();
+                                _fetchFinancialData();
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _primaryColor,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                elevation: 3,
+                              ),
+                              child: Text(
+                                'Apply',
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8), // Extra padding at bottom
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1300,12 +1313,37 @@ class _BilledPageState extends State<BilledPage> {
                         color: _headerTextColor,
                       ),
                     ),
-                    Text(
-                      selectedLocation,
-                      style: GoogleFonts.poppins(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w500,
-                        color: _headerTextColor,
+                    // Clickable Location Button in horizontal view
+                    GestureDetector(
+                      onTap: () => _showFilterDialog(context),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              selectedLocation,
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: _headerTextColor,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.arrow_drop_down,
+                              size: 18,
+                              color: _headerTextColor,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ],
@@ -1588,21 +1626,36 @@ class _BilledPageState extends State<BilledPage> {
                   ),
                 ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  selectedLocation,
-                  style: GoogleFonts.poppins(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
+              // Clickable Location Button
+              GestureDetector(
+                onTap: () => _showFilterDialog(context),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        selectedLocation,
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.arrow_drop_down,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1997,128 +2050,177 @@ class _BilledPageState extends State<BilledPage> {
   }
 }
 
-// ====================== ANIMATED FANCY DROPDOWN ======================
-class AnimatedFancyDropdown extends StatefulWidget {
+// ====================== IMPROVED DROPDOWN WIDGET ======================
+class ImprovedDropdown extends StatefulWidget {
   final String? selectedValue;
   final List<String> items;
   final Function(String) onChanged;
-  final String? errorText;
-  final bool isExpanded;
-  final VoidCallback onExpand;
-  final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
-  final double maxDropdownHeight;
+  final List<GlobalKey<ImprovedDropdownState>> otherDropdownKeys;
 
-  const AnimatedFancyDropdown({
-    super.key,
+  const ImprovedDropdown({
+    Key? key,
     required this.selectedValue,
     required this.items,
     required this.onChanged,
-    required this.isExpanded,
-    required this.onExpand,
-    this.errorText,
-    this.otherDropdownKeys = const [],
-    this.maxDropdownHeight = 150,
-  });
+    required this.otherDropdownKeys,
+  }) : super(key: key);
 
   @override
-  State<AnimatedFancyDropdown> createState() => _AnimatedFancyDropdownState();
+  ImprovedDropdownState createState() => ImprovedDropdownState();
 }
 
-class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _expandAnimation;
-  late Animation<double> _opacityAnimation;
-
-  String? _selected;
+class ImprovedDropdownState extends State<ImprovedDropdown> {
   bool _isExpanded = false;
   OverlayEntry? _overlayEntry;
-  final LayerLink _layerLink = LayerLink();
+  final GlobalKey _buttonKey = GlobalKey();
+  final ScrollController _scrollController = ScrollController();
 
   @override
   void initState() {
     super.initState();
-    _selected = widget.selectedValue;
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 250),
-    );
-
-    _expandAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
-      ),
-    );
+    // Add this dropdown to the list of other dropdowns
+    widget.otherDropdownKeys.add(GlobalKey<ImprovedDropdownState>());
   }
 
   @override
-  void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selectedValue != oldWidget.selectedValue) {
-      _selected = widget.selectedValue;
-    }
+  void dispose() {
+    _removeOverlay();
+    _scrollController.dispose();
+    widget.otherDropdownKeys.removeWhere((key) => key == widget.key);
+    super.dispose();
   }
 
-  void _handleTap() {
+  void _toggleDropdown() {
     setState(() {
       _isExpanded = !_isExpanded;
       if (_isExpanded) {
         _showOverlay();
-        _controller.forward();
-        widget.onExpand();
+        // Close all other dropdowns
         for (var key in widget.otherDropdownKeys) {
-          key.currentState?.collapse();
+          if (key.currentState != null && key != widget.key) {
+            key.currentState!._closeDropdown();
+          }
         }
       } else {
         _removeOverlay();
-        _controller.reverse();
       }
     });
   }
 
+  void _closeDropdown() {
+    if (_isExpanded) {
+      setState(() {
+        _isExpanded = false;
+        _removeOverlay();
+      });
+    }
+  }
+
   void _showOverlay() {
-    final overlay = Overlay.of(context);
-    final renderBox = context.findRenderObject() as RenderBox;
-    final size = renderBox.size;
+    final renderBox =
+        _buttonKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
+
     final offset = renderBox.localToGlobal(Offset.zero);
+    final size = renderBox.size;
 
     _overlayEntry = OverlayEntry(
       builder: (context) => GestureDetector(
         behavior: HitTestBehavior.translucent,
-        onTap: () => collapse(),
-        child: Container(
-          color: Colors.transparent,
-          width: MediaQuery.of(context).size.width,
-          height: MediaQuery.of(context).size.height,
-          child: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                child: CompositedTransformFollower(
-                  link: _layerLink,
-                  showWhenUnlinked: false,
-                  offset: Offset(0, size.height + 3),
-                  child: Material(
-                    elevation: 6,
+        onTap: _closeDropdown,
+        child: Stack(
+          children: [
+            Positioned(
+              left: offset.dx,
+              top: offset.dy + size.height + 4,
+              width: size.width,
+              child: Material(
+                elevation: 8,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(context).size.height * 0.3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
                     borderRadius: BorderRadius.circular(12),
-                    child: _buildDropdownItems(),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.1),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Scrollbar(
+                    controller: _scrollController,
+                    thumbVisibility: true,
+                    interactive: true,
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: widget.items.map((item) {
+                          final isSelected = item == widget.selectedValue;
+                          return Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () {
+                                widget.onChanged(item);
+                                _closeDropdown();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? Colors.deepPurple.withOpacity(0.1)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        item,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 14,
+                                          fontWeight: isSelected
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                          color: isSelected
+                                              ? Colors.deepPurple
+                                              : Colors.black87,
+                                        ),
+                                      ),
+                                    ),
+                                    if (isSelected)
+                                      Icon(
+                                        Icons.check,
+                                        size: 16,
+                                        color: Colors.deepPurple,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
 
-    overlay.insert(_overlayEntry!);
+    Overlay.of(context).insert(_overlayEntry!);
   }
 
   void _removeOverlay() {
@@ -2126,183 +2228,54 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
     _overlayEntry = null;
   }
 
-  void collapse() {
-    if (_isExpanded) {
-      setState(() {
-        _isExpanded = false;
-        _removeOverlay();
-        _controller.reverse();
-      });
-    }
-  }
-
-  void _select(String val) {
-    setState(() {
-      _selected = val;
-      _isExpanded = false;
-      _removeOverlay();
-      _controller.reverse();
-    });
-    widget.onChanged(val);
-  }
-
-  @override
-  void dispose() {
-    _removeOverlay();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _buildDropdownItems() {
-    final itemHeight = 32.0;
-    final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
-    final visibleItems = widget.items.length > maxVisibleItems
-        ? maxVisibleItems
-        : widget.items.length;
-    final dropdownHeight = visibleItems * itemHeight;
-
-    return GestureDetector(
-      onTap: () {},
-      child: SizeTransition(
-        sizeFactor: _expandAnimation,
-        axisAlignment: -1.0,
-        child: FadeTransition(
-          opacity: _opacityAnimation,
-          child: Container(
-            width: MediaQuery.of(context).size.width * 0.7,
-            height: dropdownHeight,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black12,
-                  blurRadius: 6,
-                  offset: Offset(0, 3),
-                ),
-              ],
-            ),
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: true),
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  children: widget.items.map((item) {
-                    final isSelected = item == _selected;
-                    return Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => _select(item),
-                        child: Container(
-                          height: itemHeight,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item,
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 12,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: isSelected
-                                        ? Colors.deepPurple
-                                        : Colors.black87,
-                                  ),
-                                ),
-                              ),
-                              if (isSelected)
-                                Icon(
-                                  Icons.check,
-                                  size: 14,
-                                  color: Colors.deepPurple,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final hasValue = _selected != null && _selected!.isNotEmpty;
-
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: _handleTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
-                  width: _isExpanded ? 1.2 : 1,
+    return GestureDetector(
+      onTap: _toggleDropdown,
+      child: Container(
+        key: _buttonKey,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
+            width: _isExpanded ? 1.5 : 1,
+          ),
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                widget.selectedValue ?? 'Select...',
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  color: widget.selectedValue != null
+                      ? Colors.black
+                      : Colors.grey.shade600,
                 ),
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
-                    blurRadius: 6,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selected ?? 'Select...',
-                      style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: hasValue ? Colors.black : Colors.grey,
-                      ),
-                    ),
-                  ),
-                  AnimatedRotation(
-                    duration: const Duration(milliseconds: 250),
-                    turns: _isExpanded ? 0.5 : 0,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 18,
-                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
-                    ),
-                  ),
-                ],
               ),
             ),
-          ),
-          if (widget.errorText != null) ...[
-            const SizedBox(height: 3),
-            Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: Text(
-                widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
+            AnimatedRotation(
+              duration: const Duration(milliseconds: 200),
+              turns: _isExpanded ? 0.5 : 0,
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 20,
+                color: _isExpanded ? Colors.deepPurple : Colors.grey.shade600,
               ),
             ),
           ],
-        ],
+        ),
       ),
     );
   }

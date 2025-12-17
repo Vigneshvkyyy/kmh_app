@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/core/services/api_services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 class ImagingListScreen extends StatefulWidget {
   final String selectedDay;
@@ -82,6 +83,9 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
     (i) => '${DateTime.now().year - i + 1}',
   );
 
+  // Custom dropdown keys for proper closing
+  final List<GlobalKey<CustomDropdownState>> _dropdownKeys = [];
+
   @override
   void initState() {
     super.initState();
@@ -118,13 +122,6 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
       _tempSelectedMonthName = _selectedMonthName;
       _tempSelectedDay = _selectedDay;
       _tempSelectedCategory = _selectedCategory;
-
-      print("Initialized filters:");
-      print("Month: $_selectedMonth");
-      print("Year: $_selectedYear");
-      print("Day: $_selectedDay");
-      print("Location: $_selectedLocation");
-      print("Category: $_selectedCategory");
     } catch (e) {
       print("Error initializing filters: $e");
       // Set default values if initialization fails
@@ -161,7 +158,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
     }
   }
 
-  // Generate days based on selected month and year - FIXED: Ensure unique values
+  // Generate days based on selected month and year
   List<String> _getDaysForMonth() {
     try {
       if (_tempSelectedMonth.isEmpty || _tempSelectedYear.isEmpty) {
@@ -499,6 +496,16 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
     _tempSelectedDay = _selectedDay;
     _tempSelectedCategory = _selectedCategory;
 
+    // Initialize dropdown keys
+    _dropdownKeys.clear();
+    _dropdownKeys.addAll([
+      GlobalKey<CustomDropdownState>(),
+      GlobalKey<CustomDropdownState>(),
+      GlobalKey<CustomDropdownState>(),
+      GlobalKey<CustomDropdownState>(),
+      GlobalKey<CustomDropdownState>(),
+    ]);
+
     showDialog(
       context: context,
       barrierDismissible: true,
@@ -515,379 +522,294 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
-            child: Container(
-              width: MediaQuery.of(context).size.width * 0.9,
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: MediaQuery.of(context).size.width * 0.05,
+              vertical: MediaQuery.of(context).size.height * 0.05,
+            ),
+            child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.8,
+                maxHeight: MediaQuery.of(context).size.height * 0.7,
+                minHeight: 400,
+                minWidth: MediaQuery.of(context).size.width * 0.9,
+                maxWidth: MediaQuery.of(context).size.width * 0.9,
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Filter Studies',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-
-                    // Location Dropdown
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Location',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87,
-                            fontSize: 14,
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Filter Header with Icon
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.filter_alt,
+                            color: Colors.deepPurple,
+                            size: 22,
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          height: 50,
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.grey.shade400),
-                          ),
-                          child: DropdownButton<String>(
-                            value: _tempSelectedLocation,
-                            isExpanded: true,
-                            underline: const SizedBox(),
-                            items: locationCodes.keys.map((String location) {
-                              return DropdownMenuItem<String>(
-                                value: location,
-                                child: Text(
-                                  location,
-                                  style: const TextStyle(fontSize: 14),
-                                ),
-                              );
-                            }).toList(),
-                            onChanged: (String? newValue) {
-                              if (newValue != null) {
-                                setDialogState(() {
-                                  _tempSelectedLocation = newValue;
-                                });
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Year Dropdown
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Year',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          height: 50,
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.grey.shade400),
-                          ),
-                          child: DropdownButton<String>(
-                            value: _tempSelectedYear,
-                            isExpanded: true,
-                            underline: const SizedBox(),
-                            items: years.map((String year) {
-                              return DropdownMenuItem<String>(
-                                value: year,
-                                child: Text(
-                                  year,
-                                  style: const TextStyle(fontSize: 14),
-                                ),
-                              );
-                            }).toList(),
-                            onChanged: (String? newValue) {
-                              if (newValue != null) {
-                                setDialogState(() {
-                                  _tempSelectedYear = newValue;
-                                  // Update days when year changes
-                                  final updatedDays = _getDaysForMonth();
-                                  if (!updatedDays.contains(_tempSelectedDay)) {
-                                    _tempSelectedDay = updatedDays.isNotEmpty
-                                        ? updatedDays.first
-                                        : '01';
-                                  }
-                                });
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Month Dropdown
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Month',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          height: 50,
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.grey.shade400),
-                          ),
-                          child: DropdownButton<String>(
-                            value: _tempSelectedMonth.isEmpty
-                                ? null
-                                : _tempSelectedMonth,
-                            isExpanded: true,
-                            underline: const SizedBox(),
-                            hint: const Text(
-                              'Select Month',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: Colors.grey,
-                              ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Filter Options',
+                            style: GoogleFonts.poppins(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.black87,
                             ),
-                            items: months.map((Map<String, String> month) {
-                              return DropdownMenuItem<String>(
-                                value: month["number"],
-                                child: Text(
-                                  month["name"]!,
-                                  style: const TextStyle(fontSize: 14),
-                                ),
-                              );
-                            }).toList(),
-                            onChanged: (String? newValue) {
-                              if (newValue != null) {
-                                final selectedMonthData = months.firstWhere(
-                                  (month) => month["number"] == newValue,
-                                  orElse: () => {"name": "", "number": ""},
-                                );
-                                setDialogState(() {
-                                  _tempSelectedMonth = newValue;
-                                  _tempSelectedMonthName =
-                                      selectedMonthData["name"]!;
-                                  // Update days when month changes
-                                  final updatedDays = _getDaysForMonth();
-                                  if (!updatedDays.contains(_tempSelectedDay)) {
-                                    _tempSelectedDay = updatedDays.isNotEmpty
-                                        ? updatedDays.first
-                                        : '01';
-                                  }
-                                });
-                              }
-                            },
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
 
-                    // Day Dropdown - FIXED: Proper value handling
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Day',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87,
-                            fontSize: 14,
+                      // Category Selection
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Category',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey.shade700,
+                              fontSize: 12,
+                            ),
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          height: 50,
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.grey.shade400),
+                          const SizedBox(height: 8),
+                          CustomDropdown(
+                            key: _dropdownKeys[0],
+                            selectedValue: _tempSelectedCategory,
+                            items: categories,
+                            onChanged: (value) {
+                              setDialogState(() {
+                                _tempSelectedCategory = value;
+                              });
+                            },
+                            otherDropdownKeys: _dropdownKeys,
                           ),
-                          child: DropdownButton<String>(
-                            value:
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Year Selection
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Year',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey.shade700,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          CustomDropdown(
+                            key: _dropdownKeys[1],
+                            selectedValue: _tempSelectedYear,
+                            items: years,
+                            onChanged: (value) {
+                              setDialogState(() {
+                                _tempSelectedYear = value;
+                                // Update days when year changes
+                                final updatedDays = _getDaysForMonth();
+                                if (!updatedDays.contains(_tempSelectedDay)) {
+                                  _tempSelectedDay = updatedDays.isNotEmpty
+                                      ? updatedDays.first
+                                      : '01';
+                                }
+                              });
+                            },
+                            otherDropdownKeys: _dropdownKeys,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Month Selection
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Month',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey.shade700,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          CustomDropdown(
+                            key: _dropdownKeys[2],
+                            selectedValue: months.firstWhere(
+                              (m) => m["number"] == _tempSelectedMonth,
+                              orElse: () => months.last,
+                            )["name"]!,
+                            items: months.map((m) => m["name"]!).toList(),
+                            onChanged: (value) {
+                              final month = months.firstWhere(
+                                (m) => m["name"] == value,
+                                orElse: () => months.last,
+                              );
+                              setDialogState(() {
+                                _tempSelectedMonth = month["number"]!;
+                                _tempSelectedMonthName = month["name"]!;
+                                // Update days when month changes
+                                final updatedDays = _getDaysForMonth();
+                                if (!updatedDays.contains(_tempSelectedDay)) {
+                                  _tempSelectedDay = updatedDays.isNotEmpty
+                                      ? updatedDays.first
+                                      : '01';
+                                }
+                              });
+                            },
+                            otherDropdownKeys: _dropdownKeys,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Day Selection
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Day',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey.shade700,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          CustomDropdown(
+                            key: _dropdownKeys[3],
+                            selectedValue:
                                 _tempSelectedDay.isEmpty ||
                                     !days.contains(_tempSelectedDay)
                                 ? (days.isNotEmpty ? days.first : null)
                                 : _tempSelectedDay,
-                            isExpanded: true,
-                            underline: const SizedBox(),
-                            hint: const Text(
-                              'Select Day',
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: Colors.grey,
-                              ),
-                            ),
-                            items: days.map((String day) {
-                              return DropdownMenuItem<String>(
-                                value: day,
-                                child: Text(
-                                  day,
-                                  style: const TextStyle(fontSize: 14),
-                                ),
-                              );
-                            }).toList(),
-                            onChanged: (String? newValue) {
-                              if (newValue != null) {
-                                setDialogState(() {
-                                  _tempSelectedDay = newValue;
-                                });
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Category Dropdown
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'Category',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w600,
-                            color: Colors.black87,
-                            fontSize: 14,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        Container(
-                          height: 50,
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: Colors.grey.shade400),
-                          ),
-                          child: DropdownButton<String>(
-                            value: _tempSelectedCategory,
-                            isExpanded: true,
-                            underline: const SizedBox(),
-                            items: categories.map((String category) {
-                              return DropdownMenuItem<String>(
-                                value: category,
-                                child: Text(
-                                  category,
-                                  style: const TextStyle(fontSize: 14),
-                                ),
-                              );
-                            }).toList(),
-                            onChanged: (String? newValue) {
-                              if (newValue != null) {
-                                setDialogState(() {
-                                  _tempSelectedCategory = newValue;
-                                });
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 24),
-
-                    // Buttons
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.deepPurple,
-                              side: BorderSide(
-                                color: Colors.deepPurple.shade400,
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                            ),
-                            child: const Text(
-                              'Cancel',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () {
-                              if (_tempSelectedMonth.isEmpty ||
-                                  _tempSelectedDay.isEmpty) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Please select month and day',
-                                    ),
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
-                                return;
-                              }
-
-                              setState(() {
-                                _selectedLocation = _tempSelectedLocation;
-                                _selectedYear = _tempSelectedYear;
-                                _selectedMonth = _tempSelectedMonth;
-                                _selectedMonthName = _tempSelectedMonthName;
-                                _selectedDay = _tempSelectedDay;
-                                _selectedCategory = _tempSelectedCategory;
+                            items: days,
+                            onChanged: (value) {
+                              setDialogState(() {
+                                _tempSelectedDay = value;
                               });
-
-                              Navigator.of(
-                                context,
-                              ).pop(); // Close filter dialog
-                              _fetchImagingStudies(); // Fetch new data
                             },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.deepPurple,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
+                            otherDropdownKeys: _dropdownKeys,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+
+                      // Location Selection
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Location',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey.shade700,
+                              fontSize: 12,
                             ),
-                            child: const Text(
-                              'Apply',
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
+                          ),
+                          const SizedBox(height: 8),
+                          CustomDropdown(
+                            key: _dropdownKeys[4],
+                            selectedValue: _tempSelectedLocation,
+                            items: locationCodes.keys.toList(),
+                            onChanged: (value) {
+                              setDialogState(() {
+                                _tempSelectedLocation = value;
+                              });
+                            },
+                            otherDropdownKeys: _dropdownKeys,
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      // Buttons
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.deepPurple,
+                                side: BorderSide(
+                                  color: Colors.deepPurple.withOpacity(0.5),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                              ),
+                              child: Text(
+                                'Close',
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () {
+                                if (_tempSelectedMonth.isEmpty ||
+                                    _tempSelectedDay.isEmpty) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Please select month and day',
+                                      ),
+                                      duration: Duration(seconds: 2),
+                                    ),
+                                  );
+                                  return;
+                                }
+
+                                setState(() {
+                                  _selectedLocation = _tempSelectedLocation;
+                                  _selectedYear = _tempSelectedYear;
+                                  _selectedMonth = _tempSelectedMonth;
+                                  _selectedMonthName = _tempSelectedMonthName;
+                                  _selectedDay = _tempSelectedDay;
+                                  _selectedCategory = _tempSelectedCategory;
+                                });
+
+                                Navigator.of(context).pop();
+                                _fetchImagingStudies();
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.deepPurple,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                elevation: 3,
+                              ),
+                              child: Text(
+                                'Apply',
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1108,7 +1030,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
   Widget _buildModernListView() {
     return Column(
       children: [
-        // Header with gradient
+        // Header with gradient - UPDATED with clickable location
         Container(
           margin: const EdgeInsets.all(16),
           padding: const EdgeInsets.all(20),
@@ -1151,21 +1073,42 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                   ),
                 ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.2),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  _selectedLocation,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                    color: Colors.white,
+              // Clickable Location Button - UPDATED
+              GestureDetector(
+                onTap: () => _showFilterDialog(context),
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.of(context).size.width * 0.35,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          _selectedLocation,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.arrow_drop_down,
+                        size: 18,
+                        color: Colors.white,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -1211,380 +1154,416 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
 
   Widget _buildModernStudyTile(Map<String, dynamic> study, int index) {
     return Container(
-          margin: const EdgeInsets.symmetric(vertical: 6),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.05),
-                blurRadius: 8,
-                offset: const Offset(0, 2),
-              ),
-            ],
-            border: Border.all(color: Colors.grey.shade200, width: 1),
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(14), // Reduced padding
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        ],
+        border: Border.all(color: Colors.grey.shade200, width: 1),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Header with serial number and category
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                // Header with serial number and category
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.deepPurple.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '#${(index + 1).toString().padLeft(2, '0')}',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.deepPurple.shade800,
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _getCategoryColor(study['studyType']),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        study['studyType'],
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10), // Reduced spacing
-                // Patient Name
-                Text(
-                  study['patientName'],
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
-                    color: Color(0xFF212121),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  decoration: BoxDecoration(
+                    color: Colors.deepPurple.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    '#${(index + 1).toString().padLeft(2, '0')}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.deepPurple.shade800,
+                    ),
+                  ),
                 ),
-                const SizedBox(height: 6), // Reduced spacing
-                // Patient Details Row - Made more compact
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    // Age
-                    if ((study['Age']?.toString().isNotEmpty ?? false) &&
-                        study['Age'] != '0')
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 3,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _getCategoryColor(study['studyType']),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(
+                    study['studyType'],
+                    style: const TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            // Patient Name - FIXED: Constrained to prevent overflow
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: MediaQuery.of(context).size.width - 100,
+              ),
+              child: Text(
+                study['patientName'],
+                style: const TextStyle(
+                  fontWeight: FontWeight.w900,
+                  fontSize: 16,
+                  color: Color(0xFF212121),
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(height: 6),
+            // Patient Details Row - Fixed with proper constraints
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                // Age - Fixed width
+                if ((study['Age']?.toString().isNotEmpty ?? false) &&
+                    study['Age'] != '0')
+                  Container(
+                    constraints: BoxConstraints(
+                      maxWidth: 80, // Fixed max width
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.shade50,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.blue.shade100),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.cake_outlined,
+                          size: 10,
+                          color: Colors.blue.shade700,
                         ),
-                        decoration: BoxDecoration(
-                          color: Colors.blue.shade50,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: Colors.blue.shade100),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.cake_outlined,
-                              size: 10,
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            '${study['Age']} yrs',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
                               color: Colors.blue.shade700,
                             ),
-                            const SizedBox(width: 3),
-                            Text(
-                              '${study['Age']} yrs',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.blue.shade700,
-                              ),
-                            ),
-                          ],
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
                         ),
-                      ),
+                      ],
+                    ),
+                  ),
 
-                    // Gender
-                    if ((study['Gender']?.toString().isNotEmpty ?? false) &&
-                        study['Gender'] != 'null')
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 3,
+                // Gender - Fixed width
+                if ((study['Gender']?.toString().isNotEmpty ?? false) &&
+                    study['Gender'] != 'null')
+                  Container(
+                    constraints: BoxConstraints(
+                      maxWidth: 80, // Fixed max width
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.pink.shade50,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.pink.shade100),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.person_outline,
+                          size: 10,
+                          color: Colors.pink.shade700,
                         ),
-                        decoration: BoxDecoration(
-                          color: Colors.pink.shade50,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: Colors.pink.shade100),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.person_outline,
-                              size: 10,
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            study['Gender'] ?? '',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
                               color: Colors.pink.shade700,
                             ),
-                            const SizedBox(width: 3),
-                            Text(
-                              study['Gender'] ?? '',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.pink.shade700,
-                              ),
-                            ),
-                          ],
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
+                          ),
                         ),
-                      ),
+                      ],
+                    ),
+                  ),
 
-                    // Patient ID
-                    if ((study['PatientId']?.toString().isNotEmpty ?? false))
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 3,
+                // Patient ID - Fixed width
+                if ((study['PatientId']?.toString().isNotEmpty ?? false))
+                  Container(
+                    constraints: BoxConstraints(
+                      maxWidth: 120, // Fixed max width
+                    ),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.green.shade50,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(color: Colors.green.shade100),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.badge_outlined,
+                          size: 10,
+                          color: Colors.green.shade700,
                         ),
-                        decoration: BoxDecoration(
-                          color: Colors.green.shade50,
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: Colors.green.shade100),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.badge_outlined,
-                              size: 10,
+                        const SizedBox(width: 3),
+                        Flexible(
+                          child: Text(
+                            'ID: ${study['PatientId']}',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
                               color: Colors.green.shade700,
                             ),
-                            const SizedBox(width: 3),
-                            Text(
-                              'ID: ${study['PatientId']}',
-                              style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color: Colors.green.shade700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 10), // Reduced spacing
-                // Doctor and Referral Information - Made more compact
-                Container(
-                  padding: const EdgeInsets.all(10), // Reduced padding
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.grey.shade200),
-                  ),
-                  child: Column(
-                    children: [
-                      // Referring Doctor
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.medical_services_outlined,
-                            size: 12, // Smaller icon
-                            color: Colors.deepPurple.shade600,
+                            overflow: TextOverflow.ellipsis,
+                            maxLines: 1,
                           ),
-                          const SizedBox(width: 6), // Reduced spacing
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  'Referring Doctor',
-                                  style: TextStyle(
-                                    fontSize: 10, // Smaller font
-                                    color: Colors.grey.shade600,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  study['doctorName'],
-                                  style: const TextStyle(
-                                    fontSize: 12, // Smaller font
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.black87,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 6), // Reduced spacing
-                      // Study Description (if available)
-                      if ((study['StudyDescription']?.toString().isNotEmpty ??
-                              false) &&
-                          study['StudyDescription'] != 'null')
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Icon(
-                              Icons.description_outlined,
-                              size: 12, // Smaller icon
-                              color: Colors.orange.shade600,
-                            ),
-                            const SizedBox(width: 6), // Reduced spacing
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Study Description',
-                                    style: TextStyle(
-                                      fontSize: 10, // Smaller font
-                                      color: Colors.grey.shade600,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    study['StudyDescription'],
-                                    style: TextStyle(
-                                      fontSize: 11, // Smaller font
-                                      fontWeight: FontWeight.w600,
-                                      color: Colors.orange.shade700,
-                                    ),
-                                    maxLines: 1, // Reduced to single line
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
                         ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                const SizedBox(height: 10), // Reduced spacing
-                // Bottom section with Bill Info and Amount - Made more compact
-                Container(
-                  padding: const EdgeInsets.all(10), // Reduced padding
-                  decoration: BoxDecoration(
-                    color: Colors.deepPurple.shade50,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.deepPurple.shade100),
-                  ),
-                  child: Row(
+              ],
+            ),
+            const SizedBox(height: 10),
+            // Doctor and Referral Information - Fixed with proper constraints
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.grey.shade200),
+              ),
+              child: Column(
+                children: [
+                  // Referring Doctor - Fixed
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Bill Information
+                      Icon(
+                        Icons.medical_services_outlined,
+                        size: 12,
+                        color: Colors.deepPurple.shade600,
+                      ),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Bill Information',
+                              'Referring Doctor',
                               style: TextStyle(
-                                fontSize: 10, // Smaller font
-                                color: Colors.deepPurple.shade600,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 10,
+                                color: Colors.grey.shade600,
+                                fontWeight: FontWeight.w500,
                               ),
                             ),
-                            const SizedBox(height: 4),
-                            Wrap(
-                              spacing: 8,
-                              children: [
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.calendar_today,
-                                      size: 10, // Smaller icon
-                                      color: Colors.deepPurple.shade600,
-                                    ),
-                                    const SizedBox(width: 3),
-                                    Text(
-                                      study['date'],
-                                      style: TextStyle(
-                                        fontSize: 10, // Smaller font
-                                        color: Colors.deepPurple.shade700,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                if ((study['BillNo']?.toString().isNotEmpty ??
-                                    false))
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.receipt_outlined,
-                                        size: 10, // Smaller icon
-                                        color: Colors.deepPurple.shade600,
-                                      ),
-                                      const SizedBox(width: 3),
-                                      Text(
-                                        'Bill: ${study['BillNo']}',
-                                        style: TextStyle(
-                                          fontSize: 10, // Smaller font
-                                          color: Colors.deepPurple.shade700,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                              ],
+                            const SizedBox(height: 2),
+                            Text(
+                              study['doctorName'],
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.black87,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),
                       ),
-
-                      // Amount - Made more compact
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  // Study Description (if available) - Fixed
+                  if ((study['StudyDescription']?.toString().isNotEmpty ??
+                          false) &&
+                      study['StudyDescription'] != 'null')
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.description_outlined,
+                          size: 12,
+                          color: Colors.orange.shade600,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Study Description',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.grey.shade600,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                study['StudyDescription'],
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.orange.shade700,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            // Bottom section with Bill Info and Amount - FIXED: Properly constrained
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.deepPurple.shade50,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.deepPurple.shade100),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Bill Information',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Colors.deepPurple.shade600,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.calendar_today,
+                                  size: 10,
+                                  color: Colors.deepPurple.shade600,
+                                ),
+                                const SizedBox(width: 3),
+                                Flexible(
+                                  child: Text(
+                                    study['date'],
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      color: Colors.deepPurple.shade700,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 4),
+                            if ((study['BillNo']?.toString().isNotEmpty ??
+                                false))
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.receipt_outlined,
+                                    size: 10,
+                                    color: Colors.deepPurple.shade600,
+                                  ),
+                                  const SizedBox(width: 3),
+                                  Flexible(
+                                    child: Text(
+                                      'Bill: ${study['BillNo']}',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: Colors.deepPurple.shade700,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                          ],
+                        ),
+                      ),
                       Container(
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 10, // Reduced padding
-                          vertical: 6, // Reduced padding
+                          horizontal: 10,
+                          vertical: 6,
                         ),
+                        constraints: BoxConstraints(minWidth: 80),
                         decoration: BoxDecoration(
                           color: Colors.deepPurple.shade600,
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: Column(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
                               'Amount',
                               style: TextStyle(
-                                fontSize: 9, // Smaller font
+                                fontSize: 9,
                                 color: Colors.white.withOpacity(0.9),
                                 fontWeight: FontWeight.w500,
                               ),
                             ),
-                            Text(
-                              '₹${study['amount']}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w900,
-                                fontSize: 14, // Slightly smaller font
-                                color: Colors.white,
+                            Flexible(
+                              child: Text(
+                                '₹${study['amount']}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 14,
+                                  color: Colors.white,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
                             ),
                           ],
@@ -1592,14 +1571,13 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                       ),
                     ],
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        )
-        .animate()
-        .fadeIn(duration: 300.ms)
-        .slideY(begin: 0.1, end: 0, duration: 300.ms);
+          ],
+        ),
+      ),
+    ).animate().fadeIn(duration: 300.ms).slideY(begin: 0.1, end: 0, duration: 300.ms);
   }
 
   Color _getCategoryColor(String category) {
@@ -1619,3 +1597,236 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
     }
   }
 }
+
+// ====================== CUSTOM DROPDOWN WIDGET ======================
+class CustomDropdown extends StatefulWidget {
+  final String? selectedValue;
+  final List<String> items;
+  final Function(String) onChanged;
+  final List<GlobalKey<CustomDropdownState>> otherDropdownKeys;
+
+  const CustomDropdown({
+    Key? key,
+    required this.selectedValue,
+    required this.items,
+    required this.onChanged,
+    required this.otherDropdownKeys,
+  }) : super(key: key);
+
+  @override
+  CustomDropdownState createState() => CustomDropdownState();
+}
+
+class CustomDropdownState extends State<CustomDropdown> {
+  bool _isExpanded = false;
+  OverlayEntry? _overlayEntry;
+  final GlobalKey _buttonKey = GlobalKey();
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.otherDropdownKeys.add(GlobalKey<CustomDropdownState>());
+  }
+
+  @override
+  void dispose() {
+    _removeOverlay();
+    _scrollController.dispose();
+    widget.otherDropdownKeys.removeWhere((key) => key == widget.key);
+    super.dispose();
+  }
+
+  void _toggleDropdown() {
+    setState(() {
+      _isExpanded = !_isExpanded;
+      if (_isExpanded) {
+        _showOverlay();
+        // Close all other dropdowns
+        for (var key in widget.otherDropdownKeys) {
+          if (key.currentState != null && key != widget.key) {
+            key.currentState!._closeDropdown();
+          }
+        }
+      } else {
+        _removeOverlay();
+      }
+    });
+  }
+
+  void _closeDropdown() {
+    if (_isExpanded) {
+      setState(() {
+        _isExpanded = false;
+        _removeOverlay();
+      });
+    }
+  }
+
+  void _showOverlay() {
+    final renderBox =
+        _buttonKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
+
+    final offset = renderBox.localToGlobal(Offset.zero);
+    final size = renderBox.size;
+
+    _overlayEntry = OverlayEntry(
+      builder: (context) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: _closeDropdown,
+        child: Stack(
+          children: [
+            Positioned(
+              left: offset.dx,
+              top: offset.dy + size.height + 4,
+              width: size.width,
+              child: Material(
+                elevation: 8,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(context).size.height * 0.3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.1),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Scrollbar(
+                    controller: _scrollController,
+                    thumbVisibility: true,
+                    interactive: true,
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: widget.items.map((item) {
+                          final isSelected = item == widget.selectedValue;
+                          return Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () {
+                                widget.onChanged(item);
+                                _closeDropdown();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? Colors.deepPurple.withOpacity(0.1)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        item,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 14,
+                                          fontWeight: isSelected
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                          color: isSelected
+                                              ? Colors.deepPurple
+                                              : Colors.black87,
+                                        ),
+                                      ),
+                                    ),
+                                    if (isSelected)
+                                      Icon(
+                                        Icons.check,
+                                        size: 16,
+                                        color: Colors.deepPurple,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    Overlay.of(context).insert(_overlayEntry!);
+  }
+
+  void _removeOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: _toggleDropdown,
+      child: Container(
+        key: _buttonKey,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
+            width: _isExpanded ? 1.5 : 1,
+          ),
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                widget.selectedValue ?? 'Select...',
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  color: widget.selectedValue != null
+                      ? Colors.black
+                      : Colors.grey.shade600,
+                ),
+              ),
+            ),
+            AnimatedRotation(
+              duration: const Duration(milliseconds: 200),
+              turns: _isExpanded ? 0.5 : 0,
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 20,
+                color: _isExpanded ? Colors.deepPurple : Colors.grey.shade600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
+  

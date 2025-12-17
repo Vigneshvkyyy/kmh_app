@@ -313,6 +313,7 @@ class _SchedulePageState extends State<SchedulePage>
         "tdate": _formatDate(_selectedDate!),
         "locationid": locationId,
       };
+      print("666666666666666666666666666${queryParams}");
 
       final apiUrl = Uri(
         scheme: "http",

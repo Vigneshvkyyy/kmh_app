@@ -595,10 +595,12 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
     String tempSelectedYear = selectedYear;
     String tempSelectedMonth = selectedMonth;
 
-    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
-        GlobalKey();
-    final GlobalKey<_AnimatedFancyDropdownState> yearDropdownKey = GlobalKey();
-    final GlobalKey<_AnimatedFancyDropdownState> monthDropdownKey = GlobalKey();
+    // Create a list of dropdown keys to manage multiple dropdowns
+    List<GlobalKey<ImprovedDropdownState>> dropdownKeys = [
+      GlobalKey<ImprovedDropdownState>(),
+      GlobalKey<ImprovedDropdownState>(),
+      GlobalKey<ImprovedDropdownState>(),
+    ];
 
     showDialog(
       context: context,
@@ -609,206 +611,186 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(16),
             ),
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: MediaQuery.of(context).size.width * 0.05,
+              vertical: MediaQuery.of(context).size.height * 0.05,
+            ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.45,
-                minHeight: 240,
+                maxHeight: MediaQuery.of(context).size.height * 0.55,
+                minHeight: 350,
                 minWidth: MediaQuery.of(context).size.width * 0.9,
                 maxWidth: MediaQuery.of(context).size.width * 0.9,
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Filter',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87,
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Filter Header with Icon
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.filter_alt,
+                            color: _primaryColor,
+                            size: 22,
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Filter Options',
+                            style: GoogleFonts.poppins(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: _textPrimary,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(height: 16),
+                      const SizedBox(height: 20),
 
-                    // Location Dropdown
-                    Expanded(
-                      child: Column(
+                      // Location Selection
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Location',
-                            style: TextStyle(
+                            style: GoogleFonts.poppins(
                               fontWeight: FontWeight.w500,
-                              color: Colors.black87,
+                              color: Colors.grey.shade700, // Grey color
                               fontSize: 12,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          AnimatedFancyDropdown(
-                            key: locationDropdownKey,
+                          const SizedBox(height: 8),
+                          ImprovedDropdown(
+                            key: dropdownKeys[0],
                             selectedValue: tempSelectedLocation,
                             items: locations,
                             onChanged: (value) =>
                                 setState(() => tempSelectedLocation = value),
-                            isExpanded: false,
-                            onExpand: () {
-                              yearDropdownKey.currentState?.collapse();
-                              monthDropdownKey.currentState?.collapse();
-                            },
-                            otherDropdownKeys: [
-                              yearDropdownKey,
-                              monthDropdownKey,
-                            ],
-                            maxDropdownHeight: 120,
+                            otherDropdownKeys: dropdownKeys,
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 12),
+                      const SizedBox(height: 16),
 
-                    // Year Dropdown
-                    Expanded(
-                      child: Column(
+                      // Year Selection
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Year',
-                            style: TextStyle(
+                            style: GoogleFonts.poppins(
                               fontWeight: FontWeight.w500,
-                              color: Colors.black87,
+                              color: Colors.grey.shade700, // Grey color
                               fontSize: 12,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          AnimatedFancyDropdown(
-                            key: yearDropdownKey,
+                          const SizedBox(height: 8),
+                          ImprovedDropdown(
+                            key: dropdownKeys[1],
                             selectedValue: tempSelectedYear,
                             items: years,
                             onChanged: (value) =>
                                 setState(() => tempSelectedYear = value),
-                            isExpanded: false,
-                            onExpand: () {
-                              locationDropdownKey.currentState?.collapse();
-                              monthDropdownKey.currentState?.collapse();
-                            },
-                            otherDropdownKeys: [
-                              locationDropdownKey,
-                              monthDropdownKey,
-                            ],
-                            maxDropdownHeight: 120,
+                            otherDropdownKeys: dropdownKeys,
                           ),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 12),
+                      const SizedBox(height: 16),
 
-                    // Month Dropdown
-                    Expanded(
-                      child: Column(
+                      // Month Selection
+                      Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Text(
+                          Text(
                             'Month',
-                            style: TextStyle(
+                            style: GoogleFonts.poppins(
                               fontWeight: FontWeight.w500,
-                              color: Colors.black87,
+                              color: Colors.grey.shade700, // Grey color
                               fontSize: 12,
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          AnimatedFancyDropdown(
-                            key: monthDropdownKey,
+                          const SizedBox(height: 8),
+                          ImprovedDropdown(
+                            key: dropdownKeys[2],
                             selectedValue: tempSelectedMonth,
                             items: months,
                             onChanged: (value) =>
                                 setState(() => tempSelectedMonth = value),
-                            isExpanded: false,
-                            onExpand: () {
-                              locationDropdownKey.currentState?.collapse();
-                              yearDropdownKey.currentState?.collapse();
-                            },
-                            otherDropdownKeys: [
-                              locationDropdownKey,
-                              yearDropdownKey,
-                            ],
-                            maxDropdownHeight: 120,
+                            otherDropdownKeys: dropdownKeys,
                           ),
                         ],
                       ),
-                    ),
 
-                    const SizedBox(height: 16),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: _primaryColor,
-                              side: BorderSide(
-                                color: _primaryColor.withOpacity(0.5),
-                              ),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 10),
-                            ),
-                            child: Text(
-                              'Close',
-                              style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () {
-                              _safeSetState(() {
-                                selectedLocation = tempSelectedLocation;
-                                selectedYear = tempSelectedYear;
-                                selectedMonth = tempSelectedMonth;
-                              });
-                              Navigator.of(context).pop();
-                              _fetchDailyData();
-                            },
-                            style: ElevatedButton.styleFrom(
-                              padding: EdgeInsets.zero,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              elevation: 3,
-                              shadowColor: _primaryColor.withOpacity(0.2),
-                            ),
-                            child: Ink(
-                              decoration: BoxDecoration(
-                                color: _primaryColor,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Container(
-                                alignment: Alignment.center,
+                      const SizedBox(height: 24),
+
+                      // Buttons
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _primaryColor,
+                                side: BorderSide(
+                                  color: _primaryColor.withOpacity(0.5),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
                                 padding: const EdgeInsets.symmetric(
-                                  vertical: 10,
+                                  vertical: 12,
                                 ),
-                                child: Text(
-                                  'Apply',
-                                  style: GoogleFonts.poppins(
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                  ),
+                              ),
+                              child: Text(
+                                'Close',
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () {
+                                _safeSetState(() {
+                                  selectedLocation = tempSelectedLocation;
+                                  selectedYear = tempSelectedYear;
+                                  selectedMonth = tempSelectedMonth;
+                                });
+                                Navigator.of(context).pop();
+                                _fetchDailyData();
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _primaryColor,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                elevation: 3,
+                              ),
+                              child: Text(
+                                'Apply',
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8), // Extra padding at bottom
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1187,12 +1169,40 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                       color: _headerTextColor,
                     ),
                   ),
-                  Text(
-                    selectedLocation,
-                    style: GoogleFonts.poppins(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: _headerTextColor,
+                  // UPDATED: Clickable Location Button in horizontal view
+                  GestureDetector(
+                    onTap: () => _showFilterDialog(context),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              selectedLocation,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: _headerTextColor,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.arrow_drop_down,
+                            size: 18,
+                            color: _headerTextColor,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -1712,21 +1722,42 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                   ),
                 ],
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  selectedLocation,
-                  style: GoogleFonts.poppins(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
+              // UPDATED: Clickable Location Button
+              GestureDetector(
+                onTap: () => _showFilterDialog(context),
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.of(context).size.width * 0.35,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          selectedLocation,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.arrow_drop_down,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -2474,6 +2505,237 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
             ),
           ],
         ],
+      ),
+    );
+  }
+}
+
+// ====================== IMPROVED DROPDOWN WIDGET ======================
+class ImprovedDropdown extends StatefulWidget {
+  final String? selectedValue;
+  final List<String> items;
+  final Function(String) onChanged;
+  final List<GlobalKey<ImprovedDropdownState>> otherDropdownKeys;
+
+  const ImprovedDropdown({
+    Key? key,
+    required this.selectedValue,
+    required this.items,
+    required this.onChanged,
+    required this.otherDropdownKeys,
+  }) : super(key: key);
+
+  @override
+  ImprovedDropdownState createState() => ImprovedDropdownState();
+}
+
+class ImprovedDropdownState extends State<ImprovedDropdown> {
+  bool _isExpanded = false;
+  OverlayEntry? _overlayEntry;
+  final GlobalKey _buttonKey = GlobalKey();
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    // Add this dropdown to the list of other dropdowns
+    widget.otherDropdownKeys.add(GlobalKey<ImprovedDropdownState>());
+  }
+
+  @override
+  void dispose() {
+    _removeOverlay();
+    _scrollController.dispose();
+    widget.otherDropdownKeys.removeWhere((key) => key == widget.key);
+    super.dispose();
+  }
+
+  void _toggleDropdown() {
+    setState(() {
+      _isExpanded = !_isExpanded;
+      if (_isExpanded) {
+        _showOverlay();
+        // Close all other dropdowns
+        for (var key in widget.otherDropdownKeys) {
+          if (key.currentState != null && key != widget.key) {
+            key.currentState!._closeDropdown();
+          }
+        }
+      } else {
+        _removeOverlay();
+      }
+    });
+  }
+
+  void _closeDropdown() {
+    if (_isExpanded) {
+      setState(() {
+        _isExpanded = false;
+        _removeOverlay();
+      });
+    }
+  }
+
+  void _showOverlay() {
+    final renderBox =
+        _buttonKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
+
+    final offset = renderBox.localToGlobal(Offset.zero);
+    final size = renderBox.size;
+
+    _overlayEntry = OverlayEntry(
+      builder: (context) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: _closeDropdown,
+        child: Stack(
+          children: [
+            Positioned(
+              left: offset.dx,
+              top: offset.dy + size.height + 4,
+              width: size.width,
+              child: Material(
+                elevation: 8,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(context).size.height * 0.3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.1),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Scrollbar(
+                    controller: _scrollController,
+                    thumbVisibility: true,
+                    interactive: true,
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: widget.items.map((item) {
+                          final isSelected = item == widget.selectedValue;
+                          return Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () {
+                                widget.onChanged(item);
+                                _closeDropdown();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? Colors.deepPurple.withOpacity(0.1)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        item,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 14,
+                                          fontWeight: isSelected
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                          color: isSelected
+                                              ? Colors.deepPurple
+                                              : Colors.black87,
+                                        ),
+                                      ),
+                                    ),
+                                    if (isSelected)
+                                      Icon(
+                                        Icons.check,
+                                        size: 16,
+                                        color: Colors.deepPurple,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    Overlay.of(context).insert(_overlayEntry!);
+  }
+
+  void _removeOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: _toggleDropdown,
+      child: Container(
+        key: _buttonKey,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
+            width: _isExpanded ? 1.5 : 1,
+          ),
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                widget.selectedValue ?? 'Select...',
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  color: widget.selectedValue != null
+                      ? Colors.black
+                      : Colors.grey.shade600,
+                ),
+              ),
+            ),
+            AnimatedRotation(
+              duration: const Duration(milliseconds: 200),
+              turns: _isExpanded ? 0.5 : 0,
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 20,
+                color: _isExpanded ? Colors.deepPurple : Colors.grey.shade600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
