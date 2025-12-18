@@ -94,7 +94,7 @@ class ConsultantCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: (c['Specializations'].toString().length > 30)
+                      child: (c['Specializations'].toString().length > 22)
                           ? Container(
                               height: size.height * 0.03,
                               alignment: Alignment.centerLeft,
@@ -106,7 +106,7 @@ class ConsultantCard extends StatelessWidget {
                                     .replaceAll(RegExp(r"~"), ", "),
                                 style: TextStyle(
                                   color: Colors.grey.shade700,
-                                  fontWeight: FontWeight.w500,
+                                  fontWeight: FontWeight.bold,
                                   fontSize: 14,
                                 ),
                                 blankSpace: 30,

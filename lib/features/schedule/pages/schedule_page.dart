@@ -187,6 +187,7 @@ class _SchedulePageState extends State<SchedulePage>
 
   void _onSearchChanged() => _applyFilter();
 
+  // Apply filter logic - Make this public so it can be accessed
   void _applyFilter() {
     if (!mounted) return;
 
@@ -256,6 +257,72 @@ class _SchedulePageState extends State<SchedulePage>
         return matchesSearch && matchesStatus && matchesMode;
       }).toList();
     });
+  }
+
+  // Get filtered consultants based on specific filter criteria
+  List<dynamic> _getFilteredConsultantsForStatus(Set<FilterType> statusFilters, FilterType modeFilter, String searchQuery) {
+    final query = searchQuery.toLowerCase();
+    
+    return _consultants.where((c) {
+      final name = (c['ConsultantName'] ?? '').toString().toLowerCase();
+      final speciality = (c['Specializations'] ?? '')
+          .toString()
+          .toLowerCase();
+      final rawStatus = (c['ConsultationStatus'] ?? '')
+          .toString()
+          .toLowerCase();
+      final normalizedStatus = rawStatus.replaceAll(RegExp(r'\s+|-|_'), '');
+
+      final matchesSearch =
+          query.isEmpty || name.contains(query) || speciality.contains(query);
+
+      bool matchesStatus = true;
+      bool matchesMode = true;
+
+      // Status filter logic
+      if (!statusFilters.contains(FilterType.all)) {
+        matchesStatus = false;
+        for (var statusFilter in statusFilters) {
+          switch (statusFilter) {
+            case FilterType.leave:
+              if (normalizedStatus.contains('leave')) {
+                matchesStatus = true;
+              }
+              break;
+            case FilterType.cancelOp:
+              if (normalizedStatus.contains('cancel')) {
+                matchesStatus = true;
+              }
+              break;
+            case FilterType.deferred:
+              if (normalizedStatus.contains('deferred')) {
+                matchesStatus = true;
+              }
+              break;
+            default:
+              matchesStatus = true;
+          }
+          if (matchesStatus) break;
+        }
+      }
+
+      // Mode filter logic
+      if (modeFilter != FilterType.all) {
+        final mode = c['ConsultationMode']?.toString();
+        switch (modeFilter) {
+          case FilterType.direct:
+            matchesMode = (mode == '0');
+            break;
+          case FilterType.videoCall:
+            matchesMode = (mode == '1');
+            break;
+          default:
+            matchesMode = true;
+        }
+      }
+
+      return matchesSearch && matchesStatus && matchesMode;
+    }).toList();
   }
 
   @override
@@ -684,6 +751,17 @@ class _SchedulePageState extends State<SchedulePage>
                     filteredConsultants: _filteredConsultants
                         .cast<Map<String, dynamic>>(),
                     selectedDate: _selectedDate!,
+                    // Pass filter parameters
+                    searchQuery: _searchController.text,
+                    statusFilters: _selectedStatusFilters,
+                    modeFilter: _selectedModeFilter,
+                    allConsultants: _consultants.cast<Map<String, dynamic>>(),
+                    // Pass the filter function
+                    onFilterApplied: () {
+                      // This function will be called from ConsultantCardTopInfo
+                      // when the user wants to apply a filter from there
+                      _showFilterDialog();
+                    },
                   ),
 
                 // Filter indicators (only show when filters are active and session is valid)
@@ -1002,7 +1080,7 @@ class _SchedulePageState extends State<SchedulePage>
             ),
           ],
         ),
-      ),
+      )
     );
   }
 
@@ -1071,7 +1149,7 @@ class _SchedulePageState extends State<SchedulePage>
             ),
           ],
         ),
-      ),
+      )
     );
   }
 

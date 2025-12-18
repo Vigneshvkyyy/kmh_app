@@ -93,6 +93,7 @@ class AgeWiseOsData {
   final double totalOs;
   final double onAccount;
   final double netOs;
+  final double unknown; // Added Unknown field
 
   AgeWiseOsData({
     required this.companyType,
@@ -104,6 +105,7 @@ class AgeWiseOsData {
     required this.totalOs,
     required this.onAccount,
     required this.netOs,
+    required this.unknown, // Added Unknown field
   });
 
   factory AgeWiseOsData.fromJson(Map<String, dynamic> json) {
@@ -117,13 +119,10 @@ class AgeWiseOsData {
       totalOs: safeDouble(json['TotalOs']),
       onAccount: safeDouble(json['OnAccount']),
       netOs: safeDouble(json['NetOs']),
+      unknown: safeDouble(
+        json['Unknown'] ?? 0,
+      ), // Added Unknown field with default 0
     );
-  }
-
-  String formatCurrency(double value) {
-    if (value == 0) return '0';
-    final formatter = NumberFormat("#,##0.00", "en_US");
-    return formatter.format(value);
   }
 }
 
@@ -293,7 +292,6 @@ class AgeWiseOsApiService {
           ? safeString(userData['UserAuthToken'])
           : '';
 
-      // REMOVED maxRowCount parameter to get ALL data
       Map<String, String> queryParams = {
         "osPeriod": osPeriod,
         "locationId": locationCode,
@@ -741,6 +739,237 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
   }
 }
 
+// ---------- IMPROVED DROPDOWN (From AdmissionsDischargePage) ----------
+class ImprovedDropdown extends StatefulWidget {
+  final String? selectedValue;
+  final List<String> items;
+  final Function(String) onChanged;
+  final List<GlobalKey<ImprovedDropdownState>> otherDropdownKeys;
+
+  const ImprovedDropdown({
+    Key? key,
+    required this.selectedValue,
+    required this.items,
+    required this.onChanged,
+    required this.otherDropdownKeys,
+  }) : super(key: key);
+
+  @override
+  ImprovedDropdownState createState() => ImprovedDropdownState();
+}
+
+class ImprovedDropdownState extends State<ImprovedDropdown> {
+  bool _isExpanded = false;
+  OverlayEntry? _overlayEntry;
+  final GlobalKey _buttonKey = GlobalKey();
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    // Add this dropdown to the list of other dropdowns
+    widget.otherDropdownKeys.add(GlobalKey<ImprovedDropdownState>());
+  }
+
+  @override
+  void dispose() {
+    _removeOverlay();
+    _scrollController.dispose();
+    widget.otherDropdownKeys.removeWhere((key) => key == widget.key);
+    super.dispose();
+  }
+
+  void _toggleDropdown() {
+    setState(() {
+      _isExpanded = !_isExpanded;
+      if (_isExpanded) {
+        _showOverlay();
+        // Close all other dropdowns
+        for (var key in widget.otherDropdownKeys) {
+          if (key.currentState != null && key != widget.key) {
+            key.currentState!._closeDropdown();
+          }
+        }
+      } else {
+        _removeOverlay();
+      }
+    });
+  }
+
+  void _closeDropdown() {
+    if (_isExpanded) {
+      setState(() {
+        _isExpanded = false;
+        _removeOverlay();
+      });
+    }
+  }
+
+  void _showOverlay() {
+    final renderBox =
+        _buttonKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
+
+    final offset = renderBox.localToGlobal(Offset.zero);
+    final size = renderBox.size;
+
+    _overlayEntry = OverlayEntry(
+      builder: (context) => GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onTap: _closeDropdown,
+        child: Stack(
+          children: [
+            Positioned(
+              left: offset.dx,
+              top: offset.dy + size.height + 4,
+              width: size.width,
+              child: Material(
+                elevation: 8,
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.of(context).size.height * 0.3,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.1),
+                        blurRadius: 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Scrollbar(
+                    controller: _scrollController,
+                    thumbVisibility: true,
+                    interactive: true,
+                    child: SingleChildScrollView(
+                      controller: _scrollController,
+                      physics: const BouncingScrollPhysics(),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: widget.items.map((item) {
+                          final isSelected = item == widget.selectedValue;
+                          return Material(
+                            color: Colors.transparent,
+                            child: InkWell(
+                              onTap: () {
+                                widget.onChanged(item);
+                                _closeDropdown();
+                              },
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isSelected
+                                      ? Colors.deepPurple.withOpacity(0.1)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  children: [
+                                    Expanded(
+                                      child: Text(
+                                        item,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 14,
+                                          fontWeight: isSelected
+                                              ? FontWeight.w600
+                                              : FontWeight.w400,
+                                          color: isSelected
+                                              ? Colors.deepPurple
+                                              : Colors.black87,
+                                        ),
+                                      ),
+                                    ),
+                                    if (isSelected)
+                                      Icon(
+                                        Icons.check,
+                                        size: 16,
+                                        color: Colors.deepPurple,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    Overlay.of(context).insert(_overlayEntry!);
+  }
+
+  void _removeOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: _toggleDropdown,
+      child: Container(
+        key: _buttonKey,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
+            width: _isExpanded ? 1.5 : 1,
+          ),
+          color: Colors.white,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Expanded(
+              child: Text(
+                widget.selectedValue ?? 'Select...',
+                overflow: TextOverflow.ellipsis,
+                style: GoogleFonts.poppins(
+                  fontSize: 14,
+                  color: widget.selectedValue != null
+                      ? Colors.black
+                      : Colors.grey.shade600,
+                ),
+              ),
+            ),
+            AnimatedRotation(
+              duration: const Duration(milliseconds: 200),
+              turns: _isExpanded ? 0.5 : 0,
+              child: Icon(
+                Icons.keyboard_arrow_down_rounded,
+                size: 20,
+                color: _isExpanded ? Colors.deepPurple : Colors.grey.shade600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 // ---------- AGING BUCKET DATA CLASS ----------
 class AgingBucketData {
   final String ageRange;
@@ -756,6 +985,106 @@ class AgingBucketData {
   });
 
   double get total => corporateAmount + insuranceAmount;
+}
+
+// ---------- SIMPLE MARQUEE TEXT WIDGET ----------
+class MarqueeText extends StatefulWidget {
+  final String text;
+  final TextStyle style;
+  final double scrollSpeed;
+
+  const MarqueeText({
+    super.key,
+    required this.text,
+    required this.style,
+    this.scrollSpeed = 30.0,
+  });
+
+  @override
+  State<MarqueeText> createState() => _MarqueeTextState();
+}
+
+class _MarqueeTextState extends State<MarqueeText> {
+  late ScrollController _scrollController;
+  Timer? _scrollTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController = ScrollController();
+
+    // Start scrolling after widget is built
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startScrolling();
+    });
+  }
+
+  void _startScrolling() {
+    if (!mounted) return;
+
+    // Only scroll if text is long (more than 15 characters)
+    if (widget.text.length > 25) return;
+
+    const Duration interval = Duration(milliseconds: 50);
+    const double scrollAmount = 1.0;
+
+    _scrollTimer = Timer.periodic(interval, (timer) {
+      if (!mounted || !_scrollController.hasClients) {
+        timer.cancel();
+        return;
+      }
+
+      try {
+        final maxScroll = _scrollController.position.maxScrollExtent;
+        final currentPosition = _scrollController.position.pixels;
+
+        if (currentPosition >= maxScroll) {
+          // Reset to start after a brief pause
+          Future.delayed(const Duration(milliseconds: 500), () {
+            if (mounted && _scrollController.hasClients) {
+              _scrollController.jumpTo(0);
+            }
+          });
+        } else {
+          // Scroll forward
+          _scrollController.position.moveTo(currentPosition + scrollAmount);
+        }
+      } catch (e) {
+        // If there's an error, cancel the timer
+        timer.cancel();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _scrollTimer?.cancel();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: widget.style.fontSize! * 1.5,
+      child: SingleChildScrollView(
+        controller: _scrollController,
+        scrollDirection: Axis.horizontal,
+        physics: const NeverScrollableScrollPhysics(),
+        child: Row(
+          children: [
+            Text(widget.text, style: widget.style, maxLines: 1),
+            // Add duplicate text for seamless scrolling effect
+            if (widget.text.length > 15)
+              Padding(
+                padding: const EdgeInsets.only(left: 30.0),
+                child: Text(widget.text, style: widget.style, maxLines: 1),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 // ---------- MAIN WIDGET ----------
@@ -787,8 +1116,15 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   String _selectedOsPeriod = '5';
   String _selectedAgeRange = '121 & Above';
 
-  // Scroll controller
+  // Scroll controller for main content
   final ScrollController _mainScrollController = ScrollController();
+  // Scroll controller for aging analysis section
+  final ScrollController _agingAnalysisScrollController = ScrollController();
+
+  // Pagination for top companies section
+  bool _showAllCompanies = false;
+  int _visibleCompaniesCount = 5; // Default show 5 companies
+  final int _maxDefaultCompanies = 5;
 
   // Connectivity
   final Connectivity _connectivity = Connectivity();
@@ -845,10 +1181,12 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     Color(0xFFF57C00),
     Color(0xFF7B1FA2), // Deep purple for one segment
     Color(0xFFD32F2F),
+    Color(0xFF607D8B), // Added for Unknown
   ];
 
   // Mapping for age ranges to osPeriod values
   final Map<String, String> _ageRangeToOsPeriod = {
+    'Unknown': '0', // Added Unknown
     '0 - 30': '1',
     '31 - 60': '2',
     '61 - 90': '3',
@@ -868,6 +1206,10 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   // Pie chart age bucket data
   List<AgingBucketData> _agingBuckets = [];
 
+  // Auto-scroll tracking
+  final GlobalKey _agingAnalysisSectionKey = GlobalKey();
+  bool _shouldAutoScroll = false;
+
   @override
   void initState() {
     super.initState();
@@ -884,6 +1226,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     _countdownTimer?.cancel();
     _connectivitySubscription?.cancel();
     _mainScrollController.dispose();
+    _agingAnalysisScrollController.dispose();
     super.dispose();
   }
 
@@ -943,6 +1286,8 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
       _totalCompanies = 0;
       _totalBills = 0;
       _agingBuckets = [];
+      _showAllCompanies = false;
+      _visibleCompaniesCount = _maxDefaultCompanies;
 
       // Load both data sources for the selected location
       _futureData = _fetchAgeWiseOsData();
@@ -954,7 +1299,13 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     setState(() {
       _selectedOsPeriod = osPeriod;
       _selectedAgeRange = ageRange;
+      _shouldAutoScroll = true; // Set flag for auto-scroll
       _futureAgingAnalysisData = _fetchAgingAnalysisData(osPeriod);
+    });
+    
+    // Auto-scroll to bottom after data loads
+    Future.delayed(const Duration(milliseconds: 300), () {
+      _executeAutoScroll();
     });
   }
 
@@ -1096,8 +1447,14 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     _onAccountAmount = total.onAccount;
     _netOsAmount = total.netOs;
 
-    // Calculate aging buckets for pie chart bottom data
+    // Calculate aging buckets for pie chart bottom data (including Unknown)
     _agingBuckets = [
+      AgingBucketData(
+        ageRange: 'Unknown',
+        corporateAmount: corporate.unknown,
+        insuranceAmount: insurance.unknown,
+        totalAmount: total.unknown,
+      ),
       AgingBucketData(
         ageRange: '0-30 Days',
         corporateAmount: corporate.below30,
@@ -1136,12 +1493,78 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     _totalBills = agingData.fold(0, (sum, item) => sum + item.billCount);
   }
 
+  // -------------------- Auto-Scroll Logic --------------------
+  void _executeAutoScroll() {
+    if (!_shouldAutoScroll) return;
+
+    // Reset the flag first
+    _shouldAutoScroll = false;
+
+    // Wait for the build to complete and then scroll
+    Future.delayed(Duration(milliseconds: 300), () {
+      if (!mounted) return;
+
+      // Find the position of the aging analysis section
+      final renderBox =
+          _agingAnalysisSectionKey.currentContext?.findRenderObject()
+              as RenderBox?;
+      if (renderBox == null) return;
+
+      // Calculate the position to scroll to (bottom of the section)
+      final position = renderBox.localToGlobal(Offset.zero);
+      final sectionHeight = renderBox.size.height;
+      final screenHeight = MediaQuery.of(context).size.height;
+
+      // Calculate the position to scroll to (make the entire section visible)
+      final targetPosition = position.dy + sectionHeight + 100;
+
+      // Scroll to the calculated position
+      _mainScrollController.animateTo(
+        targetPosition,
+        duration: Duration(milliseconds: 500),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  // -------------------- Pagination Logic --------------------
+  void _toggleShowAllCompanies() {
+    setState(() {
+      _showAllCompanies = !_showAllCompanies;
+      if (!_showAllCompanies) {
+        // Scroll to top of companies section when showing less
+        Future.delayed(Duration(milliseconds: 100), () {
+          if (_agingAnalysisScrollController.hasClients) {
+            _agingAnalysisScrollController.animateTo(
+              0,
+              duration: Duration(milliseconds: 300),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      } else {
+        // Scroll to bottom of companies section when showing all
+        Future.delayed(Duration(milliseconds: 100), () {
+          if (_agingAnalysisScrollController.hasClients) {
+            _agingAnalysisScrollController.animateTo(
+              _agingAnalysisScrollController.position.maxScrollExtent,
+              duration: Duration(milliseconds: 300),
+              curve: Curves.easeOut,
+            );
+          }
+        });
+      }
+    });
+  }
+
   // -------------------- UI Methods --------------------
   void _showFilterDialog(BuildContext context) {
     String tempSelectedLocation = selectedLocation;
 
-    final GlobalKey<_AnimatedFancyDropdownState> locationDropdownKey =
-        GlobalKey();
+    // Create a list of dropdown keys
+    List<GlobalKey<ImprovedDropdownState>> dropdownKeys = [
+      GlobalKey<ImprovedDropdownState>(),
+    ];
 
     showDialog(
       context: context,
@@ -1150,117 +1573,136 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         builder: (context, setState) {
           return Dialog(
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(16),
             ),
-            backgroundColor: Colors.white,
+            insetPadding: EdgeInsets.symmetric(
+              horizontal: MediaQuery.of(context).size.width * 0.05,
+              vertical: MediaQuery.of(context).size.height * 0.05,
+            ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.25,
-                minHeight: 180,
-                minWidth: MediaQuery.of(context).size.width * 0.8,
-                maxWidth: MediaQuery.of(context).size.width * 0.8,
+                maxHeight: MediaQuery.of(context).size.height * 0.3,
+                minHeight: 200,
+                minWidth: MediaQuery.of(context).size.width * 0.9,
+                maxWidth: MediaQuery.of(context).size.width * 0.9,
               ),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(
-                          Icons.filter_alt,
-                          color: _deepPurpleAccent,
-                          size: 22,
-                        ), // Deep purple icon
-                        const SizedBox(width: 10),
-                        Text(
-                          'Filter Location',
-                          style: GoogleFonts.poppins(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
-                            color: _textPrimary,
+              child: SingleChildScrollView(
+                physics: const BouncingScrollPhysics(),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Filter Header with Icon
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.filter_alt,
+                            color: _deepPurpleAccent,
+                            size: 22,
                           ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 20),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const SizedBox(height: 8),
-                        AnimatedFancyDropdown(
-                          key: locationDropdownKey,
-                          selectedValue: tempSelectedLocation,
-                          items: const ["Pallikaranai", "Siruseri"],
-                          onChanged: (value) {
-                            setState(() => tempSelectedLocation = value);
-                          },
-                          isExpanded: false,
-                          onExpand: () {},
-                          otherDropdownKeys: [],
-                          maxDropdownHeight: 100,
-                        ),
-                      ],
-                    ),
-                    const Spacer(),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: OutlinedButton(
-                            onPressed: () => Navigator.of(context).pop(),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: _textSecondary,
-                              side: BorderSide(color: _borderColor, width: 1.5),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              padding: const EdgeInsets.symmetric(vertical: 14),
-                            ),
-                            child: Text(
-                              'Cancel',
-                              style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Filter Options',
+                            style: GoogleFonts.poppins(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w700,
+                              color: _textPrimary,
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: ElevatedButton(
-                            onPressed: () {
-                              Navigator.of(context).pop();
-                              setState(() {
-                                selectedLocation = tempSelectedLocation;
-                              });
-                              _refreshData();
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor:
-                                  _deepPurpleAccent, // Deep purple button
-                              foregroundColor: Colors.white,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              elevation: 3,
-                              shadowColor: _deepPurpleAccent.withOpacity(0.3),
+                        ],
+                      ),
+                      const SizedBox(height: 20),
+
+                      // Location Selection
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Location',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey.shade700,
+                              fontSize: 12,
                             ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 14),
+                          ),
+                          const SizedBox(height: 8),
+                          ImprovedDropdown(
+                            key: dropdownKeys[0],
+                            selectedValue: tempSelectedLocation,
+                            items: locationCodes.keys.toList(),
+                            onChanged: (value) =>
+                                setState(() => tempSelectedLocation = value),
+                            otherDropdownKeys: dropdownKeys,
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      // Buttons
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => Navigator.of(context).pop(),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: _deepPurpleAccent,
+                                side: BorderSide(
+                                  color: _deepPurpleAccent.withOpacity(0.5),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                              ),
                               child: Text(
-                                'Apply',
+                                'Close',
                                 style: GoogleFonts.poppins(
-                                  fontWeight: FontWeight.w700,
+                                  fontWeight: FontWeight.w600,
                                   fontSize: 14,
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: ElevatedButton(
+                              onPressed: () {
+                                setState(() {
+                                  selectedLocation = tempSelectedLocation;
+                                });
+                                Navigator.of(context).pop();
+                                _refreshData();
+                              },
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: _deepPurpleAccent,
+                                foregroundColor: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 12,
+                                ),
+                                elevation: 3,
+                              ),
+                              child: Text(
+                                'Apply',
+                                style: GoogleFonts.poppins(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1297,11 +1739,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.pie_chart,
-                color: _deepPurpleAccent,
-                size: 22,
-              ), // Deep purple icon
+              Icon(Icons.pie_chart, color: _deepPurpleAccent, size: 22),
               const SizedBox(width: 10),
               Text(
                 'AgeWise OS Analysis',
@@ -1386,11 +1824,11 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        '${_formatCompactCurrency(totalAmount)}',
+                        _formatCompactCurrency(totalAmount),
                         style: GoogleFonts.poppins(
                           fontSize: 22,
                           fontWeight: FontWeight.w800,
-                          color: _deepPurpleAccent, // Deep purple for total
+                          color: _deepPurpleAccent,
                         ),
                       ),
                     ],
@@ -1416,9 +1854,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: _deepPurpleLight.withOpacity(
-          0.1,
-        ), // Light deep purple background
+        color: _deepPurpleLight.withOpacity(0.1),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: _deepPurpleLight, width: 1),
       ),
@@ -1434,7 +1870,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 style: GoogleFonts.poppins(
                   fontSize: 14,
                   fontWeight: FontWeight.w700,
-                  color: _deepPurpleAccent, // Deep purple text
+                  color: _deepPurpleAccent,
                 ),
               ),
             ],
@@ -1471,7 +1907,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                     ),
                   ),
                   Text(
-                    _formatCurrency(bucket.totalAmount),
+                    _formatNumber(bucket.totalAmount),
                     style: GoogleFonts.poppins(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -1528,11 +1964,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         children: [
           Row(
             children: [
-              Icon(
-                Icons.analytics,
-                color: _deepPurpleAccent,
-                size: 22,
-              ), // Deep purple icon
+              Icon(Icons.analytics, color: _deepPurpleAccent, size: 22),
               const SizedBox(width: 10),
               Text(
                 'Key Statistics',
@@ -1561,17 +1993,17 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   children: [
                     _buildStatItem(
                       'Total OS',
-                      '${_formatCompactCurrency(_totalOutstanding)}',
-                      _deepPurpleAccent, // Deep purple for total
+                      _formatCompactCurrency(_totalOutstanding),
+                      _deepPurpleAccent,
                     ),
                     _buildStatItem(
                       'Corporate OS',
-                      '${_formatCompactCurrency(_corporateOutstanding)}',
+                      _formatCompactCurrency(_corporateOutstanding),
                       Color(0xFF2E7D32),
                     ),
                     _buildStatItem(
                       'Insurance OS',
-                      '${_formatCompactCurrency(_insuranceOutstanding)}',
+                      _formatCompactCurrency(_insuranceOutstanding),
                       Color(0xFF0288D1),
                     ),
                   ],
@@ -1593,7 +2025,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                           ),
                         ),
                         Text(
-                          _formatCurrency(_onAccountAmount),
+                          _formatNumber(_onAccountAmount),
                           style: GoogleFonts.poppins(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -1613,7 +2045,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                           ),
                         ),
                         Text(
-                          _formatCurrency(_netOsAmount),
+                          _formatNumber(_netOsAmount),
                           style: GoogleFonts.poppins(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -1675,139 +2107,107 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         // Update stats
         _updateAgingAnalysisStats(agingData);
 
+        // Determine visible companies based on showAll state
+        final visibleCompanies = _showAllCompanies
+            ? agingData
+            : agingData.take(_visibleCompaniesCount).toList();
+
+        // Execute auto-scroll if needed
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          _executeAutoScroll();
+        });
+
         return Container(
+          key: _agingAnalysisSectionKey,
           width: double.infinity,
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header section - Make location clickable
-              GestureDetector(
-                onTap: () => _showFilterDialog(context),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: _deepPurpleAccent, // Deep purple header
-                    borderRadius: const BorderRadius.only(
-                      topLeft: Radius.circular(16),
-                      topRight: Radius.circular(16),
+              // Header section
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: _deepPurpleAccent,
+                  borderRadius: const BorderRadius.only(
+                    topLeft: Radius.circular(16),
+                    topRight: Radius.circular(16),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _deepPurpleAccent.withOpacity(0.2),
+                      blurRadius: 8,
+                      offset: const Offset(0, 4),
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: _deepPurpleAccent.withOpacity(0.2),
-                        blurRadius: 8,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Flexible(
-                        child: Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.2),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Icon(
-                                Icons.business,
-                                color: Colors.white,
-                                size: 22,
-                              ),
+                  ],
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Flexible(
+                      child: Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(6),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.2),
+                              borderRadius: BorderRadius.circular(8),
                             ),
-                            const SizedBox(width: 12),
-                            Flexible(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    'Top Outstanding Companies',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w700,
-                                      color: Colors.white,
-                                      letterSpacing: 0.3,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  const SizedBox(height: 4),
-                                  // Make location clickable
-                                  GestureDetector(
-                                    onTap: () => _showFilterDialog(context),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withOpacity(0.3),
-                                        borderRadius: BorderRadius.circular(6),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            Icons.location_on,
-                                            size: 10,
-                                            color: Colors.white,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            'Location: $selectedLocation',
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 8,
-                                              fontWeight: FontWeight.w600,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Icon(
-                                            Icons.filter_list,
-                                            size: 10,
-                                            color: Colors.white,
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
+                            child: Icon(
+                              Icons.business,
+                              color: Colors.white,
+                              size: 20,
                             ),
-                          ],
-                        ),
-                      ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.1),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: Text(
-                          '${agingData.length}',
-                          style: GoogleFonts.poppins(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                            color: _deepPurpleAccent,
                           ),
+                          const SizedBox(width: 12),
+                          Flexible(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Top Outstanding Companies',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w900,
+                                    color: Colors.white,
+                                    letterSpacing: 0.3,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.1),
+                            blurRadius: 4,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Text(
+                        '${agingData.length}',
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                          color: _deepPurpleAccent,
                         ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
 
@@ -1829,179 +2229,228 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 ),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: 400, // Fixed max height for scrollable area
+                    maxHeight: 400,
+                    minHeight: _showAllCompanies ? 400 : 300,
                   ),
-                  child: Scrollbar(
-                    thumbVisibility: true,
-                    thickness: 6,
-                    radius: const Radius.circular(3),
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: agingData.length,
-                      itemBuilder: (context, index) {
-                        final company = agingData[index];
-                        final isLast = index == agingData.length - 1;
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Scrollbar(
+                          controller: _agingAnalysisScrollController,
+                          thumbVisibility: true,
+                          thickness: 6,
+                          radius: const Radius.circular(3),
+                          interactive: true, // Enable interactive scrollbar
+                          child: ListView.builder(
+                            controller: _agingAnalysisScrollController,
+                            shrinkWrap: true,
+                            itemCount: visibleCompanies.length,
+                            itemBuilder: (context, index) {
+                              final company = visibleCompanies[index];
+                              final isLast =
+                                  index == visibleCompanies.length - 1;
+                              final companyName = company.companyName;
 
-                        return Container(
-                          decoration: BoxDecoration(
-                            border: isLast
-                                ? null
-                                : Border(
-                                    bottom: BorderSide(
-                                      color: _topCompaniesBorder,
-                                      width: 1.5,
-                                    ),
-                                  ),
-                            color: index.isEven ? _rowEven : _rowOdd,
-                          ),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 14,
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 32,
-                                height: 32,
+                              return Container(
                                 decoration: BoxDecoration(
-                                  color:
-                                      _deepPurpleAccent, // Deep purple index bg
-                                  borderRadius: BorderRadius.circular(8),
+                                  border: isLast
+                                      ? null
+                                      : Border(
+                                          bottom: BorderSide(
+                                            color: _topCompaniesBorder,
+                                            width: 1.5,
+                                          ),
+                                        ),
+                                  color: index.isEven ? _rowEven : _rowOdd,
                                 ),
-                                child: Center(
-                                  child: Text(
-                                    (index + 1).toString(),
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w900,
-                                      color: Colors.white,
-                                    ),
-                                  ),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 14,
                                 ),
-                              ),
-                              const SizedBox(width: 12),
-
-                              Expanded(
-                                child: Column(
+                                child: Row(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
-                                    // Company name with tooltip instead of marquee
-                                    Tooltip(
-                                      message: company.companyName,
-                                      padding: const EdgeInsets.all(8),
+                                    Container(
+                                      width: 32,
+                                      height: 32,
                                       decoration: BoxDecoration(
-                                        color: Colors.black87,
-                                        borderRadius: BorderRadius.circular(6),
+                                        color: _deepPurpleAccent,
+                                        borderRadius: BorderRadius.circular(8),
                                       ),
-                                      textStyle: GoogleFonts.poppins(
-                                        fontSize: 12,
-                                        color: Colors.white,
-                                      ),
-                                      child: Container(
-                                        height: 20,
+                                      child: Center(
                                         child: Text(
-                                          company.companyName,
+                                          (index + 1).toString(),
                                           style: GoogleFonts.poppins(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w700,
-                                            color: _textPrimary,
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w900,
+                                            color: Colors.white,
                                           ),
-                                          overflow: TextOverflow.ellipsis,
-                                          maxLines: 1,
                                         ),
                                       ),
                                     ),
-                                    const SizedBox(height: 8),
-                                    Row(
-                                      children: [
-                                        Icon(
-                                          Icons.monetization_on,
-                                          size: 13,
-                                          color: _topCompaniesAmount,
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'OS: ',
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w500,
-                                            color: _textSecondary,
+                                    const SizedBox(width: 12),
+
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          // Company name with Marquee Text
+                                          Container(
+                                            height: 20,
+                                            child: MarqueeText(
+                                              text: companyName,
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700,
+                                                color: _textPrimary,
+                                              ),
+                                            ),
                                           ),
-                                        ),
-                                        Text(
-                                          _formatCurrency(
-                                            company.outstandingAmount,
+                                          const SizedBox(height: 8),
+                                          Row(
+                                            children: [
+                                              Icon(
+                                                Icons.monetization_on,
+                                                size: 13,
+                                                color: _topCompaniesAmount,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                'OS: ',
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: _textSecondary,
+                                                ),
+                                              ),
+                                              Text(
+                                                _formatNumber(
+                                                  company.outstandingAmount,
+                                                ),
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: _topCompaniesAmount,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 16),
+                                              Icon(
+                                                Icons.receipt,
+                                                size: 13,
+                                                color: _topCompaniesBillCount,
+                                              ),
+                                              const SizedBox(width: 6),
+                                              Text(
+                                                'Bills: ',
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 11,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: _textSecondary,
+                                                ),
+                                              ),
+                                              Text(
+                                                '${company.billCount}',
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                  color: _topCompaniesBillCount,
+                                                ),
+                                              ),
+                                            ],
                                           ),
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: _topCompaniesAmount,
-                                          ),
+                                        ],
+                                      ),
+                                    ),
+
+                                    Container(
+                                      width: 48,
+                                      height: 36,
+                                      decoration: BoxDecoration(
+                                        color: _topCompaniesRatioBg,
+                                        borderRadius: BorderRadius.circular(8),
+                                        border: Border.all(
+                                          color: _topCompaniesRatioBg
+                                              .withOpacity(0.5),
+                                          width: 1.5,
                                         ),
-                                        const SizedBox(width: 16),
-                                        Icon(
-                                          Icons.receipt,
-                                          size: 13,
-                                          color: _topCompaniesBillCount,
+                                      ),
+                                      child: Center(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(
+                                              '${company.contributionRatio.toInt()}%',
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w800,
+                                                color: _topCompaniesRatioText,
+                                              ),
+                                            ),
+                                          ],
                                         ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'Bills: ',
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w500,
-                                            color: _textSecondary,
-                                          ),
-                                        ),
-                                        Text(
-                                          '${company.billCount}',
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w700,
-                                            color: _topCompaniesBillCount,
-                                          ),
-                                        ),
-                                      ],
+                                      ),
                                     ),
                                   ],
                                 ),
-                              ),
-
-                              Container(
-                                width: 48,
-                                height: 36,
-                                decoration: BoxDecoration(
-                                  color: _topCompaniesRatioBg,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: _topCompaniesRatioBg.withOpacity(
-                                      0.5,
-                                    ),
-                                    width: 1.5,
-                                  ),
-                                ),
-                                child: Center(
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text(
-                                        '${company.contributionRatio.toInt()}%',
-                                        style: GoogleFonts.poppins(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w800,
-                                          color: _topCompaniesRatioText,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ],
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
+                        ),
+                      ),
+
+                      // Show More/Less button when there are more than 5 companies
+                      if (agingData.length > _maxDefaultCompanies)
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              top: BorderSide(color: _borderColor, width: 1.5),
+                            ),
+                            color: _rowEven,
+                          ),
+                          child: GestureDetector(
+                            onTap: _toggleShowAllCompanies,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 10,
+                                horizontal: 16,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _deepPurpleAccent.withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: _deepPurpleAccent.withOpacity(0.3),
+                                  width: 1.5,
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    _showAllCompanies
+                                        ? Icons.expand_less
+                                        : Icons.expand_more,
+                                    size: 18,
+                                    color: _deepPurpleAccent,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    _showAllCompanies
+                                        ? 'Show Less'
+                                        : 'Show More (${agingData.length - _visibleCompaniesCount} more)',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: _deepPurpleAccent,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -2073,46 +2522,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                            ),
-                            const SizedBox(height: 4),
-                            // Make location clickable
-                            GestureDetector(
-                              onTap: () => _showFilterDialog(context),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.3),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.location_on,
-                                      size: 10,
-                                      color: Colors.white,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Location: $selectedLocation',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 8,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.filter_list,
-                                      size: 10,
-                                      color: Colors.white,
-                                    ),
-                                  ],
-                                ),
-                              ),
                             ),
                           ],
                         ),
@@ -2322,46 +2731,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 4),
-                            // Make location clickable
-                            GestureDetector(
-                              onTap: () => _showFilterDialog(context),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.3),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.location_on,
-                                      size: 10,
-                                      color: Colors.white,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Location: $selectedLocation',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 8,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Icon(
-                                      Icons.filter_list,
-                                      size: 10,
-                                      color: Colors.white,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
                           ],
                         ),
                       ),
@@ -2420,10 +2789,23 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     );
   }
 
-  String _formatCurrency(double value) {
-    if (value == 0) return '0';
-    final formatter = NumberFormat("#,##0.00", "en_US");
-    return formatter.format(value);
+  // Number Formatting Methods (without rupee symbol)
+  String _formatNumber(double value) {
+    if (value == 0) return '0.00';
+
+    // Format with Indian numbering system without rupee symbol
+    final formatter = NumberFormat.currency(
+      locale: 'en_IN',
+      symbol: '',
+      decimalDigits: 2,
+    );
+
+    String formatted = formatter.format(value);
+
+    // Remove any extra spaces
+    formatted = formatted.trim();
+
+    return formatted;
   }
 
   String _formatCompactCurrency(double value) {
@@ -2434,7 +2816,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     } else if (value >= 1000) {
       return '${(value / 1000).toStringAsFixed(1)}K';
     } else {
-      return value.toStringAsFixed(0);
+      return '${value.toStringAsFixed(0)}';
     }
   }
 
@@ -2468,12 +2850,12 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             icon: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: _deepPurpleLight, // Light deep purple
+                color: _deepPurpleLight,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
                 Icons.arrow_back_ios_new_rounded,
-                color: _deepPurpleAccent, // Deep purple icon
+                color: _deepPurpleAccent,
                 size: 18,
               ),
             ),
@@ -2494,13 +2876,13 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: _deepPurpleLight, // Light deep purple
+                      color: _deepPurpleLight,
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
                       Icons.filter_list_rounded,
                       size: 20,
-                      color: _deepPurpleAccent, // Deep purple icon
+                      color: _deepPurpleAccent,
                     ),
                   ),
                 ),
@@ -2547,6 +2929,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                       totalOs: 0,
                       onAccount: 0,
                       netOs: 0,
+                      unknown: 0, // Added unknown
                     ),
                   );
 
@@ -2562,6 +2945,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                       totalOs: 0,
                       onAccount: 0,
                       netOs: 0,
+                      unknown: 0, // Added unknown
                     ),
                   );
 
@@ -2577,6 +2961,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                       totalOs: 0,
                       onAccount: 0,
                       netOs: 0,
+                      unknown: 0, // Added unknown
                     ),
                   );
 
@@ -2626,7 +3011,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 CircularProgressIndicator(
-                  color: _deepPurpleAccent, // Deep purple progress
+                  color: _deepPurpleAccent,
                   strokeWidth: 3.5,
                 ),
                 const SizedBox(height: 20),
@@ -2635,7 +3020,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   style: GoogleFonts.poppins(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: _deepPurpleAccent, // Deep purple text
+                    color: _deepPurpleAccent,
                   ),
                 ),
               ],
@@ -2700,7 +3085,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 ElevatedButton(
                   onPressed: _refreshData,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _deepPurpleAccent, // Deep purple button
+                    backgroundColor: _deepPurpleAccent,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 32,
@@ -2776,7 +3161,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 ElevatedButton(
                   onPressed: _refreshData,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: _deepPurpleAccent, // Deep purple button
+                    backgroundColor: _deepPurpleAccent,
                     foregroundColor: Colors.white,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 32,
@@ -2812,82 +3197,93 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
       thumbVisibility: true,
       thickness: 8,
       radius: const Radius.circular(4),
+      interactive: true, // Enable interactive scrollbar
       child: SingleChildScrollView(
         controller: _mainScrollController,
         child: Column(
           children: [
-            // Header with Location - Make it clickable
-            GestureDetector(
-              onTap: () => _showFilterDialog(context),
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(16),
-                margin: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      _deepPurpleAccent,
-                      Colors.deepPurple.shade700,
-                    ], // Deep purple gradient
-                  ),
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: [
-                    BoxShadow(
-                      color: _deepPurpleAccent.withOpacity(0.3),
-                      blurRadius: 15,
-                      offset: const Offset(0, 6),
-                    ),
-                  ],
+            // Header with Location - Only the button is clickable
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [_deepPurpleAccent, Colors.deepPurple.shade700],
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.2),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: Colors.white.withOpacity(0.3),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(Icons.analytics, color: Colors.white, size: 18),
-                          const SizedBox(width: 6),
-                          Text(
-                            'Age Wise Outstanding',
-                            style: GoogleFonts.poppins(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ],
-                      ),
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: [
+                  BoxShadow(
+                    color: _deepPurpleAccent.withOpacity(0.3),
+                    blurRadius: 15,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
                     ),
-                    Row(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.15),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
                       children: [
-                        Icon(Icons.location_on, color: Colors.white, size: 20),
-                        const SizedBox(width: 8),
+                        Icon(Icons.analytics, color: Colors.white, size: 18),
+                        const SizedBox(width: 6),
                         Text(
-                          selectedLocation,
+                          'Age Wise Outstanding',
                           style: GoogleFonts.poppins(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w800,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
                             color: Colors.white,
-                            letterSpacing: -0.5,
                           ),
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                  // Location button - Only this is clickable, not the entire container
+                  GestureDetector(
+                    onTap: () => _showFilterDialog(context),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.15),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            selectedLocation,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.arrow_drop_down,
+                            size: 16,
+                            color: Colors.white,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
 
@@ -2923,6 +3319,12 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     AgeWiseOsData total,
   ) {
     final rows = [
+      [
+        'Unknown',
+        corporate.unknown,
+        insurance.unknown,
+        total.unknown,
+      ], // Added Unknown row
       ['0 - 30', corporate.below30, insurance.below30, total.below30],
       ['31 - 60', corporate.below60, insurance.below60, total.below60],
       ['61 - 90', corporate.below90, insurance.below90, total.below90],
@@ -3013,7 +3415,8 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   final index = entry.key;
                   final row = entry.value;
                   final isLastRow = index == rows.length - 1;
-                  final isSelectable = index < 5;
+                  final isSelectable =
+                      index < 6; // Now includes Unknown (index 0-5)
                   final isSelected = _selectedAgeRange == row[0];
                   final bool isEvenRow = index % 2 == 0;
                   final backgroundColor = isEvenRow ? _rowEven : _rowOdd;
@@ -3084,12 +3487,12 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                       ),
                                       decoration: BoxDecoration(
                                         color: isSelected
-                                            ? _deepPurpleLight // Light deep purple for selected
+                                            ? _deepPurpleLight
                                             : Colors.transparent,
                                         borderRadius: BorderRadius.circular(8),
                                         border: Border.all(
                                           color: isSelected
-                                              ? _deepPurpleAccent // Deep purple border
+                                              ? _deepPurpleAccent
                                               : _deepPurpleAccent.withOpacity(
                                                   0.3,
                                                 ),
@@ -3103,7 +3506,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                           fontWeight: FontWeight.w700,
                                           fontSize: 11,
                                           color: isSelected
-                                              ? _deepPurpleAccent // Deep purple text
+                                              ? _deepPurpleAccent
                                               : _textPrimary,
                                         ),
                                       ),
@@ -3182,19 +3585,19 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         child: Row(
                           children: [
                             _buildDataCell(
-                              _formatCurrency(row[1] as double),
+                              _formatNumber(row[1] as double),
                               width: dataColumnWidth,
                               height: dataRowHeight,
                               isBold: row[0] == 'Net OS',
                             ),
                             _buildDataCell(
-                              _formatCurrency(row[2] as double),
+                              _formatNumber(row[2] as double),
                               width: dataColumnWidth,
                               height: dataRowHeight,
                               isBold: row[0] == 'Net OS',
                             ),
                             _buildDataCell(
-                              _formatCurrency(row[3] as double),
+                              _formatNumber(row[3] as double),
                               width: dataColumnWidth,
                               height: dataRowHeight,
                               isBold: row[0] == 'Net OS',
@@ -3274,7 +3677,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
       child: Align(
         alignment: Alignment.centerRight,
         child: Text(
-          text.isEmpty ? '0' : text,
+          text.isEmpty ? '0.00' : text,
           textAlign: TextAlign.right,
           style: GoogleFonts.poppins(
             fontSize: 12,
@@ -3283,7 +3686,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           ),
           overflow: TextOverflow.ellipsis,
         ),
-      ),
+      )
     );
   }
 
@@ -3376,7 +3779,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             ElevatedButton(
               onPressed: _refreshData,
               style: ElevatedButton.styleFrom(
-                backgroundColor: _deepPurpleAccent, // Deep purple button
+                backgroundColor: _deepPurpleAccent,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 32,

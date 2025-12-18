@@ -1211,257 +1211,174 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         }
                         return Container(
                           margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
                           decoration: BoxDecoration(
-                            color: index % 2 == 0
-                                ? Colors.white
-                                : _surfaceColor,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(color: _borderColor),
+                            color: index.isEven ? Colors.white : _surfaceColor,
+                            borderRadius: BorderRadius.circular(10),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.04),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
                           ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
+                              // ================= INDEX =================
                               Container(
-                                width: 32,
-                                height: 32,
+                                width: 26,
+                                height: 26,
+                                alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  color: _primaryColor.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(8),
+                                  color: _primaryColor.withOpacity(0.12),
+                                  borderRadius: BorderRadius.circular(6),
                                 ),
-                                child: Center(
-                                  child: Text(
-                                    '${index + 1}',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: _primaryColor,
-                                    ),
+                                child: Text(
+                                  '${index + 1}',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: _primaryColor,
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 12),
+
+                              const SizedBox(width: 10),
+
+                              // ================= CONTENT =================
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Row(
-                                      children: [
-                                        // sexIcon(sex),
-                                        // const SizedBox(width: 3),
-                                        Expanded(
-                                          child: Text(
-                                            patientName,
-                                            style: GoogleFonts.poppins(
-                                              fontSize: 14,
-                                              fontWeight: FontWeight.w600,
-                                              color: _textPrimary,
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                      ],
+                                    // -------- NAME --------
+                                    Text(
+                                      patientName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 13.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: _textPrimary,
+                                      ),
                                     ),
+
                                     const SizedBox(height: 6),
-                                    // Row for Age + Date
-                                    Row(
+
+                                    // -------- META ROW --------
+                                    Wrap(
+                                      spacing: 6,
+                                      runSpacing: 4,
                                       children: [
-                                        // AGE
                                         Container(
                                           padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 4,
+                                            horizontal: 6,
+                                            vertical: 3,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: _surfaceColor,
+                                            color: Colors.grey.shade100,
                                             borderRadius: BorderRadius.circular(
                                               6,
                                             ),
-                                            border: Border.all(
-                                              color: _borderColor,
-                                            ),
                                           ),
-                                          child: RichText(
-                                            text: TextSpan(
-                                              children: [
-                                                TextSpan(
-                                                  text: "${age}Y/",
-                                                  style: GoogleFonts.poppins(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: _textPrimary,
-                                                  ),
-                                                ),
-                                                TextSpan(
-                                                  text: genderShort,
-                                                  style: GoogleFonts.poppins(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w600,
-
-                                                    color: _textPrimary,
-                                                  ),
-                                                ),
-                                              ],
+                                          child: Text(
+                                            '${age}Y / $genderShort',
+                                            style: GoogleFonts.poppins(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.black87,
                                             ),
                                           ),
                                         ),
-                                        const SizedBox(width: 5),
-
                                         Container(
                                           padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 4,
+                                            horizontal: 6,
+                                            vertical: 3,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: _surfaceColor,
+                                            color: Colors.grey.shade100,
                                             borderRadius: BorderRadius.circular(
                                               6,
-                                            ),
-                                            border: Border.all(
-                                              color: _borderColor,
-                                            ),
-                                          ),
-                                          child: RichText(
-                                            text: TextSpan(
-                                              children: [
-                                                TextSpan(
-                                                  text: '[DOA]: ',
-                                                  style: GoogleFonts.poppins(
-                                                    fontSize: 11,
-                                                    color: Colors.grey.shade600,
-                                                  ),
-                                                ),
-                                                TextSpan(
-                                                  text: fDate,
-                                                  style: GoogleFonts.poppins(
-                                                    fontSize: 11,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: _textPrimary,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-
-                                    // DATE
-                                    const SizedBox(height: 10),
-
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 4,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: _surfaceColor,
-                                        borderRadius: BorderRadius.circular(6),
-                                        border: Border.all(color: _borderColor),
-                                      ),
-                                      child: RichText(
-                                        text: TextSpan(
-                                          children: [
-                                            TextSpan(
-                                              text: 'P/O:',
-                                              style: GoogleFonts.poppins(
-                                                fontSize: 11,
-                                                color: Colors.grey.shade600,
-                                              ),
-                                            ),
-                                            TextSpan(
-                                              text: " Dr.${physicianName}",
-                                              style: GoogleFonts.poppins(
-                                                fontSize: 11,
-                                                fontWeight: FontWeight.w600,
-                                                color: _textPrimary,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 10),
-
-                                    Row(
-                                      children: [
-                                        // UHID chip (fixed)
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: _surfaceColor,
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
-                                            border: Border.all(
-                                              color: _borderColor,
                                             ),
                                           ),
                                           child: Text(
                                             uHID,
                                             style: GoogleFonts.poppins(
-                                              fontSize: 11,
+                                              fontSize: 10.5,
                                               fontWeight: FontWeight.w600,
-                                              color: _textPrimary,
+                                              color: Colors.black87,
                                             ),
                                           ),
                                         ),
-
-                                        const SizedBox(width: 5),
-
-                                        // Specialty chip with tooltip
-                                        Flexible(
-                                          child: Tooltip(
-                                            message:
-                                                specialty, // 👈 full text shown here
-                                            waitDuration: const Duration(
-                                              milliseconds: 400,
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 6,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: Colors.grey.shade100,
+                                            borderRadius: BorderRadius.circular(
+                                              6,
                                             ),
-                                            showDuration: const Duration(
-                                              seconds: 3,
-                                            ),
-                                            preferBelow: false,
-                                            child: Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 8,
-                                                    vertical: 4,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: _surfaceColor,
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                                border: Border.all(
-                                                  color: _borderColor,
-                                                ),
-                                              ),
-                                              child: Text(
-                                                specialty,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: _textPrimary,
-                                                ),
-                                              ),
+                                          ),
+                                          child: Text(
+                                            fDate,
+                                            style: GoogleFonts.poppins(
+                                              fontSize: 10.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: Colors.black87,
                                             ),
                                           ),
                                         ),
                                       ],
                                     ),
 
-                                    // SPECIALTY
+                                    const SizedBox(height: 8),
+
+                                    // -------- DOCTOR --------
+                                    Text(
+                                      'P/O: Dr. $physicianName',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.poppins(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w500,
+                                        color: _textSecondary,
+                                      ),
+                                    ),
+
+                                    const SizedBox(height: 6),
+
+                                    // -------- SPECIALTY --------
+                                    Tooltip(
+                                      message: specialty,
+                                      waitDuration: const Duration(
+                                        milliseconds: 400,
+                                      ),
+                                      child: Text(
+                                        specialty,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                          color: _primaryColor,
+                                        ),
+                                      ),
+                                    ),
                                   ],
                                 ),
                               ),
                             ],
                           ),
                         );
+
+
                       }).toList(),
                     ),
                   ),
@@ -1737,6 +1654,26 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
       ),
     );
   }
+
+  Widget _chipText(String text) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade100,
+        borderRadius: BorderRadius.circular(6),
+        // ❌ no border
+      ),
+      child: Text(
+        text,
+        style: GoogleFonts.poppins(
+          fontSize: 10.5,
+          fontWeight: FontWeight.w600,
+          color: Colors.black87,
+        ),
+      ),
+    );
+  }
+
 
   Widget _buildMainContent() {
     return SingleChildScrollView(
@@ -4250,13 +4187,7 @@ class _CustomExpansionTileState extends State<CustomExpansionTile> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            subtitle: Text(
-              '${widget.bedCount} beds available',
-              style: GoogleFonts.poppins(
-                fontSize: 12,
-                color: Colors.grey.shade600,
-              ),
-            ),
+           
             trailing: Icon(
               _isExpanded ? Icons.expand_less : Icons.expand_more,
               color: Colors.green.shade600,
