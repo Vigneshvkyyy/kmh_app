@@ -61,7 +61,7 @@ class _ImagingPageState extends State<ImagingPage> {
 
   final Map<String, String> branchLocationMap = {
     "Pallikaranai": "300300",
-    "Medavakkam": "500500",
+    // "Medavakkam": "500500",
   };
 
   final List<Map<String, String>> months = [
@@ -878,55 +878,7 @@ class _ImagingPageState extends State<ImagingPage> {
                       const SizedBox(height: 20),
 
                       // Location Selection
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Location',
-                            style: GoogleFonts.poppins(
-                              fontWeight: FontWeight.w500,
-                              color: Colors.grey.shade700,
-                              fontSize: 12,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          ImprovedDropdown(
-                            key: dropdownKeys[0],
-                            selectedValue: _tempSelectedLocation,
-                            items: branchLocationMap.keys.toList(),
-                            onChanged: (value) => setDialogState(
-                              () => _tempSelectedLocation = value,
-                            ),
-                            otherDropdownKeys: dropdownKeys,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Year Selection
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Year',
-                            style: GoogleFonts.poppins(
-                              fontWeight: FontWeight.w500,
-                              color: Colors.grey.shade700,
-                              fontSize: 12,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          ImprovedDropdown(
-                            key: dropdownKeys[1],
-                            selectedValue: _tempSelectedYear,
-                            items: years,
-                            onChanged: (value) =>
-                                setDialogState(() => _tempSelectedYear = value),
-                            otherDropdownKeys: dropdownKeys,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
+                    
 
                       // Month Selection
                       Column(
@@ -965,6 +917,57 @@ class _ImagingPageState extends State<ImagingPage> {
                                 });
                               }
                             },
+                            otherDropdownKeys: dropdownKeys,
+                          ),
+                        ],
+                      ),
+                     
+                      const SizedBox(height: 16),
+
+                      // Year Selection
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Year',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey.shade700,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ImprovedDropdown(
+                            key: dropdownKeys[1],
+                            selectedValue: _tempSelectedYear,
+                            items: years,
+                            onChanged: (value) =>
+                                setDialogState(() => _tempSelectedYear = value),
+                            otherDropdownKeys: dropdownKeys,
+                          ),
+                        ],
+                      ),
+                       const SizedBox(height: 16),
+
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Location',
+                            style: GoogleFonts.poppins(
+                              fontWeight: FontWeight.w500,
+                              color: Colors.grey.shade700,
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ImprovedDropdown(
+                            key: dropdownKeys[0],
+                            selectedValue: _tempSelectedLocation,
+                            items: branchLocationMap.keys.toList(),
+                            onChanged: (value) => setDialogState(
+                              () => _tempSelectedLocation = value,
+                            ),
                             otherDropdownKeys: dropdownKeys,
                           ),
                         ],

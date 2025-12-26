@@ -1,10 +1,10 @@
+// Full BedOccupancyScreen with enhanced token expiry handling and pie chart animation
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_svg/svg.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
@@ -21,7 +21,7 @@ class BedOccupancyScreen extends StatefulWidget {
   _BedOccupancyScreenState createState() => _BedOccupancyScreenState();
 }
 
-class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
+class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTickerProviderStateMixin {
   // Enhanced Color Scheme - Professional & Minimal
   final Color _primaryColor = Colors.deepPurple;
   final Color _backgroundColor = Colors.white;
@@ -37,7 +37,6 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
   final Color _progressEndColor = Colors.deepPurple.shade300;
   final Color _progressBackground = Colors.grey.shade200;
 
-  final Color _occupiedColor = Colors.deepPurple;
   final Color _vacantColor = Colors.green.shade600;
   final Color _cashColor = Color(0xFF6CA0DC);
   final Color _creditColor = Color(0xFFF08080);
@@ -140,6 +139,13 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
   // Bill amount average calculation - UPDATED: Calculate correctly
   double _averageBilledAmount = 0.0;
 
+  // Animation Controller for pie chart - ADDED FROM REFERENCE
+  late AnimationController _animationController;
+  late Animation<double> _animation;
+  
+  // Track which section is selected/touched - ADDED FROM REFERENCE
+  int? _touchedIndex;
+
   @override
   void initState() {
     super.initState();
@@ -149,6 +155,17 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
     // Initialize locations
     locations = ["Pallikaranai", "Adyar", "Siruseri"];
     _maxReportIndex = _visibleItemsCount.length;
+
+    // Initialize animation controller - ADDED FROM REFERENCE
+    _animationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
+
+    _animation = CurvedAnimation(
+      parent: _animationController,
+      curve: Curves.easeInOutBack,
+    );
 
     // Initialize connectivity check
     _initConnectivity();
@@ -193,6 +210,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
     vacantBedsByCategory.clear();
     categoryExpandedState.clear();
     _visibleItemsCount = {0: 7, 1: 7, 2: 7, 3: 7, 4: 7, 5: 7, 6: 7, 7: 7};
+    _touchedIndex = null; // Reset touched index
   }
 
   // -------------------- Connectivity Methods --------------------
@@ -247,6 +265,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
     _countdownTimer?.cancel();
     _connectivitySubscription?.cancel();
     _reportPageController.dispose();
+    _animationController.dispose(); // Dispose animation controller
     super.dispose();
   }
 
@@ -359,9 +378,13 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
         final responseBody = apiResponse.responce?.toString() ?? '';
         var errorMessageText = responseBody.toLowerCase();
 
+        // ENHANCED: Unified Token Expiry Handling
         if (errorMessageText.contains('invalid application token') ||
             errorMessageText.contains('app token') ||
-            errorMessageText.contains('application token')) {
+            errorMessageText.contains('application token') ||
+            errorMessageText.contains('appauthtoken') ||
+            errorMessageText.contains('app auth token')) {
+          // APP TOKEN EXPIRED
           if (_isMounted) {
             _safeSetState(() {
               _clearData();
@@ -369,11 +392,17 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
               _appTokenExpired = true;
               _sessionExpired = false;
               errorMessage =
-                  'Application token expired. Please update the app.';
+                  'Application token has expired. Please update the app to continue.';
               _apiMessageShown = false;
             });
           }
-        } else {
+        } else if (errorMessageText.contains('invalid auth token') ||
+            errorMessageText.contains('auth token') ||
+            errorMessageText.contains('userauth') ||
+            errorMessageText.contains('unauthorized') ||
+            errorMessageText.contains('session') ||
+            errorMessageText.contains('token expired')) {
+          // USER AUTH TOKEN EXPIRED
           if (_isMounted) {
             _safeSetState(() {
               _clearData();
@@ -402,6 +431,20 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
               }
             }
           });
+        } else {
+          // Generic 401/403 error
+          if (_isMounted) {
+            _safeSetState(() {
+              _clearData();
+              _isLoading = false;
+              _sessionExpired = true;
+              _appTokenExpired = false;
+              errorMessage = 'Authentication failed. Please sign in again.';
+              _apiMessageShown = false;
+              _countdown = 10;
+            });
+          }
+          _startLogoutCountdown();
         }
       } else if (apiResponse.statusCode == 204) {
         if (_isMounted) {
@@ -448,6 +491,23 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
     } catch (e) {
       _handleError("An error occurred while fetching data: ${e.toString()}");
     }
+  }
+
+  // ENHANCED: Start logout countdown for session expiry
+  void _startLogoutCountdown() {
+    _countdownTimer?.cancel();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      if (_countdown > 1) {
+        if (_isMounted) {
+          _safeSetState(() {
+            _countdown--;
+          });
+        }
+      } else {
+        timer.cancel();
+        _navigateToLogin();
+      }
+    });
   }
 
   void _handleError(String error) {
@@ -521,6 +581,10 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
 
         // Process data for tabs
         _processTabData();
+
+        // Start animation - ADDED FROM REFERENCE
+        _animationController.reset();
+        _animationController.forward();
 
         setState(() {
           _isLoading = false;
@@ -612,7 +676,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
           ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.8,
+              maxHeight: MediaQuery.of(context).size.height * 0.73,
               maxWidth: MediaQuery.of(context).size.width * 0.9,
             ),
             child: Column(
@@ -688,7 +752,10 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                     thumbVisibility: true,
                     child: SingleChildScrollView(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 16,
+                        ),
                         child: Column(
                           children: vacantBedsByCategory.entries.map((entry) {
                             final category = entry.key;
@@ -1045,28 +1112,6 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
     return visibleCount >= totalItems;
   }
 
-  // Widget sexIcon(String sex) {
-  //   final value = sex.toLowerCase();
-
-  //   if (value == 'male') {
-  //     return SvgPicture.asset(
-  //       'assets/images/doctor-male.svg',
-  //       width: 17,
-  //       height: 17,
-  //       color: Colors.deepPurple,
-  //     );
-  //   } else if (value == 'female') {
-  //     return SvgPicture.asset(
-  //       'assets/images/doctor-female.svg',
-  //       width: 17,
-  //       height: 17,
-  //       color: Colors.deepPurple,
-  //     );
-  //   }
-
-  //   return Text(sex, style: GoogleFonts.poppins(fontSize: 12));
-  // }
-
   void _showPatientNamesDialog(String refPhysicianName) {
     // Filter patients by referring physician
     final patients = occupientApiData.where((item) {
@@ -1287,7 +1332,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                             ),
                                           ),
                                           child: Text(
-                                            '${age}Y / $genderShort',
+                                            uHID,
                                             style: GoogleFonts.poppins(
                                               fontSize: 10.5,
                                               fontWeight: FontWeight.w600,
@@ -1307,7 +1352,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                             ),
                                           ),
                                           child: Text(
-                                            uHID,
+                                            '${age}Y / $genderShort',
                                             style: GoogleFonts.poppins(
                                               fontSize: 10.5,
                                               fontWeight: FontWeight.w600,
@@ -1315,6 +1360,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                                             ),
                                           ),
                                         ),
+
                                         Container(
                                           padding: const EdgeInsets.symmetric(
                                             horizontal: 6,
@@ -1377,8 +1423,6 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                             ],
                           ),
                         );
-
-
                       }).toList(),
                     ),
                   ),
@@ -1674,7 +1718,6 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
     );
   }
 
-
   Widget _buildMainContent() {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -1776,7 +1819,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
           const SizedBox(height: 8),
           _buildBedOccupancyWithTable(),
         ],
-      ),
+      )
     );
   }
 
@@ -1800,6 +1843,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
     );
   }
 
+  // UPDATED: Pie chart with animation from reference code
   Widget _buildHalfPieChartWithCashCredit() {
     // FIXED: Check if all values are zero before calculating percentages
     if (totalBeds == 0) {
@@ -1826,100 +1870,399 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
       return _buildEmptyPieChart();
     }
 
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Text(
-            'Bed Occupancy Overview',
-            style: GoogleFonts.poppins(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: _primaryColor,
-            ),
-          ),
-          const SizedBox(height: 25),
-          SizedBox(
-            height: 220,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  height: 200,
-                  width: 200,
-                  child: PieChart(
-                    PieChartData(
-                      sectionsSpace: 2,
-                      centerSpaceRadius: 70,
-                      startDegreeOffset: 180,
-                      sections: [
-                        PieChartSectionData(
-                          color: _cashColor,
-                          value: cashPercentage > 0
-                              ? cashPercentage.toDouble()
-                              : 0.1,
-                          radius: 60,
-                          title: '',
-                          showTitle: true,
-                        ),
-                        PieChartSectionData(
-                          color: _creditColor,
-                          value: creditPercentage > 0
-                              ? creditPercentage.toDouble()
-                              : 0.1,
-                          radius: 60,
-                          title: '',
-                          showTitle: true,
-                        ),
-                        PieChartSectionData(
-                          color: _vacantColor,
-                          value: vacantPercentage > 0
-                              ? vacantPercentage.toDouble()
-                              : 0.1,
-                          radius: 60,
-                          title: '',
-                          showTitle: true,
+    // Prepare pie chart sections with animation
+    final List<PieChartSectionData> pieChartSections = [
+      PieChartSectionData(
+        color: _cashColor,
+        value: cashPercentage > 0 ? cashPercentage.toDouble() : 0.1,
+        radius: _touchedIndex == 0 ? 85.0 : 70.0, // Animated radius
+        title: '',
+        titleStyle: GoogleFonts.poppins(
+          fontSize: _touchedIndex == 0 ? 16 : 14,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+        ),
+        titlePositionPercentageOffset: 0.6,
+        borderSide: _touchedIndex == 0
+            ? const BorderSide(color: Colors.white, width: 3)
+            : BorderSide.none,
+        showTitle: _touchedIndex == 0,
+        badgeWidget: _touchedIndex != 0
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(4),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.1),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
                         ),
                       ],
                     ),
+                    child: Text(
+                      '${cashPercentage.toStringAsFixed(0)}%',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: _cashColor,
+                      ),
+                    ),
                   ),
+                ],
+              )
+            : null,
+        badgePositionPercentageOffset: 0.95,
+      ),
+      PieChartSectionData(
+        color: _creditColor,
+        value: creditPercentage > 0 ? creditPercentage.toDouble() : 0.1,
+        radius: _touchedIndex == 1 ? 85.0 : 70.0, // Animated radius
+        title: '',
+        titleStyle: GoogleFonts.poppins(
+          fontSize: _touchedIndex == 1 ? 16 : 14,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+        ),
+        titlePositionPercentageOffset: 0.6,
+        borderSide: _touchedIndex == 1
+            ? const BorderSide(color: Colors.white, width: 3)
+            : BorderSide.none,
+        showTitle: _touchedIndex == 1,
+        badgeWidget: _touchedIndex != 1
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(4),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.1),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      '${creditPercentage.toStringAsFixed(0)}%',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: _creditColor,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : null,
+        badgePositionPercentageOffset: 0.95,
+      ),
+      PieChartSectionData(
+        color: _vacantColor,
+        value: vacantPercentage > 0 ? vacantPercentage.toDouble() : 0.1,
+        radius: _touchedIndex == 2 ? 85.0 : 70.0, // Animated radius
+        title: '',
+        titleStyle: GoogleFonts.poppins(
+          fontSize: _touchedIndex == 2 ? 16 : 14,
+          fontWeight: FontWeight.w700,
+          color: Colors.white,
+        ),
+        titlePositionPercentageOffset: 0.6,
+        borderSide: _touchedIndex == 2
+            ? const BorderSide(color: Colors.white, width: 3)
+            : BorderSide.none,
+        showTitle: _touchedIndex == 2,
+        badgeWidget: _touchedIndex != 2
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(4),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withOpacity(0.1),
+                          blurRadius: 4,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      '${vacantPercentage.toStringAsFixed(0)}%',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w800,
+                        color: _vacantColor,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : null,
+        badgePositionPercentageOffset: 0.95,
+      ),
+    ];
+
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Chart Title
+          Padding(
+            padding: const EdgeInsets.only(left: 8.0),
+            child: Text(
+              'BED OCCUPANCY OVERVIEW',
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: _textPrimary,
+                letterSpacing: 0.5,
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Chart Container - WHITE BACKGROUND
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 15,
+                  spreadRadius: 1,
+                  offset: const Offset(0, 4),
                 ),
-                Positioned(
-                  bottom: 60,
-                  child: Column(
+              ],
+              border: Border.all(color: _borderColor, width: 1),
+            ),
+        padding: const EdgeInsets.fromLTRB(24, 45, 24, 24),
+            child: Column(
+              children: [
+                // Pie Chart - Animated (FROM REFERENCE)
+                AnimatedBuilder(
+                  animation: _animationController,
+                  builder: (context, child) {
+                    return Transform.scale(
+                      scale: 0.95 + (_animation.value * 0.05),
+                      child: Opacity(
+                        opacity: _animation.value.clamp(0.0, 1.0),
+                        child: SizedBox(
+                          height: 220,
+                          child: PieChart(
+                            PieChartData(
+                              sectionsSpace: 2,
+                              centerSpaceRadius: 70,
+                              startDegreeOffset: 180,
+                              sections: pieChartSections,
+                              pieTouchData: PieTouchData(
+                                touchCallback:
+                                    (FlTouchEvent event, pieTouchResponse) {
+                                      setState(() {
+                                        if (!event
+                                                .isInterestedForInteractions ||
+                                            pieTouchResponse == null ||
+                                            pieTouchResponse.touchedSection ==
+                                                null) {
+                                          _touchedIndex = null;
+                                          return;
+                                        }
+                                        _touchedIndex = pieTouchResponse
+                                            .touchedSection!
+                                            .touchedSectionIndex;
+                                      });
+                                    },
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+                // Total Occupied/Vacant
+                const SizedBox(height: 50),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 12,
+                    horizontal: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _primaryColor.withOpacity(0.05),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _primaryColor.withOpacity(0.2)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
                     children: [
+                      Icon(Icons.bed, color: _primaryColor, size: 20),
+                      const SizedBox(width: 8),
                       Text(
-                        'TOTAL',
+                        'Total Occupied: ',
                         style: GoogleFonts.poppins(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: _textTertiary,
+                          color: _textPrimary,
                         ),
                       ),
                       Text(
-                        '${totalOccupied.toString()} / ${totalBeds.toString()}',
+                        '$totalOccupied / $totalBeds',
                         style: GoogleFonts.poppins(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
                           color: _primaryColor,
                         ),
                       ),
+                      const SizedBox(width: 16),
                       Text(
-                        '${_occupiedPercentage.toStringAsFixed(1)}% Occupied',
+                        '(${_occupiedPercentage.toStringAsFixed(1)}%)',
                         style: GoogleFonts.poppins(
-                          fontSize: 12,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                           color: _textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Legend at Bottom
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _surfaceColor,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _borderColor),
+                  ),
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                color: _cashColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Cash Patients',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: _textPrimary,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '$cashCount (${cashPercentage.toStringAsFixed(1)}%)',
+                              style: GoogleFonts.poppins(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: _cashColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                color: _creditColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Credit Patients',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: _textPrimary,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '$creditCount (${creditPercentage.toStringAsFixed(1)}%)',
+                              style: GoogleFonts.poppins(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: _creditColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 12,
+                              height: 12,
+                              decoration: BoxDecoration(
+                                color: _vacantColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                'Vacant Beds',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: _textPrimary,
+                                ),
+                              ),
+                            ),
+                            GestureDetector(
+                              onTap: totalVacant > 0
+                                  ? () => _showVacantBedsDialog()
+                                  : null,
+                              child: Text(
+                                '$totalVacant (${vacantPercentage.toStringAsFixed(1)}%)',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w700,
+                                  color: _vacantColor,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -1928,14 +2271,22 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
               ],
             ),
           ),
-          const SizedBox(height: 30),
-          // Summary Statistics Container
+
+          // Summary Statistics Container (Keep your existing statistics container)
+          const SizedBox(height: 20),
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
+              borderRadius: BorderRadius.circular(12),
               border: Border.all(color: _borderColor),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1943,80 +2294,11 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                 Text(
                   'Key Statistics',
                   style: GoogleFonts.poppins(
-                    fontSize: 13,
+                    fontSize: 15,
                     fontWeight: FontWeight.w600,
                     color: _textPrimary,
                   ),
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    _buildStatItem(
-                      'Cash Patients',
-                      cashCount.toString(),
-                      _cashColor,
-                    ),
-                    _buildStatItem(
-                      'Credit Patients',
-                      creditCount.toString(),
-                      _creditColor,
-                    ),
-                    InkWell(
-                      onTap: totalVacant > 0
-                          ? () => _showVacantBedsDialog()
-                          : null,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: _vacantColor.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: _vacantColor, width: 1.5),
-                          boxShadow: [
-                            BoxShadow(
-                              color: _vacantColor.withOpacity(0.2),
-                              blurRadius: 4,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 8,
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.bed, size: 14, color: _vacantColor),
-                                const SizedBox(width: 6),
-                                Text(
-                                  totalVacant.toString(),
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w700,
-                                    color: _vacantColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              'Vacant Beds',
-                              style: GoogleFonts.poppins(
-                                fontSize: 10,
-                                color: _vacantColor,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Divider(color: _borderColor, height: 1),
                 const SizedBox(height: 12),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -2027,14 +2309,14 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         Text(
                           'Occupancy Rate',
                           style: GoogleFonts.poppins(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: _textSecondary,
                           ),
                         ),
                         Text(
                           '${_occupiedPercentage.toStringAsFixed(1)}%',
                           style: GoogleFonts.poppins(
-                            fontSize: 16,
+                            fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: Colors.black,
                           ),
@@ -2047,14 +2329,14 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         Text(
                           'Vacancy Rate',
                           style: GoogleFonts.poppins(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: _textSecondary,
                           ),
                         ),
                         Text(
                           '${vacantPercentage.toStringAsFixed(1)}%',
                           style: GoogleFonts.poppins(
-                            fontSize: 16,
+                            fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: Colors.black,
                           ),
@@ -2075,14 +2357,14 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         Text(
                           'Average LOS',
                           style: GoogleFonts.poppins(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: _textSecondary,
                           ),
                         ),
                         Text(
                           '${avgLos.toStringAsFixed(1)} days',
                           style: GoogleFonts.poppins(
-                            fontSize: 16,
+                            fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: Colors.black,
                           ),
@@ -2095,14 +2377,14 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         Text(
                           'Maximum LOS',
                           style: GoogleFonts.poppins(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: _textSecondary,
                           ),
                         ),
                         Text(
                           '${maxLos.toString()} days',
                           style: GoogleFonts.poppins(
-                            fontSize: 16,
+                            fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: Colors.black,
                           ),
@@ -2123,14 +2405,14 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         Text(
                           'Today Admissions',
                           style: GoogleFonts.poppins(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: _textSecondary,
                           ),
                         ),
                         Text(
                           currentAdmissions.toString(),
                           style: GoogleFonts.poppins(
-                            fontSize: 16,
+                            fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: Colors.black,
                           ),
@@ -2143,14 +2425,14 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         Text(
                           'Bill Amount',
                           style: GoogleFonts.poppins(
-                            fontSize: 11,
+                            fontSize: 12,
                             color: _textSecondary,
                           ),
                         ),
                         Text(
                           formatter.format(currentBilledAmount),
                           style: GoogleFonts.poppins(
-                            fontSize: 16,
+                            fontSize: 18,
                             fontWeight: FontWeight.w700,
                             color: _vacantColor,
                           ),
@@ -2160,7 +2442,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                         Text(
                           'Avg: ${formatter.format(_averageBilledAmount)}',
                           style: GoogleFonts.poppins(
-                            fontSize: 10,
+                            fontSize: 11,
                             color: _textTertiary,
                           ),
                         ),
@@ -2171,116 +2453,116 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
               ],
             ),
           ),
+          const SizedBox(height: 16),
         ],
       ),
     );
   }
 
+  Widget _buildStatItem(
+    String title,
+    String value,
+    Color color, {
+    bool isZoomed = false,
+  }) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: GoogleFonts.poppins(
+            fontSize: isZoomed ? 18 : 16,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          title,
+          style: GoogleFonts.poppins(
+            fontSize: isZoomed ? 11 : 10,
+            color: _textTertiary,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildEmptyPieChart() {
     return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
+      margin: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Bed Occupancy Overview',
-            style: GoogleFonts.poppins(
-              fontSize: 16,
-              fontWeight: FontWeight.w600,
-              color: _primaryColor,
+          Padding(
+            padding: const EdgeInsets.only(left: 8.0),
+            child: Text(
+              'BED OCCUPANCY OVERVIEW',
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: _textPrimary,
+                letterSpacing: 0.5,
+              ),
             ),
           ),
-          const SizedBox(height: 25),
-          SizedBox(
-            height: 220,
-            child: Stack(
-              alignment: Alignment.center,
+          const SizedBox(height: 16),
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 15,
+                  spreadRadius: 1,
+                  offset: const Offset(0, 4),
+                ),
+              ],
+              border: Border.all(color: _borderColor, width: 1),
+            ),
+            padding: const EdgeInsets.all(24),
+            child: Column(
               children: [
-                Container(
-                  height: 200,
-                  width: 200,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    shape: BoxShape.circle,
-                  ),
+                SizedBox(
+                  height: 220,
                   child: Center(
-                    child: Icon(
-                      Icons.bed_outlined,
-                      size: 60,
-                      color: Colors.grey.shade400,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.bed_outlined,
+                          size: 70,
+                          color: Colors.grey.shade400,
+                        ),
+                        const SizedBox(height: 16),
+                        Text(
+                          'No occupancy data available',
+                          style: GoogleFonts.poppins(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: _textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                Positioned(
-                  bottom: 60,
-                  child: Column(
-                    children: [
-                      Text(
-                        'TOTAL',
-                        style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: _textTertiary,
-                        ),
-                      ),
-                      Text(
-                        '0 / 0',
-                        style: GoogleFonts.poppins(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          color: _primaryColor,
-                        ),
-                      ),
-                      Text(
-                        '0% Occupied',
-                        style: GoogleFonts.poppins(
-                          fontSize: 12,
-                          color: _textSecondary,
-                        ),
-                      ),
-                    ],
+                const SizedBox(height: 20),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: _surfaceColor,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: _borderColor),
                   ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 30),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: _borderColor),
-            ),
-            child: Column(
-              children: [
-                Icon(Icons.info_outline, size: 48, color: Colors.grey.shade400),
-                const SizedBox(height: 12),
-                Text(
-                  'No occupancy data available',
-                  style: GoogleFonts.poppins(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: _textSecondary,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'There are currently no beds occupied or vacant.',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontSize: 12,
-                    color: _textTertiary,
+                  child: Center(
+                    child: Text(
+                      'There are currently no beds occupied or vacant.',
+                      style: GoogleFonts.poppins(
+                        fontSize: 13,
+                        color: _textTertiary,
+                      ),
+                    ),
                   ),
                 ),
               ],
@@ -2657,179 +2939,226 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
       child: SingleChildScrollView(
         controller: scrollController,
         physics: const BouncingScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ...visibleItems.asMap().entries.map((entry) {
-              final index = entry.key;
-              final bedData = entry.value;
-              final totalOccupied = bedData.newO;
-              final totalVacant = bedData.newV;
-              final progressPercentage = (bedData.newO / bedData.total) * 100;
+        child: Padding(
+          padding: const EdgeInsets.only(top: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ...visibleItems.asMap().entries.map((entry) {
+                final index = entry.key;
+                final bedData = entry.value;
+                final totalOccupied = bedData.newO;
+                final totalVacant = bedData.newV;
+                final progressPercentage = (bedData.newO / bedData.total) * 100;
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 6, left: 16, right: 16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: _borderColor),
-                ),
-                child: ListTile(
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 6, left: 16, right: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: _borderColor),
                   ),
-                  leading: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: _primaryColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
+                  child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
                     ),
-                    child: Center(
+                    leading: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: _primaryColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '#${index + 1}',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _primaryColor,
+                          ),
+                        ),
+                      ),
+                    ),
+                    title: Tooltip(
+                      message: bedData.roomType,
                       child: Text(
-                        '#${index + 1}',
+                        bedData.roomType,
                         style: GoogleFonts.poppins(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _primaryColor,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: _textPrimary,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ),
-                  title: Tooltip(
-                    message: bedData.roomType,
-                    child: Text(
-                      bedData.roomType,
-                      style: GoogleFonts.poppins(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: _textPrimary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 6),
-                      // Progress bar
-                      Container(
-                        width: double.infinity,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          color: _progressBackground,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Stack(
-                          children: [
-                            Container(
-                              width: double.infinity,
-                              height: 20,
-                              decoration: BoxDecoration(
-                                color: _progressBackground,
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                            ),
-                            FractionallySizedBox(
-                              widthFactor: bedData.total > 0
-                                  ? (bedData.newO / bedData.total)
-                                  : 0,
-                              child: Container(
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 6),
+                        // Progress bar
+                        Container(
+                          width: double.infinity,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: _progressBackground,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Stack(
+                            children: [
+                              Container(
+                                width: double.infinity,
                                 height: 20,
                                 decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      _progressStartColor,
-                                      _progressEndColor,
-                                    ],
-                                  ),
+                                  color: _progressBackground,
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                               ),
-                            ),
-                            Positioned.fill(
-                              child: Center(
-                                child: Text(
-                                  '${progressPercentage.toStringAsFixed(1)}%',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.black,
+                              FractionallySizedBox(
+                                widthFactor: bedData.total > 0
+                                    ? (bedData.newO / bedData.total)
+                                    : 0,
+                                child: Container(
+                                  height: 20,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        _progressStartColor,
+                                        _progressEndColor,
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(12),
                                   ),
                                 ),
+                              ),
+                              Positioned.fill(
+                                child: Center(
+                                  child: Text(
+                                    '${progressPercentage.toStringAsFixed(1)}%',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.black,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            RichText(
+                              text: TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: 'Occupied: ',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 10,
+                                      color: _textSecondary,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: '$totalOccupied',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: _primaryColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            RichText(
+                              text: TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: 'Vacant: ',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 10,
+                                      color: _textSecondary,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: '$totalVacant',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: Colors.deepPurple.shade300,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                    trailing: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: _primaryColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              bedData.total.toString(),
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _primaryColor,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          RichText(
-                            text: TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: 'Occupied: ',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 10,
-                                    color: _textSecondary,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: '$totalOccupied',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: _primaryColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          RichText(
-                            text: TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: 'Vacant: ',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 10,
-                                    color: _textSecondary,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: '$totalVacant',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.deepPurple.shade300,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                  trailing: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: _primaryColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Center(
-                      child: Column(
+                  ),
+                );
+              }),
+
+              // Show More/Less Button
+              if (totalItems > maxTopRowCount)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: GestureDetector(
+                    onTap: () => _toggleShowMore(0, totalItems),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _primaryColor.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _primaryColor.withOpacity(0.2),
+                        ),
+                      ),
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
+                          Icon(
+                            isShowingAll
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                            size: 16,
+                            color: _primaryColor,
+                          ),
+                          const SizedBox(width: 8),
                           Text(
-                            bedData.total.toString(),
+                            isShowingAll ? 'Show Less' : 'Show More',
                             style: GoogleFonts.poppins(
                               fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                               color: _primaryColor,
                             ),
                           ),
@@ -2838,49 +3167,9 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                     ),
                   ),
                 ),
-              );
-            }),
-
-            // Show More/Less Button
-            if (totalItems > maxTopRowCount)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: GestureDetector(
-                  onTap: () => _toggleShowMore(0, totalItems),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: _primaryColor.withOpacity(0.05),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: _primaryColor.withOpacity(0.2)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          isShowingAll ? Icons.expand_less : Icons.expand_more,
-                          size: 16,
-                          color: _primaryColor,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          isShowingAll ? 'Show Less' : 'Show More',
-                          style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: _primaryColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 16),
-          ],
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );
@@ -2907,197 +3196,204 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
       child: SingleChildScrollView(
         controller: scrollController,
         physics: const BouncingScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ...visibleItems.asMap().entries.map((entry) {
-              final index = entry.key;
-              final data = entry.value;
-              final occupancyPercentage = data.occupancyRate;
+        child: Padding(
+          padding: const EdgeInsets.only(top: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ...visibleItems.asMap().entries.map((entry) {
+                final index = entry.key;
+                final data = entry.value;
+                final occupancyPercentage = data.occupancyRate;
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 6, left: 16, right: 16),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: _borderColor),
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 32,
-                      height: 32,
-                      decoration: BoxDecoration(
-                        color: _primaryColor.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Center(
-                        child: Text(
-                          '#${index + 1}',
-                          style: GoogleFonts.poppins(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: _primaryColor,
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 6, left: 16, right: 16),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: _borderColor),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 32,
+                        height: 32,
+                        decoration: BoxDecoration(
+                          color: _primaryColor.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Center(
+                          child: Text(
+                            '#${index + 1}',
+                            style: GoogleFonts.poppins(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: _primaryColor,
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Tooltip(
-                            message: data.roomType,
-                            child: Text(
-                              data.roomType,
-                              style: GoogleFonts.poppins(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: _textPrimary,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Container(
-                            width: double.infinity,
-                            height: 18,
-                            decoration: BoxDecoration(
-                              color: _progressBackground,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Stack(
-                              children: [
-                                Container(
-                                  width: double.infinity,
-                                  height: 18,
-                                  decoration: BoxDecoration(
-                                    color: _progressBackground,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Tooltip(
+                              message: data.roomType,
+                              child: Text(
+                                data.roomType,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: _textPrimary,
                                 ),
-                                FractionallySizedBox(
-                                  widthFactor: data.total > 0
-                                      ? (data.newO / data.total)
-                                      : 0,
-                                  child: Container(
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Container(
+                              width: double.infinity,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                color: _progressBackground,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: Stack(
+                                children: [
+                                  Container(
+                                    width: double.infinity,
                                     height: 18,
                                     decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        colors: [
-                                          _progressStartColor,
-                                          _progressEndColor,
-                                        ],
-                                      ),
+                                      color: _progressBackground,
                                       borderRadius: BorderRadius.circular(10),
                                     ),
                                   ),
-                                ),
-                                Positioned.fill(
-                                  child: Center(
-                                    child: Text(
-                                      '$occupancyPercentage%',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w800,
-                                        color: Colors.black,
+                                  FractionallySizedBox(
+                                    widthFactor: data.total > 0
+                                        ? (data.newO / data.total)
+                                        : 0,
+                                    child: Container(
+                                      height: 18,
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          colors: [
+                                            _progressStartColor,
+                                            _progressEndColor,
+                                          ],
+                                        ),
+                                        borderRadius: BorderRadius.circular(10),
                                       ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Container(
-                      width: 48,
-                      height: 48,
-                      decoration: BoxDecoration(
-                        color: _primaryColor.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              '${data.newO}',
-                              style: GoogleFonts.poppins(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w700,
-                                color: _primaryColor,
+                                  Positioned.fill(
+                                    child: Center(
+                                      child: Text(
+                                        '$occupancyPercentage%',
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 9,
+                                          fontWeight: FontWeight.w800,
+                                          color: Colors.black,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ),
-                            Container(
-                              height: 1,
-                              width: 20,
-                              color: _primaryColor.withOpacity(0.3),
-                              margin: const EdgeInsets.symmetric(vertical: 2),
-                            ),
-                            Text(
-                              '${data.total}',
-                              style: GoogleFonts.poppins(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: _textSecondary,
-                              ),
-                            ),
+                            const SizedBox(height: 4),
                           ],
                         ),
                       ),
-                    ),
-                  ],
-                ),
-              );
-            }),
-
-            // Show More/Less Button
-            if (totalItems > maxTopRowCount)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: GestureDetector(
-                  onTap: () => _toggleShowMore(1, totalItems),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: _primaryColor.withOpacity(0.05),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: _primaryColor.withOpacity(0.2)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          isShowingAll ? Icons.expand_less : Icons.expand_more,
-                          size: 16,
-                          color: _primaryColor,
+                      const SizedBox(width: 10),
+                      Container(
+                        width: 40,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: _primaryColor.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          isShowingAll ? 'Show Less' : 'Show More',
-                          style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: _primaryColor,
+                        child: Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                '${data.newO}',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w700,
+                                  color: _primaryColor,
+                                ),
+                              ),
+                              Container(
+                                height: 1,
+                                width: 20,
+                                color: _primaryColor.withOpacity(0.3),
+                                margin: const EdgeInsets.symmetric(vertical: 2),
+                              ),
+                              Text(
+                                '${data.total}',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w600,
+                                  color: _textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                      ],
+                      ),
+                    ],
+                  ),
+                );
+              }),
+
+              // Show More/Less Button
+              if (totalItems > maxTopRowCount)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: GestureDetector(
+                    onTap: () => _toggleShowMore(1, totalItems),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _primaryColor.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _primaryColor.withOpacity(0.2),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            isShowingAll
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                            size: 16,
+                            color: _primaryColor,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            isShowingAll ? 'Show Less' : 'Show More',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _primaryColor,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            const SizedBox(height: 16),
-          ],
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );
@@ -3128,146 +3424,195 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
       child: SingleChildScrollView(
         controller: scrollController,
         physics: const BouncingScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ...visibleItems.asMap().entries.map((entry) {
-              final index = entry.key;
-              final client = entry.value;
-              double clientOccupancyPercentage = totalBeds > 0
-                  ? (client.count / totalBeds * 100)
-                  : 0;
+        child: Padding(
+          padding: const EdgeInsets.only(top: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ...visibleItems.asMap().entries.map((entry) {
+                final index = entry.key;
+                final client = entry.value;
+                double clientOccupancyPercentage = totalBeds > 0
+                    ? (client.count / totalBeds * 100)
+                    : 0;
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 6, left: 16, right: 16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: _borderColor),
-                ),
-                child: ListTile(
-                  onTap: isReferringPhysician
-                      ? () => _showPatientNamesDialog(client.name)
-                      : null,
-                  leading: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: isReferringPhysician
-                          ? _physicianColor.withOpacity(0.1)
-                          : _primaryColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 6, left: 16, right: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: _borderColor),
+                  ),
+                  child: ListTile(
+                    onTap: isReferringPhysician
+                        ? () => _showPatientNamesDialog(client.name)
+                        : null,
+                    leading: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: isReferringPhysician
+                            ? _physicianColor.withOpacity(0.1)
+                            : _primaryColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '#${index + 1}',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: isReferringPhysician
+                                ? _physicianColor
+                                : _primaryColor,
+                          ),
+                        ),
+                      ),
                     ),
-                    child: Center(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    title: Tooltip(
+                      message: client.name == "Unknown"
+                          ? "Unknown"
+                          : client.name,
                       child: Text(
-                        '#${index + 1}',
+                        client.name == "Unknown" ? "Unknown" : client.name,
                         style: GoogleFonts.poppins(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: isReferringPhysician
-                              ? _physicianColor
-                              : _primaryColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: _textPrimary,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  title: Tooltip(
-                    message: client.name == "Unknown" ? "Unknown" : client.name,
-                    child: Text(
-                      client.name == "Unknown" ? "Unknown" : client.name,
-                      style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: _textPrimary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 6),
-                      Container(
-                        width: double.infinity,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: _progressBackground,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Stack(
-                          children: [
-                            Container(
-                              width: double.infinity,
-                              height: 18,
-                              decoration: BoxDecoration(
-                                color: _progressBackground,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            FractionallySizedBox(
-                              widthFactor: clientOccupancyPercentage / 100,
-                              child: Container(
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 6),
+                        Container(
+                          width: double.infinity,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: _progressBackground,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Stack(
+                            children: [
+                              Container(
+                                width: double.infinity,
                                 height: 18,
                                 decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: isReferringPhysician
-                                        ? [
-                                            _physicianColor.withOpacity(0.3),
-                                            _physicianColor.withOpacity(0.6),
-                                          ]
-                                        : [
-                                            _progressStartColor,
-                                            _progressEndColor,
-                                          ],
-                                  ),
+                                  color: _progressBackground,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                               ),
-                            ),
-                            Positioned.fill(
-                              child: Center(
-                                child: Text(
-                                  '${client.contributionPercentage.toStringAsFixed(1)}%',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.black,
+                              FractionallySizedBox(
+                                widthFactor: clientOccupancyPercentage / 100,
+                                child: Container(
+                                  height: 18,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: isReferringPhysician
+                                          ? [
+                                              _physicianColor.withOpacity(0.3),
+                                              _physicianColor.withOpacity(0.6),
+                                            ]
+                                          : [
+                                              _progressStartColor,
+                                              _progressEndColor,
+                                            ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
+                              ),
+                              Positioned.fill(
+                                child: Center(
+                                  child: Text(
+                                    '${client.contributionPercentage.toStringAsFixed(1)}%',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.black,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                    ),
+                    trailing: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: isReferringPhysician
+                            ? _physicianColor.withOpacity(0.1)
+                            : _primaryColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              '${client.count}',
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: isReferringPhysician
+                                    ? _physicianColor
+                                    : _primaryColor,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 4),
-                    ],
-                  ),
-                  trailing: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: isReferringPhysician
-                          ? _physicianColor.withOpacity(0.1)
-                          : _primaryColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Center(
-                      child: Column(
+                  ),
+                );
+              }),
+
+              // Show More/Less Button
+              if (totalItems > maxTopRowCount)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: GestureDetector(
+                    onTap: () => _toggleShowMore(resultindex, totalItems),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _primaryColor.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _primaryColor.withOpacity(0.2),
+                        ),
+                      ),
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
+                          Icon(
+                            isShowingAll
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                            size: 16,
+                            color: _primaryColor,
+                          ),
+                          const SizedBox(width: 8),
                           Text(
-                            '${client.count}',
+                            isShowingAll ? 'Show Less' : 'Show More',
                             style: GoogleFonts.poppins(
                               fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: isReferringPhysician
-                                  ? _physicianColor
-                                  : _primaryColor,
+                              fontWeight: FontWeight.w600,
+                              color: _primaryColor,
                             ),
                           ),
                         ],
@@ -3275,49 +3620,9 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                     ),
                   ),
                 ),
-              );
-            }),
-
-            // Show More/Less Button
-            if (totalItems > maxTopRowCount)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: GestureDetector(
-                  onTap: () => _toggleShowMore(resultindex, totalItems),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: _primaryColor.withOpacity(0.05),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: _primaryColor.withOpacity(0.2)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          isShowingAll ? Icons.expand_less : Icons.expand_more,
-                          size: 16,
-                          color: _primaryColor,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          isShowingAll ? 'Show Less' : 'Show More',
-                          style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: _primaryColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 16),
-          ],
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );
@@ -3342,176 +3647,183 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
       child: SingleChildScrollView(
         controller: scrollController,
         physics: const BouncingScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ...visibleItems.asMap().entries.map((entry) {
-              final index = entry.key;
-              final summary = entry.value;
+        child: Padding(
+          padding: const EdgeInsets.only(top: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ...visibleItems.asMap().entries.map((entry) {
+                final index = entry.key;
+                final summary = entry.value;
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 6, left: 16, right: 16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: _borderColor),
-                ),
-                child: ListTile(
-                  leading: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: Colors.deepPurple.shade100,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Center(
-                      child: Text(
-                        '#${index + 1}',
-                        style: GoogleFonts.poppins(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _primaryColor,
-                        ),
-                      ),
-                    ),
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 6, left: 16, right: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: _borderColor),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  title: Tooltip(
-                    message: summary.specialty == "Unknown"
-                        ? "Unknown"
-                        : summary.specialty,
-                    child: Text(
-                      summary.specialty == "Unknown"
-                          ? "Unknown"
-                          : summary.specialty,
-                      style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: _textPrimary,
+                  child: ListTile(
+                    leading: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: Colors.deepPurple.shade100,
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 6),
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: RichText(
-                            text: TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: 'Max: ',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 11,
-                                    color: Colors.grey.shade600,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: '${summary.maxLos} days    ',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.black,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text: 'Avg: ',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 11,
-                                    color: Colors.grey.shade600,
-                                  ),
-                                ),
-                                TextSpan(
-                                  text:
-                                      '${summary.avgLos.toStringAsFixed(1)} days',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w500,
-                                    color: Colors.black,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 6),
-                    ],
-                  ),
-                  trailing: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: Colors.deepPurple.shade50,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Colors.deepPurple.shade300,
-                        width: 1,
-                      ),
-                    ),
-                    child: Center(
-                      child: Text(
-                        '${summary.patientCount}',
-                        style: GoogleFonts.poppins(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.deepPurple.shade700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
-
-            // Show More/Less Button
-            if (totalItems > maxTopRowCount)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: GestureDetector(
-                  onTap: () => _toggleShowMore(tabIndex, totalItems),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: _primaryColor.withOpacity(0.05),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: _primaryColor.withOpacity(0.2)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          isShowingAll ? Icons.expand_less : Icons.expand_more,
-                          size: 16,
-                          color: _primaryColor,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          isShowingAll ? 'Show Less' : 'Show More',
+                      child: Center(
+                        child: Text(
+                          '#${index + 1}',
                           style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
                             color: _primaryColor,
                           ),
                         ),
+                      ),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    title: Tooltip(
+                      message: summary.specialty == "Unknown"
+                          ? "Unknown"
+                          : summary.specialty,
+                      child: Text(
+                        summary.specialty == "Unknown"
+                            ? "Unknown"
+                            : summary.specialty,
+                        style: GoogleFonts.poppins(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: _textPrimary,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 6),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: RichText(
+                              text: TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: 'Max: ',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 11,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: '${summary.maxLos} days    ',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: Colors.black,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text: 'Avg: ',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 11,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                  ),
+                                  TextSpan(
+                                    text:
+                                        '${summary.avgLos.toStringAsFixed(1)} days',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: Colors.black,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
                       ],
+                    ),
+                    trailing: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: Colors.deepPurple.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.deepPurple.shade300,
+                          width: 1,
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '${summary.patientCount}',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.deepPurple.shade700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+
+              // Show More/Less Button
+              if (totalItems > maxTopRowCount)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: GestureDetector(
+                    onTap: () => _toggleShowMore(tabIndex, totalItems),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _primaryColor.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _primaryColor.withOpacity(0.2),
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            isShowingAll
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                            size: 16,
+                            color: _primaryColor,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            isShowingAll ? 'Show Less' : 'Show More',
+                            style: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _primaryColor,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-              ),
-            const SizedBox(height: 16),
-          ],
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );
@@ -3535,131 +3847,180 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
       child: SingleChildScrollView(
         controller: scrollController,
         physics: const BouncingScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ...visibleItems.asMap().entries.map((entry) {
-              final index = entry.key;
-              final specialty = entry.value;
-              double specialtyPercentage = totalBeds > 0
-                  ? (specialty.count / totalBeds * 100)
-                  : 0;
+        child: Padding(
+          padding: const EdgeInsets.only(top: 16.0),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ...visibleItems.asMap().entries.map((entry) {
+                final index = entry.key;
+                final specialty = entry.value;
+                double specialtyPercentage = totalBeds > 0
+                    ? (specialty.count / totalBeds * 100)
+                    : 0;
 
-              return Container(
-                margin: const EdgeInsets.only(bottom: 6, left: 16, right: 16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: _borderColor),
-                ),
-                child: ListTile(
-                  leading: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: Colors.deepPurple.shade100,
-                      borderRadius: BorderRadius.circular(8),
+                return Container(
+                  margin: const EdgeInsets.only(bottom: 6, left: 16, right: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: _borderColor),
+                  ),
+                  child: ListTile(
+                    leading: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: Colors.deepPurple.shade100,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '#${index + 1}',
+                          style: GoogleFonts.poppins(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: _primaryColor,
+                          ),
+                        ),
+                      ),
                     ),
-                    child: Center(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    title: Tooltip(
+                      message: specialty.name == "Unknown"
+                          ? "Unknown"
+                          : specialty.name,
                       child: Text(
-                        '#${index + 1}',
+                        specialty.name == "Unknown"
+                            ? "Unknown"
+                            : specialty.name,
                         style: GoogleFonts.poppins(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: _primaryColor,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: _textPrimary,
                         ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ),
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  title: Tooltip(
-                    message: specialty.name == "Unknown"
-                        ? "Unknown"
-                        : specialty.name,
-                    child: Text(
-                      specialty.name == "Unknown" ? "Unknown" : specialty.name,
-                      style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: _textPrimary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  subtitle: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 6),
-                      Container(
-                        width: double.infinity,
-                        height: 18,
-                        decoration: BoxDecoration(
-                          color: _progressBackground,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Stack(
-                          children: [
-                            Container(
-                              width: double.infinity,
-                              height: 18,
-                              decoration: BoxDecoration(
-                                color: _progressBackground,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                            ),
-                            FractionallySizedBox(
-                              widthFactor: specialtyPercentage / 100,
-                              child: Container(
+                    subtitle: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const SizedBox(height: 6),
+                        Container(
+                          width: double.infinity,
+                          height: 18,
+                          decoration: BoxDecoration(
+                            color: _progressBackground,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Stack(
+                            children: [
+                              Container(
+                                width: double.infinity,
                                 height: 18,
                                 decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: [
-                                      Colors.deepPurple.shade100,
-                                      Colors.deepPurple.shade300,
-                                    ],
-                                  ),
+                                  color: _progressBackground,
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                               ),
-                            ),
-                            Positioned.fill(
-                              child: Center(
-                                child: Text(
-                                  '${(specialtyPercentage).toStringAsFixed(1)}%',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 9,
-                                    fontWeight: FontWeight.w800,
-                                    color: Colors.black,
+                              FractionallySizedBox(
+                                widthFactor: specialtyPercentage / 100,
+                                child: Container(
+                                  height: 18,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        Colors.deepPurple.shade100,
+                                        Colors.deepPurple.shade300,
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
+                              ),
+                              Positioned.fill(
+                                child: Center(
+                                  child: Text(
+                                    '${(specialtyPercentage).toStringAsFixed(1)}%',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 9,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.black,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
+                    ),
+                    trailing: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: Colors.deepPurple.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              '${specialty.count}',
+                              style: GoogleFonts.poppins(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: _primaryColor,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 4),
-                    ],
-                  ),
-                  trailing: Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: Colors.deepPurple.shade50,
-                      borderRadius: BorderRadius.circular(8),
                     ),
-                    child: Center(
-                      child: Column(
+                  ),
+                );
+              }),
+
+              // Show More/Less Button
+              if (totalItems > maxTopRowCount)
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  child: GestureDetector(
+                    onTap: () => _toggleShowMore(3, totalItems),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: BoxDecoration(
+                        color: _primaryColor.withOpacity(0.05),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _primaryColor.withOpacity(0.2),
+                        ),
+                      ),
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
+                          Icon(
+                            isShowingAll
+                                ? Icons.expand_less
+                                : Icons.expand_more,
+                            size: 16,
+                            color: _primaryColor,
+                          ),
+                          const SizedBox(width: 8),
                           Text(
-                            '${specialty.count}',
+                            isShowingAll ? 'Show Less' : 'Show More',
                             style: GoogleFonts.poppins(
                               fontSize: 12,
-                              fontWeight: FontWeight.w700,
+                              fontWeight: FontWeight.w600,
                               color: _primaryColor,
                             ),
                           ),
@@ -3668,74 +4029,15 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
                     ),
                   ),
                 ),
-              );
-            }),
-
-            // Show More/Less Button
-            if (totalItems > maxTopRowCount)
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 8,
-                ),
-                child: GestureDetector(
-                  onTap: () => _toggleShowMore(3, totalItems),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    decoration: BoxDecoration(
-                      color: _primaryColor.withOpacity(0.05),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: _primaryColor.withOpacity(0.2)),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          isShowingAll ? Icons.expand_less : Icons.expand_more,
-                          size: 16,
-                          color: _primaryColor,
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          isShowingAll ? 'Show Less' : 'Show More',
-                          style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: _primaryColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            const SizedBox(height: 16),
-          ],
+              const SizedBox(height: 16),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildStatItem(String title, String value, Color color) {
-    return Column(
-      children: [
-        Text(
-          value,
-          style: GoogleFonts.poppins(
-            fontSize: 16,
-            fontWeight: FontWeight.w700,
-            color: color,
-          ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          title,
-          style: GoogleFonts.poppins(fontSize: 10, color: _textTertiary),
-        ),
-      ],
-    );
-  }
-
+  // ENHANCED: App Token Expired UI - Uses TokenExpiredScreen Widget
   Widget _buildAppTokenExpiredUI() {
     return TokenExpiredScreen(
       message:
@@ -3744,44 +4046,142 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
     );
   }
 
+  // ENHANCED: Session Expired UI with improved visuals
   Widget _buildSessionExpiredUI() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 50),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildReLoginImage(),
-            const SizedBox(height: 12),
-            Text(
-              "Your session has ended. Please sign in again to continue using the app.",
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
-            const SizedBox(height: 20),
-            RichText(
-              text: TextSpan(
-                style: GoogleFonts.poppins(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey,
-                ),
+    return WillPopScope(
+      onWillPop: () async {
+        return false;
+      },
+      child: Scaffold(
+        backgroundColor: _surfaceColor,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 50),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const TextSpan(
-                    text: "Automatically redirecting to login page in ",
-                  ),
-                  TextSpan(
-                    text: "$_countdown seconds..",
-                    style: const TextStyle(color: Colors.red),
+                  _buildReLoginImage(),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    margin: const EdgeInsets.symmetric(horizontal: 24),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.red.withOpacity(0.15),
+                          blurRadius: 15,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                      border: Border.all(
+                        color: Colors.red.withOpacity(0.2),
+                        width: 1,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.error_outline,
+                              size: 28,
+                              color: Colors.red.shade600,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              "Session Expired",
+                              style: GoogleFonts.poppins(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.red,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 15),
+                        Text(
+                          errorMessage,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.poppins(
+                            fontSize: 15,
+                            color: _textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.red.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Colors.red.withOpacity(0.3),
+                              width: 1,
+                            ),
+                          ),
+                          child: RichText(
+                            text: TextSpan(
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.red.shade700,
+                              ),
+                              children: [
+                                const TextSpan(text: "Redirecting in "),
+                                TextSpan(
+                                  text: "$_countdown seconds...",
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 25),
+                        ElevatedButton(
+                          onPressed: _navigateToLogin,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 32,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            elevation: 3,
+                            shadowColor: Colors.red.withOpacity(0.3),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.login, size: 20),
+                              const SizedBox(width: 10),
+                              Text(
+                                "Sign In Now",
+                                style: GoogleFonts.poppins(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -3795,43 +4195,78 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             _buildNoInternetImage(),
-            const SizedBox(height: 12),
-            Text(
-              "No internet connection",
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              "Please check your connection and try again",
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
-            ),
             const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: _fetchAdmissionsData,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryColor,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                elevation: 2,
+            Container(
+              padding: const EdgeInsets.all(24),
+              margin: const EdgeInsets.symmetric(horizontal: 24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.grey.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+                border: Border.all(color: _borderColor, width: 1),
               ),
-              child: Text(
-                "Retry",
-                style: GoogleFonts.poppins(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        "No Internet Connection",
+                        style: GoogleFonts.poppins(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                          color: _textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+                  Text(
+                    "Please check your connection and try again",
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.poppins(
+                      fontSize: 15,
+                      color: _textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 25),
+                  ElevatedButton(
+                    onPressed: _fetchAdmissionsData,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _primaryColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 32,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      elevation: 3,
+                      shadowColor: _primaryColor.withOpacity(0.3),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.refresh, size: 20),
+                        const SizedBox(width: 10),
+                        Text(
+                          "Retry Connection",
+                          style: GoogleFonts.poppins(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -4187,7 +4622,7 @@ class _CustomExpansionTileState extends State<CustomExpansionTile> {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-           
+
             trailing: Icon(
               _isExpanded ? Icons.expand_less : Icons.expand_more,
               color: Colors.green.shade600,
@@ -4273,6 +4708,9 @@ class ImprovedDropdownState extends State<ImprovedDropdown> {
   OverlayEntry? _overlayEntry;
   final GlobalKey _buttonKey = GlobalKey();
 
+  // Add this getter
+  bool get isExpanded => _isExpanded;
+
   @override
   void initState() {
     super.initState();
@@ -4294,7 +4732,9 @@ class ImprovedDropdownState extends State<ImprovedDropdown> {
         _showOverlay();
         // Close all other dropdowns
         for (var key in widget.otherDropdownKeys) {
-          if (key.currentState != null && key != widget.key) {
+          if (key.currentState != null &&
+              key.currentState!.isExpanded && // Now this will work
+              key != widget.key) {
             key.currentState!._closeDropdown();
           }
         }

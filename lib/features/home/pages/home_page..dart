@@ -6,6 +6,7 @@ import 'package:kmh_my_app/features/home/widgets/admission_discharged_page.dart'
 import 'package:kmh_my_app/features/home/widgets/agewise_os.dart';
 import 'package:kmh_my_app/features/home/widgets/bed_occupancy_page.dart';
 import 'package:kmh_my_app/features/home/widgets/billed_page.dart';
+import 'package:kmh_my_app/features/home/widgets/dern_page.dart';
 import 'package:kmh_my_app/features/home/widgets/imaging_page.dart';
 import 'package:kmh_my_app/features/home/widgets/pharmacy_page.dart';
 import 'package:kmh_my_app/features/home/widgets/dialysis_page.dart';
@@ -89,6 +90,62 @@ class _HomePageState extends State<HomePage> {
           scrollDirection: Axis.vertical,
           child: Column(
             children: [
+            Container(
+                margin: const EdgeInsets.all(12),
+                width: double.infinity,
+                height: size.height * 0.08,
+                child: ElevatedButton(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => DERNReferralContributionScreen(),
+                      ),
+                    );
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.white,
+                    foregroundColor: Colors.deepPurple,
+                    elevation: 5,
+                    splashFactory: NoSplash.splashFactory,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: MediaQuery.of(context).size.width * 0.12,
+                        height: MediaQuery.of(context).size.width * 0.12,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.deepPurple,
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Center(
+                            child: Icon(
+                              Icons.medical_services_outlined,
+                              color: Colors.white,
+                              size: MediaQuery.of(context).size.width * 0.07,
+                            ),
+                          ),
+                        ),
+                      ),
+                      SizedBox(width: size.width * 0.05),
+                      Text(
+                        "DERN",
+                        style: TextStyle(
+                          fontSize: 16,
+                          color: Colors.black,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             //////////////////////////////////////////////////////////1111111111111111111111111
               Container(
                 margin: const EdgeInsets.all(12),
@@ -163,7 +220,7 @@ class _HomePageState extends State<HomePage> {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: Colors.white,
                     foregroundColor: Colors.deepPurple,
-                    elevation: 5,
+                    elevation: 5,  
                     splashFactory: NoSplash.splashFactory,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -639,13 +696,14 @@ class _HomePageState extends State<HomePage> {
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Center(
-                            child: SvgPicture.asset(
-                              "assets/images/schedule.svg",
+                            child: Image.asset(
+                              "assets/images/calendar-clock.png",
                               color: Colors.white,
-                              width: MediaQuery.of(context).size.width * 0.07,
+                              // colorBlendMode: BlendMode.srcIn,
                               height: MediaQuery.of(context).size.width * 0.07,
                             ),
-                          ),
+                          )
+
                         ),
                       ),
                       SizedBox(width: size.width * 0.05),

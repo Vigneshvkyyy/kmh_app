@@ -455,54 +455,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
                     const SizedBox(height: 20),
 
                     // Location Dropdown
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Location',
-                          style: GoogleFonts.poppins(
-                            fontWeight: FontWeight.w500,
-                            color: Colors.grey.shade700, // Grey color
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ImprovedDropdown(
-                          key: dropdownKeys[0],
-                          selectedValue: tempSelectedLocation,
-                          items: locationCodes.keys.toList(),
-                          onChanged: (value) =>
-                              setState(() => tempSelectedLocation = value),
-                          otherDropdownKeys: dropdownKeys,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-
-                    // Year Dropdown
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Year',
-                          style: GoogleFonts.poppins(
-                            fontWeight: FontWeight.w500,
-                            color: Colors.grey.shade700, // Grey color
-                            fontSize: 12,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ImprovedDropdown(
-                          key: dropdownKeys[1],
-                          selectedValue: tempSelectedYear,
-                          items: years,
-                          onChanged: (value) =>
-                              setState(() => tempSelectedYear = value),
-                          otherDropdownKeys: dropdownKeys,
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                   
 
                     // Month Dropdown
                     Column(
@@ -542,7 +495,57 @@ class _PharmacyPageState extends State<PharmacyPage> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 16),
 
+                   
+
+                    // Year Dropdown
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Year',
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w500,
+                            color: Colors.grey.shade700, // Grey color
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ImprovedDropdown(
+                          key: dropdownKeys[1],
+                          selectedValue: tempSelectedYear,
+                          items: years,
+                          onChanged: (value) =>
+                              setState(() => tempSelectedYear = value),
+                          otherDropdownKeys: dropdownKeys,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+
+                      Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Location',
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.w500,
+                            color: Colors.grey.shade700, // Grey color
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        ImprovedDropdown(
+                          key: dropdownKeys[0],
+                          selectedValue: tempSelectedLocation,
+                          items: locationCodes.keys.toList(),
+                          onChanged: (value) =>
+                              setState(() => tempSelectedLocation = value),
+                          otherDropdownKeys: dropdownKeys,
+                        ),
+                      ],
+                    ),
                     const SizedBox(height: 24),
 
                     // Buttons

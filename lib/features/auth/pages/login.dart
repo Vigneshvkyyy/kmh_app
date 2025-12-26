@@ -425,7 +425,7 @@ class _LoginPageState extends State<LoginPage> {
               ],
             ),
             margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
             duration: const Duration(seconds: 1),
           ),
         );

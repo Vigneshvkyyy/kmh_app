@@ -52,8 +52,8 @@ class _DialysisPageState extends State<DialysisPage> {
   // Location mapping
   final Map<String, String> locationCodes = {
     "Pallikaranai": "300300",
-    "Adyar": "200300",
-    "Medavakkam": "500500",
+    // "Adyar": "200300",
+    // "Medavakkam": "500500",
     "Siruseri": "900900",
   };
 

@@ -54,9 +54,9 @@ class _BilledPageState extends State<BilledPage> {
   // Location mapping
   final Map<String, String> locationCodes = {
     "Pallikaranai": "300300",
-    "Adyar": "200300",
-    "Medavakkam": "500500",
-    "Siruseri": "900900",
+    // "Adyar": "200300",
+    // "Medavakkam": "500500",
+    // "Siruseri": "900900",
   };
 
   // Filter dialog variables

@@ -49,4 +49,7 @@ class ApiEndpoints {
       "skyranger/v1/statics/admissiondischarge/summary/daywise";
   static const String bedOccupancy =
       "skyranger/v1/statics/occupancy/statistics";
+       static const String dern =
+      "skyranger/v1/statics/dern/referral/contribution";
+             static const String dernReferrralRatio = "skyranger/v1/statics/dern/referral/ratio";
 }

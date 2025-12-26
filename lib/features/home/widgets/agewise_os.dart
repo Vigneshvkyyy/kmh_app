@@ -294,13 +294,19 @@ class AgeWiseOsApiService {
 
       Map<String, String> queryParams = {
         "osPeriod": osPeriod,
+        "maxRowCount": "63",
         "locationId": locationCode,
       };
+
       Map<String, String> headers = {
         'AppAuthToken': AppConstants.appAuthToken,
         'AuthToken': authToken,
         'registeredBy': userId,
       };
+      print("666666666666666666666666666666666666${headers}");
+
+      print("Aging Analysis API Headers: $headers");
+      print("Aging Analysis API Query Params: $queryParams");
 
       final apiResponse = await ApiService().get(
         ApiEndpoints.patientOutstanding,
@@ -308,9 +314,8 @@ class AgeWiseOsApiService {
         headers: headers,
       );
 
-      print("Aging Analysis API Response: ${apiResponse.responce}");
-      print("Aging Analysis API Status Code: ${apiResponse.statusCode}");
-      print("Aging Analysis API Query Params: $queryParams");
+      print("Aging Analysis API Response1: ${apiResponse.responce}");
+      print("Aging Analysis API Status Code1: ${apiResponse.statusCode}");
 
       if (apiResponse.statusCode == 200) {
         return _parseAgingAnalysisResponse(apiResponse.responce);
@@ -344,10 +349,39 @@ class AgeWiseOsApiService {
         for (var item in convertedList) {
           if (item is Map<String, dynamic>) {
             try {
-              if (item['TpaCorpName'] != null &&
-                  item['OutStandingAmount'] != null &&
-                  item['ContributionRatio'] != null) {
-                final agingItem = AgingAnalysisData.fromJson(item);
+              // Check for required fields in the new API format
+              if (item.containsKey('TpaCorpName') ||
+                  item.containsKey('CompanyName') ||
+                  item.containsKey('OutStandingAmount') ||
+                  item.containsKey('TotalOutstanding')) {
+                final companyName = safeString(
+                  item['TpaCorpName'] ?? item['CompanyName'] ?? 'Unknown',
+                );
+
+                final outstandingAmount = safeDouble(
+                  item['OutStandingAmount'] ?? item['TotalOutstanding'] ?? 0,
+                );
+
+                final contributionRatio = safeDouble(
+                  item['ContributionRatio'] ?? item['Contribution'] ?? 0,
+                );
+
+                final billCount = safeInt(
+                  item['BillCount'] ?? item['TotalBills'] ?? 0,
+                );
+
+                final rollNumber = safeString(
+                  item['RowNumber'] ?? item['RollNumber'] ?? '',
+                );
+
+                final agingItem = AgingAnalysisData(
+                  rollNumber: rollNumber,
+                  companyName: companyName,
+                  outstandingAmount: outstandingAmount,
+                  contributionRatio: contributionRatio,
+                  billCount: billCount,
+                );
+
                 agingData.add(agingItem);
                 print("Successfully parsed aging item: $agingItem");
               } else {
@@ -368,9 +402,42 @@ class AgeWiseOsApiService {
         print("Aging Analysis Response is a Map");
         try {
           final convertedMap = convertMapToStringKey(response);
-          if (convertedMap['TpaCorpName'] != null &&
-              convertedMap['OutStandingAmount'] != null) {
-            final agingItem = AgingAnalysisData.fromJson(convertedMap);
+          if (convertedMap.containsKey('TpaCorpName') ||
+              convertedMap.containsKey('OutStandingAmount')) {
+            final companyName = safeString(
+              convertedMap['TpaCorpName'] ??
+                  convertedMap['CompanyName'] ??
+                  'Unknown',
+            );
+
+            final outstandingAmount = safeDouble(
+              convertedMap['OutStandingAmount'] ??
+                  convertedMap['TotalOutstanding'] ??
+                  0,
+            );
+
+            final contributionRatio = safeDouble(
+              convertedMap['ContributionRatio'] ??
+                  convertedMap['Contribution'] ??
+                  0,
+            );
+
+            final billCount = safeInt(
+              convertedMap['BillCount'] ?? convertedMap['TotalBills'] ?? 0,
+            );
+
+            final rollNumber = safeString(
+              convertedMap['RowNumber'] ?? convertedMap['RollNumber'] ?? '',
+            );
+
+            final agingItem = AgingAnalysisData(
+              rollNumber: rollNumber,
+              companyName: companyName,
+              outstandingAmount: outstandingAmount,
+              contributionRatio: contributionRatio,
+              billCount: billCount,
+            );
+
             agingData.add(agingItem);
           }
         } catch (e) {
@@ -386,6 +453,7 @@ class AgeWiseOsApiService {
         "Successfully parsed aging analysis data count: ${agingData.length}",
       );
 
+      // Sort by outstanding amount in descending order
       agingData.sort(
         (a, b) => b.outstandingAmount.compareTo(a.outstandingAmount),
       );
@@ -1007,6 +1075,7 @@ class MarqueeText extends StatefulWidget {
 class _MarqueeTextState extends State<MarqueeText> {
   late ScrollController _scrollController;
   Timer? _scrollTimer;
+  bool _needsScrolling = false;
 
   @override
   void initState() {
@@ -1022,11 +1091,17 @@ class _MarqueeTextState extends State<MarqueeText> {
   void _startScrolling() {
     if (!mounted) return;
 
-    // Only scroll if text is long (more than 15 characters)
-    if (widget.text.length > 25) return;
+    // Only scroll if text is long (more than 25 characters)
+    // You can adjust this number based on your needs
+    if (widget.text.length < 25) {
+      _needsScrolling = false;
+      return;
+    }
+
+    _needsScrolling = true;
 
     const Duration interval = Duration(milliseconds: 50);
-    const double scrollAmount = 1.0;
+    const double scrollAmount = 2.0;
 
     _scrollTimer = Timer.periodic(interval, (timer) {
       if (!mounted || !_scrollController.hasClients) {
@@ -1039,8 +1114,8 @@ class _MarqueeTextState extends State<MarqueeText> {
         final currentPosition = _scrollController.position.pixels;
 
         if (currentPosition >= maxScroll) {
-          // Reset to start after a brief pause
-          Future.delayed(const Duration(milliseconds: 500), () {
+          // Reset to start after a brief pause (2 seconds)
+          Future.delayed(const Duration(seconds: 2), () {
             if (mounted && _scrollController.hasClients) {
               _scrollController.jumpTo(0);
             }
@@ -1065,6 +1140,20 @@ class _MarqueeTextState extends State<MarqueeText> {
 
   @override
   Widget build(BuildContext context) {
+    if (!_needsScrolling) {
+      // For short text, just show it normally
+      return Container(
+        height: widget.style.fontSize! * 1.5,
+        child: Text(
+          widget.text,
+          style: widget.style,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      );
+    }
+
+    // For long text, show marquee effect
     return Container(
       height: widget.style.fontSize! * 1.5,
       child: SingleChildScrollView(
@@ -1075,11 +1164,10 @@ class _MarqueeTextState extends State<MarqueeText> {
           children: [
             Text(widget.text, style: widget.style, maxLines: 1),
             // Add duplicate text for seamless scrolling effect
-            if (widget.text.length > 15)
-              Padding(
-                padding: const EdgeInsets.only(left: 30.0),
-                child: Text(widget.text, style: widget.style, maxLines: 1),
-              ),
+            Padding(
+              padding: const EdgeInsets.only(left: 100.0),
+              child: Text(widget.text, style: widget.style),
+            ),
           ],
         ),
       ),
@@ -1095,7 +1183,8 @@ class AgeWiseOsTable extends StatefulWidget {
   _AgeWiseOsTableState createState() => _AgeWiseOsTableState();
 }
 
-class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
+class _AgeWiseOsTableState extends State<AgeWiseOsTable>
+    with SingleTickerProviderStateMixin {
   // Data futures
   Future<List<AgeWiseOsData>>? _futureData;
   Future<List<AgingAnalysisData>>? _futureAgingAnalysisData;
@@ -1174,14 +1263,14 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   final Color _topCompaniesRatioBg = Color(0xFFE3F2FD);
   final Color _topCompaniesRatioText = Color(0xFF1565C0);
 
-  // Pie chart colors
+  // Pie chart colors - UPDATED: Match first page colors
   final List<Color> _pieChartColors = [
-    Color(0xFF4A6FA5),
-    Color(0xFF2E7D32),
-    Color(0xFFF57C00),
-    Color(0xFF7B1FA2), // Deep purple for one segment
+    Color(0xFF6CA0DC), // Cash Color from first page
+    Color(0xFFF08080), // Credit Color from first page
+    Colors.green.shade600, // Vacant Color from first page
+    Colors.deepPurple, // Physician Color from first page
     Color(0xFFD32F2F),
-    Color(0xFF607D8B), // Added for Unknown
+    Color(0xFF607D8B),
   ];
 
   // Mapping for age ranges to osPeriod values
@@ -1210,9 +1299,26 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   final GlobalKey _agingAnalysisSectionKey = GlobalKey();
   bool _shouldAutoScroll = false;
 
+  // ============ ADDED FROM FIRST PAGE: ANIMATION CONTROLLERS ============
+  late AnimationController _animationController;
+  late Animation<double> _animation;
+  int? _touchedIndex; // Track which section is selected/touched
+
   @override
   void initState() {
     super.initState();
+
+    // ============ ADDED FROM FIRST PAGE: Initialize animation controller ============
+    _animationController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
+
+    _animation = CurvedAnimation(
+      parent: _animationController,
+      curve: Curves.easeInOutBack,
+    );
+
     _initConnectivity();
     _loadAllData();
 
@@ -1227,6 +1333,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     _connectivitySubscription?.cancel();
     _mainScrollController.dispose();
     _agingAnalysisScrollController.dispose();
+    _animationController.dispose(); // ADDED: Dispose animation controller
     super.dispose();
   }
 
@@ -1302,7 +1409,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
       _shouldAutoScroll = true; // Set flag for auto-scroll
       _futureAgingAnalysisData = _fetchAgingAnalysisData(osPeriod);
     });
-    
+
     // Auto-scroll to bottom after data loads
     Future.delayed(const Duration(milliseconds: 300), () {
       _executeAutoScroll();
@@ -1450,12 +1557,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     // Calculate aging buckets for pie chart bottom data (including Unknown)
     _agingBuckets = [
       AgingBucketData(
-        ageRange: 'Unknown',
-        corporateAmount: corporate.unknown,
-        insuranceAmount: insurance.unknown,
-        totalAmount: total.unknown,
-      ),
-      AgingBucketData(
         ageRange: '0-30 Days',
         corporateAmount: corporate.below30,
         insuranceAmount: insurance.below30,
@@ -1486,6 +1587,10 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         totalAmount: total.above120,
       ),
     ];
+
+    // ADDED: Start animation when data is loaded
+    _animationController.reset();
+    _animationController.forward();
   }
 
   void _updateAgingAnalysisStats(List<AgingAnalysisData> agingData) {
@@ -1493,35 +1598,25 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     _totalBills = agingData.fold(0, (sum, item) => sum + item.billCount);
   }
 
-  // -------------------- Auto-Scroll Logic --------------------
+  // -------------------- Fixed Auto-Scroll Logic --------------------
   void _executeAutoScroll() {
     if (!_shouldAutoScroll) return;
 
     // Reset the flag first
     _shouldAutoScroll = false;
 
-    // Wait for the build to complete and then scroll
+    // Wait for the build to complete and then scroll to bottom
     Future.delayed(Duration(milliseconds: 300), () {
       if (!mounted) return;
 
-      // Find the position of the aging analysis section
-      final renderBox =
-          _agingAnalysisSectionKey.currentContext?.findRenderObject()
-              as RenderBox?;
-      if (renderBox == null) return;
+      // Get the current scroll position
+      final currentPosition = _mainScrollController.position.pixels;
+      final maxScroll = _mainScrollController.position.maxScrollExtent;
 
-      // Calculate the position to scroll to (bottom of the section)
-      final position = renderBox.localToGlobal(Offset.zero);
-      final sectionHeight = renderBox.size.height;
-      final screenHeight = MediaQuery.of(context).size.height;
-
-      // Calculate the position to scroll to (make the entire section visible)
-      final targetPosition = position.dy + sectionHeight + 100;
-
-      // Scroll to the calculated position
+      // Scroll to the very bottom of the page
       _mainScrollController.animateTo(
-        targetPosition,
-        duration: Duration(milliseconds: 500),
+        maxScroll,
+        duration: Duration(milliseconds: 800),
         curve: Curves.easeInOut,
       );
     });
@@ -1531,28 +1626,24 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
   void _toggleShowAllCompanies() {
     setState(() {
       _showAllCompanies = !_showAllCompanies;
-      if (!_showAllCompanies) {
-        // Scroll to top of companies section when showing less
-        Future.delayed(Duration(milliseconds: 100), () {
-          if (_agingAnalysisScrollController.hasClients) {
-            _agingAnalysisScrollController.animateTo(
-              0,
-              duration: Duration(milliseconds: 300),
-              curve: Curves.easeOut,
-            );
-          }
-        });
-      } else {
-        // Scroll to bottom of companies section when showing all
-        Future.delayed(Duration(milliseconds: 100), () {
-          if (_agingAnalysisScrollController.hasClients) {
-            _agingAnalysisScrollController.animateTo(
-              _agingAnalysisScrollController.position.maxScrollExtent,
-              duration: Duration(milliseconds: 300),
-              curve: Curves.easeOut,
-            );
-          }
-        });
+    });
+
+    // Scroll to bottom when showing all companies, scroll to top when showing less
+    Future.delayed(Duration(milliseconds: 100), () {
+      if (_agingAnalysisScrollController.hasClients) {
+        if (_showAllCompanies) {
+          _agingAnalysisScrollController.animateTo(
+            _agingAnalysisScrollController.position.maxScrollExtent,
+            duration: Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+          );
+        } else {
+          _agingAnalysisScrollController.animateTo(
+            0,
+            duration: Duration(milliseconds: 300),
+            curve: Curves.easeOut,
+          );
+        }
       }
     });
   }
@@ -1712,233 +1803,373 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     );
   }
 
-  // -------------------- Pie Chart Section --------------------
+  // -------------------- UPDATED Pie Chart Section with Animation --------------------
   Widget _buildPieChartSection(AgeWiseOsData totalData) {
     final double totalAmount = _agingBuckets.fold(
       0,
       (sum, bucket) => sum + bucket.totalAmount,
     );
 
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(24),
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      decoration: BoxDecoration(
-        color: _surfaceColor,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-        border: Border.all(color: _borderColor, width: 1),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Icon(Icons.pie_chart, color: _deepPurpleAccent, size: 22),
-              const SizedBox(width: 10),
-              Text(
-                'AgeWise OS Analysis',
-                style: GoogleFonts.poppins(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: _textPrimary,
-                ),
+    // Prepare pie chart sections with animation (FROM FIRST PAGE)
+    final List<PieChartSectionData> pieChartSections = _agingBuckets
+        .asMap()
+        .entries
+        .map((entry) {
+          final index = entry.key;
+          final bucket = entry.value;
+          final percentage = totalAmount > 0
+              ? (bucket.totalAmount / totalAmount * 100)
+              : 0;
+
+          return PieChartSectionData(
+            color: _pieChartColors[index % _pieChartColors.length],
+            value: bucket.totalAmount > 0 ? bucket.totalAmount : 0.1,
+            radius: _touchedIndex == index ? 85.0 : 62.0, // Animated radius
+            title: '',
+            titleStyle: GoogleFonts.poppins(
+              fontSize: _touchedIndex == index ? 16 : 14,
+              fontWeight: FontWeight.w700,
+              color: Colors.white,
+            ),
+            titlePositionPercentageOffset: 0.6,
+            borderSide: _touchedIndex == index
+                ? const BorderSide(color: Colors.white, width: 3)
+                : BorderSide.none,
+            showTitle: _touchedIndex == index,
+            badgeWidget: _touchedIndex != index
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(4),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withOpacity(0.1),
+                              blurRadius: 4,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
+                        ),
+                        child: Text(
+                          '${percentage.toStringAsFixed(0)}%',
+                          style: GoogleFonts.poppins(
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            color:
+                                _pieChartColors[index % _pieChartColors.length],
+                          ),
+                        ),
+                      ),
+                    ],
+                  )
+                : null,
+            badgePositionPercentageOffset: 0.95,
+          );
+        })
+        .toList();
+
+    return Column(
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.1),
+                blurRadius: 15,
+                spreadRadius: 1,
+                offset: const Offset(0, 4),
               ),
             ],
+            border: Border.all(color: _borderColor, width: 1),
           ),
-          const SizedBox(height: 24),
-          SizedBox(
-            height: 240,
-            child: Stack(
-              alignment: Alignment.center,
-              children: [
-                SizedBox(
-                  height: 200,
-                  width: 200,
-                  child: totalAmount > 0
-                      ? PieChart(
-                          PieChartData(
-                            sectionsSpace: 1,
-                            centerSpaceRadius: 75,
-                            sections: _agingBuckets.asMap().entries.map((
-                              entry,
-                            ) {
-                              final index = entry.key;
-                              final bucket = entry.value;
-
-                              return PieChartSectionData(
-                                color:
-                                    _pieChartColors[index %
-                                        _pieChartColors.length],
-                                value: bucket.totalAmount,
-                                radius: 62,
-                                title: '',
-                                titleStyle: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.white,
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        )
-                      : Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.pie_chart_outline,
-                                size: 60,
-                                color: _textTertiary.withOpacity(0.5),
+          padding: const EdgeInsets.fromLTRB(24, 45, 24, 24),
+          margin: EdgeInsets.all(16),
+          child: Column(
+            children: [
+              // Pie Chart - Animated (FROM FIRST PAGE)
+              AnimatedBuilder(
+                animation: _animationController,
+                builder: (context, child) {
+                  return Transform.scale(
+                    scale: 0.95 + (_animation.value * 0.05),
+                    child: Opacity(
+                      opacity: _animation.value.clamp(0.0, 1.0),
+                      child: SizedBox(
+                        height: 240,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            SizedBox(
+                              height: 200,
+                              width: 200,
+                              child: totalAmount > 0
+                                  ? PieChart(
+                                      PieChartData(
+                                        sectionsSpace: 2,
+                                        centerSpaceRadius: 75,
+                                        sections: pieChartSections,
+                                        pieTouchData: PieTouchData(
+                                          touchCallback:
+                                              (
+                                                FlTouchEvent event,
+                                                pieTouchResponse,
+                                              ) {
+                                                setState(() {
+                                                  if (!event
+                                                          .isInterestedForInteractions ||
+                                                      pieTouchResponse ==
+                                                          null ||
+                                                      pieTouchResponse
+                                                              .touchedSection ==
+                                                          null) {
+                                                    _touchedIndex = null;
+                                                    return;
+                                                  }
+                                                  _touchedIndex =
+                                                      pieTouchResponse
+                                                          .touchedSection!
+                                                          .touchedSectionIndex;
+                                                });
+                                              },
+                                        ),
+                                      ),
+                                    )
+                                  : Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.pie_chart_outline,
+                                            size: 60,
+                                            color: _textTertiary.withOpacity(
+                                              0.5,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                          Text(
+                                            'No Data',
+                                            style: GoogleFonts.poppins(
+                                              fontSize: 14,
+                                              color: _textTertiary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                            ),
+                            Positioned(
+                              bottom: 70,
+                              child: Column(
+                                children: [
+                                  Text(
+                                    'TOTAL OS',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: _textSecondary,
+                                      letterSpacing: 0.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    _formatCompactCurrency(totalAmount),
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 22,
+                                      fontWeight: FontWeight.w800,
+                                      color: _deepPurpleAccent,
+                                    ),
+                                  ),
+                                ],
                               ),
-                              const SizedBox(height: 8),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 40),
+              // Pie Chart Bottom Data - Age Bucket Details (with enhanced touch feedback)
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: _deepPurpleLight.withOpacity(0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: _deepPurpleLight, width: 1),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.timeline,
+                          color: _deepPurpleAccent,
+                          size: 18,
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'Age Bucket Details',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: _deepPurpleAccent,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ..._agingBuckets.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final bucket = entry.value;
+                      final percentage = totalAmount > 0
+                          ? (bucket.totalAmount / totalAmount * 100)
+                          : 0;
+                      final isTouched = _touchedIndex == index;
+
+                      return GestureDetector(
+                        onTap: () {
+                          setState(() {
+                            if (_touchedIndex == index) {
+                              _touchedIndex = null;
+                            } else {
+                              _touchedIndex = index;
+                            }
+                          });
+                        },
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isTouched
+                                ? _pieChartColors[index %
+                                          _pieChartColors.length]
+                                      .withOpacity(0.1)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: isTouched
+                                  ? _pieChartColors[index %
+                                        _pieChartColors.length]
+                                  : Colors.transparent,
+                              width: isTouched ? 2 : 0,
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 14,
+                                height: 14,
+                                decoration: BoxDecoration(
+                                  color:
+                                      _pieChartColors[index %
+                                          _pieChartColors.length],
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: isTouched
+                                        ? Colors.white
+                                        : Colors.transparent,
+                                    width: isTouched ? 2 : 0,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  bucket.ageRange,
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 12,
+                                    fontWeight: isTouched
+                                        ? FontWeight.w800
+                                        : FontWeight.w600,
+                                    color: isTouched
+                                        ? _pieChartColors[index %
+                                              _pieChartColors.length]
+                                        : _textPrimary,
+                                  ),
+                                ),
+                              ),
                               Text(
-                                'No Data',
+                                _formatNumberWithoutDecimal(bucket.totalAmount),
                                 style: GoogleFonts.poppins(
-                                  fontSize: 14,
-                                  color: _textTertiary,
+                                  fontSize: 12,
+                                  fontWeight: isTouched
+                                      ? FontWeight.w900
+                                      : FontWeight.w700,
+                                  color: isTouched
+                                      ? _pieChartColors[index %
+                                            _pieChartColors.length]
+                                      : _textPrimary,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: isTouched
+                                      ? Colors.white
+                                      : _deepPurpleLight.withOpacity(0.2),
+                                  borderRadius: BorderRadius.circular(4),
+                                  border: Border.all(
+                                    color: isTouched
+                                        ? _pieChartColors[index %
+                                              _pieChartColors.length]
+                                        : Colors.transparent,
+                                    width: isTouched ? 1 : 0,
+                                  ),
+                                  boxShadow: isTouched
+                                      ? [
+                                          BoxShadow(
+                                            color: Colors.black.withOpacity(
+                                              0.1,
+                                            ),
+                                            blurRadius: 4,
+                                            offset: const Offset(0, 2),
+                                          ),
+                                        ]
+                                      : [],
+                                ),
+                                child: Text(
+                                  '${percentage.toStringAsFixed(1)}%',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11,
+                                    fontWeight: isTouched
+                                        ? FontWeight.w900
+                                        : FontWeight.w700,
+                                    color: isTouched
+                                        ? _pieChartColors[index %
+                                              _pieChartColors.length]
+                                        : _deepPurpleAccent,
+                                  ),
                                 ),
                               ),
                             ],
                           ),
                         ),
-                ),
-
-                Positioned(
-                  bottom: 70,
-                  child: Column(
-                    children: [
-                      Text(
-                        'TOTAL OS',
-                        style: GoogleFonts.poppins(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: _textSecondary,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        _formatCompactCurrency(totalAmount),
-                        style: GoogleFonts.poppins(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: _deepPurpleAccent,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 24),
-          // Pie Chart Bottom Data - Age Bucket Details
-          _buildAgeBucketDetails(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAgeBucketDetails() {
-    final double totalAmount = _agingBuckets.fold(
-      0,
-      (sum, bucket) => sum + bucket.totalAmount,
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: _deepPurpleLight.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: _deepPurpleLight, width: 1),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.timeline, color: _deepPurpleAccent, size: 18),
-              const SizedBox(width: 8),
-              Text(
-                'Age Bucket Details',
-                style: GoogleFonts.poppins(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: _deepPurpleAccent,
+                      );
+                    }).toList(),
+                  ],
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          ..._agingBuckets.asMap().entries.map((entry) {
-            final index = entry.key;
-            final bucket = entry.value;
-            final percentage = totalAmount > 0
-                ? (bucket.totalAmount / totalAmount * 100)
-                : 0;
-
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(
-                children: [
-                  Container(
-                    width: 14,
-                    height: 14,
-                    decoration: BoxDecoration(
-                      color: _pieChartColors[index % _pieChartColors.length],
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      bucket.ageRange,
-                      style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: _textPrimary,
-                      ),
-                    ),
-                  ),
-                  Text(
-                    _formatNumber(bucket.totalAmount),
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: _textPrimary,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _deepPurpleLight.withOpacity(0.2),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      '${percentage.toStringAsFixed(1)}%',
-                      style: GoogleFonts.poppins(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                        color: _deepPurpleAccent,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }).toList(),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -2025,7 +2256,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                           ),
                         ),
                         Text(
-                          _formatNumber(_onAccountAmount),
+                          _formatNumberWithoutDecimal(_onAccountAmount),
                           style: GoogleFonts.poppins(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -2045,7 +2276,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                           ),
                         ),
                         Text(
-                          _formatNumber(_netOsAmount),
+                          _formatNumberWithoutDecimal(_netOsAmount),
                           style: GoogleFonts.poppins(
                             fontSize: 16,
                             fontWeight: FontWeight.w800,
@@ -2107,11 +2338,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         // Update stats
         _updateAgingAnalysisStats(agingData);
 
-        // Determine visible companies based on showAll state
-        final visibleCompanies = _showAllCompanies
-            ? agingData
-            : agingData.take(_visibleCompaniesCount).toList();
-
         // Execute auto-scroll if needed
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _executeAutoScroll();
@@ -2171,10 +2397,16 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                                     fontSize: 14,
                                     fontWeight: FontWeight.w900,
                                     color: Colors.white,
-                                    letterSpacing: 0.3,
                                   ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  'Age Range: $_selectedAgeRange',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: Colors.white.withOpacity(0.9),
+                                  ),
                                 ),
                               ],
                             ),
@@ -2211,7 +2443,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 ),
               ),
 
-              // Companies list with scrollable container
+              // Companies list with scrollable container - FIXED: Better height management
               Container(
                 decoration: BoxDecoration(
                   color: _topCompaniesCardBg,
@@ -2227,231 +2459,275 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                     ),
                   ],
                 ),
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: 400,
-                    minHeight: _showAllCompanies ? 400 : 300,
-                  ),
-                  child: Column(
-                    children: [
-                      Expanded(
-                        child: Scrollbar(
+                constraints: BoxConstraints(
+                  minHeight: 300,
+                  maxHeight: _showAllCompanies
+                      ? 600
+                      : 350, // Dynamic height based on showAll state
+                ),
+                child: Column(
+                  children: [
+                    Expanded(
+                      child: Scrollbar(
+                        controller: _agingAnalysisScrollController,
+                        thumbVisibility: true,
+                        thickness: 6,
+                        radius: const Radius.circular(3),
+                        interactive: true,
+                        child: ListView.builder(
                           controller: _agingAnalysisScrollController,
-                          thumbVisibility: true,
-                          thickness: 6,
-                          radius: const Radius.circular(3),
-                          interactive: true, // Enable interactive scrollbar
-                          child: ListView.builder(
-                            controller: _agingAnalysisScrollController,
-                            shrinkWrap: true,
-                            itemCount: visibleCompanies.length,
-                            itemBuilder: (context, index) {
-                              final company = visibleCompanies[index];
-                              final isLast =
-                                  index == visibleCompanies.length - 1;
-                              final companyName = company.companyName;
+                          physics: const BouncingScrollPhysics(),
+                          shrinkWrap: true,
+                          itemCount: _showAllCompanies
+                              ? agingData.length
+                              : (_visibleCompaniesCount < agingData.length
+                                    ? _visibleCompaniesCount
+                                    : agingData.length),
+                          itemBuilder: (context, index) {
+                            final company = agingData[index];
+                            final isLast = !_showAllCompanies
+                                ? index == _visibleCompaniesCount - 1
+                                : index == agingData.length - 1;
+                            final companyName = company.companyName;
 
-                              return Container(
-                                decoration: BoxDecoration(
-                                  border: isLast
-                                      ? null
-                                      : Border(
-                                          bottom: BorderSide(
-                                            color: _topCompaniesBorder,
-                                            width: 1.5,
-                                          ),
-                                        ),
-                                  color: index.isEven ? _rowEven : _rowOdd,
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 14,
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Container(
-                                      width: 32,
-                                      height: 32,
-                                      decoration: BoxDecoration(
-                                        color: _deepPurpleAccent,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          (index + 1).toString(),
-                                          style: GoogleFonts.poppins(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.w900,
-                                            color: Colors.white,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          // Company name with Marquee Text
-                                          Container(
-                                            height: 20,
-                                            child: MarqueeText(
-                                              text: companyName,
-                                              style: GoogleFonts.poppins(
-                                                fontSize: 13,
-                                                fontWeight: FontWeight.w700,
-                                                color: _textPrimary,
-                                              ),
-                                            ),
-                                          ),
-                                          const SizedBox(height: 8),
-                                          Row(
-                                            children: [
-                                              Icon(
-                                                Icons.monetization_on,
-                                                size: 13,
-                                                color: _topCompaniesAmount,
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                'OS: ',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: _textSecondary,
-                                                ),
-                                              ),
-                                              Text(
-                                                _formatNumber(
-                                                  company.outstandingAmount,
-                                                ),
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: _topCompaniesAmount,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 16),
-                                              Icon(
-                                                Icons.receipt,
-                                                size: 13,
-                                                color: _topCompaniesBillCount,
-                                              ),
-                                              const SizedBox(width: 6),
-                                              Text(
-                                                'Bills: ',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: _textSecondary,
-                                                ),
-                                              ),
-                                              Text(
-                                                '${company.billCount}',
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: _topCompaniesBillCount,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-
-                                    Container(
-                                      width: 48,
-                                      height: 36,
-                                      decoration: BoxDecoration(
-                                        color: _topCompaniesRatioBg,
-                                        borderRadius: BorderRadius.circular(8),
-                                        border: Border.all(
-                                          color: _topCompaniesRatioBg
-                                              .withOpacity(0.5),
+                            return Container(
+                              decoration: BoxDecoration(
+                                border: isLast
+                                    ? null
+                                    : Border(
+                                        bottom: BorderSide(
+                                          color: _topCompaniesBorder,
                                           width: 1.5,
                                         ),
                                       ),
-                                      child: Center(
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
+                                color: index.isEven ? _rowEven : _rowOdd,
+                              ),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 14,
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Container(
+                                    width: 32,
+                                    height: 32,
+                                    decoration: BoxDecoration(
+                                      color: _deepPurpleAccent,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Center(
+                                      child: Text(
+                                        (index + 1).toString(),
+                                        style: GoogleFonts.poppins(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w900,
+                                          color: Colors.white,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        // Company name with Tooltip
+                                        Container(
+                                          height: 20,
+                                          child: GestureDetector(
+                                            onTap: () {
+                                              // Optional: You can add a long press action here
+                                            },
+                                            child: Tooltip(
+                                              message: companyName,
+                                              waitDuration: const Duration(
+                                                milliseconds: 500,
+                                              ),
+                                              showDuration: const Duration(
+                                                seconds: 4,
+                                              ),
+                                              padding: const EdgeInsets.all(12),
+                                              decoration: BoxDecoration(
+                                                color: _deepPurpleAccent
+                                                    .withOpacity(0.95),
+                                                borderRadius:
+                                                    BorderRadius.circular(8),
+                                                boxShadow: [
+                                                  BoxShadow(
+                                                    color: Colors.black
+                                                        .withOpacity(0.2),
+                                                    blurRadius: 8,
+                                                    offset: const Offset(0, 4),
+                                                  ),
+                                                ],
+                                              ),
+                                              textStyle: GoogleFonts.poppins(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: Colors.white,
+                                              ),
+                                              child: Container(
+                                                alignment: Alignment.centerLeft,
+                                                child: Text(
+                                                  companyName,
+                                                  style: GoogleFonts.poppins(
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w700,
+                                                    color: _textPrimary,
+                                                  ),
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(height: 8),
+                                        Row(
                                           children: [
+                                            Icon(
+                                              Icons.monetization_on,
+                                              size: 13,
+                                              color: _topCompaniesAmount,
+                                            ),
+                                            const SizedBox(width: 6),
                                             Text(
-                                              '${company.contributionRatio.toInt()}%',
+                                              'OS: ',
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w500,
+                                                color: _textSecondary,
+                                              ),
+                                            ),
+                                            Text(
+                                              _formatNumberWithoutDecimal(
+                                                company.outstandingAmount,
+                                              ),
                                               style: GoogleFonts.poppins(
                                                 fontSize: 12,
-                                                fontWeight: FontWeight.w800,
-                                                color: _topCompaniesRatioText,
+                                                fontWeight: FontWeight.w700,
+                                                color: _topCompaniesAmount,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 16),
+                                            Icon(
+                                              Icons.receipt,
+                                              size: 13,
+                                              color: _topCompaniesBillCount,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              'Bills: ',
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w500,
+                                                color: _textSecondary,
+                                              ),
+                                            ),
+                                            Text(
+                                              '${company.billCount}',
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w700,
+                                                color: _topCompaniesBillCount,
                                               ),
                                             ),
                                           ],
                                         ),
+                                      ],
+                                    ),
+                                  ),
+                                  Container(
+                                    width: 48,
+                                    height: 36,
+                                    decoration: BoxDecoration(
+                                      color: _topCompaniesRatioBg,
+                                      borderRadius: BorderRadius.circular(8),
+                                      border: Border.all(
+                                        color: _topCompaniesRatioBg.withOpacity(
+                                          0.5,
+                                        ),
+                                        width: 1.5,
                                       ),
                                     ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                      ),
-
-                      // Show More/Less button when there are more than 5 companies
-                      if (agingData.length > _maxDefaultCompanies)
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              top: BorderSide(color: _borderColor, width: 1.5),
-                            ),
-                            color: _rowEven,
-                          ),
-                          child: GestureDetector(
-                            onTap: _toggleShowAllCompanies,
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 10,
-                                horizontal: 16,
-                              ),
-                              decoration: BoxDecoration(
-                                color: _deepPurpleAccent.withOpacity(0.1),
-                                borderRadius: BorderRadius.circular(8),
-                                border: Border.all(
-                                  color: _deepPurpleAccent.withOpacity(0.3),
-                                  width: 1.5,
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    _showAllCompanies
-                                        ? Icons.expand_less
-                                        : Icons.expand_more,
-                                    size: 18,
-                                    color: _deepPurpleAccent,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    _showAllCompanies
-                                        ? 'Show Less'
-                                        : 'Show More (${agingData.length - _visibleCompaniesCount} more)',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: _deepPurpleAccent,
+                                    child: Center(
+                                      child: Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Text(
+                                            '${company.contributionRatio.toInt()}%',
+                                            style: GoogleFonts.poppins(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                              color: _topCompaniesRatioText,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
+                            );
+                          },
+                        ),
+                      ),
+                    ),
+                    // Show More/Less button when there are more than 5 companies
+                    if (agingData.length > _maxDefaultCompanies)
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            top: BorderSide(color: _borderColor, width: 1.5),
+                          ),
+                          color: _rowEven,
+                        ),
+                        child: GestureDetector(
+                          onTap: _toggleShowAllCompanies,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 10,
+                              horizontal: 16,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _deepPurpleAccent.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: _deepPurpleAccent.withOpacity(0.3),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  _showAllCompanies
+                                      ? Icons.expand_less
+                                      : Icons.expand_more,
+                                  size: 18,
+                                  color: _deepPurpleAccent,
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  _showAllCompanies
+                                      ? 'Show Less'
+                                      : 'Show More (${agingData.length - _visibleCompaniesCount} more)',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: _deepPurpleAccent,
+                                  ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                  ],
                 ),
               ),
             ],
@@ -2789,21 +3065,28 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     );
   }
 
-  // Number Formatting Methods (without rupee symbol)
-  String _formatNumber(double value) {
-    if (value == 0) return '0.00';
+  // Number Formatting Methods (without rupee symbol and decimal points)
+  String _formatNumberWithoutDecimal(double value) {
+    if (value == 0) return '0';
 
-    // Format with Indian numbering system without rupee symbol
+    // Format with Indian numbering system without rupee symbol and decimal points
     final formatter = NumberFormat.currency(
       locale: 'en_IN',
       symbol: '',
-      decimalDigits: 2,
+      decimalDigits: 0, // Changed from 2 to 0
     );
 
     String formatted = formatter.format(value);
 
     // Remove any extra spaces
     formatted = formatted.trim();
+
+    // Remove trailing decimal points if any
+    if (formatted.endsWith('.00')) {
+      formatted = formatted.substring(0, formatted.length - 3);
+    } else if (formatted.endsWith('.0')) {
+      formatted = formatted.substring(0, formatted.length - 2);
+    }
 
     return formatted;
   }
@@ -2850,7 +3133,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
             icon: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: _deepPurpleLight,
+                color: Colors.deepPurple.withOpacity(0.1),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Icon(
@@ -2876,7 +3159,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: _deepPurpleLight,
+                      color: Colors.deepPurple.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Icon(
@@ -3286,25 +3569,17 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                 ],
               ),
             ),
-
-            // PIE CHART SECTION
+            // PIE CHART SECTION (Now with animation)
             if (_totalData != null) _buildPieChartSection(_totalData!),
-
             const SizedBox(height: 20),
-
             // KEY STATISTICS SECTION
             _buildKeyStatisticsSection(),
-
             const SizedBox(height: 20),
-
             // TABLE SECTION
             _buildTableWithBlueContainer(corporate, insurance, total),
-
             const SizedBox(height: 24),
-
             // AGING ANALYSIS SECTION
             _buildAgingAnalysisSection(),
-
             const SizedBox(height: 50),
           ],
         ),
@@ -3319,12 +3594,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
     AgeWiseOsData total,
   ) {
     final rows = [
-      [
-        'Unknown',
-        corporate.unknown,
-        insurance.unknown,
-        total.unknown,
-      ], // Added Unknown row
       ['0 - 30', corporate.below30, insurance.below30, total.below30],
       ['31 - 60', corporate.below60, insurance.below60, total.below60],
       ['61 - 90', corporate.below90, insurance.below90, total.below90],
@@ -3415,8 +3684,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                   final index = entry.key;
                   final row = entry.value;
                   final isLastRow = index == rows.length - 1;
-                  final isSelectable =
-                      index < 6; // Now includes Unknown (index 0-5)
+                  final isSelectable = index < 5; // Age range rows (0-4)
                   final isSelected = _selectedAgeRange == row[0];
                   final bool isEvenRow = index % 2 == 0;
                   final backgroundColor = isEvenRow ? _rowEven : _rowOdd;
@@ -3521,7 +3789,6 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
               ],
             ),
           ),
-
           // SCROLLABLE DATA COLUMNS
           Expanded(
             child: SingleChildScrollView(
@@ -3585,19 +3852,19 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
                         child: Row(
                           children: [
                             _buildDataCell(
-                              _formatNumber(row[1] as double),
+                              _formatNumberWithoutDecimal(row[1] as double),
                               width: dataColumnWidth,
                               height: dataRowHeight,
                               isBold: row[0] == 'Net OS',
                             ),
                             _buildDataCell(
-                              _formatNumber(row[2] as double),
+                              _formatNumberWithoutDecimal(row[2] as double),
                               width: dataColumnWidth,
                               height: dataRowHeight,
                               isBold: row[0] == 'Net OS',
                             ),
                             _buildDataCell(
-                              _formatNumber(row[3] as double),
+                              _formatNumberWithoutDecimal(row[3] as double),
                               width: dataColumnWidth,
                               height: dataRowHeight,
                               isBold: row[0] == 'Net OS',
@@ -3675,10 +3942,10 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
         ),
       ),
       child: Align(
-        alignment: Alignment.centerRight,
+        alignment: Alignment.center, // Changed to center for text alignment
         child: Text(
-          text.isEmpty ? '0.00' : text,
-          textAlign: TextAlign.right,
+          text.isEmpty ? '0' : text,
+          textAlign: TextAlign.center, // Changed to center for text alignment
           style: GoogleFonts.poppins(
             fontSize: 12,
             fontWeight: isBold ? FontWeight.w800 : FontWeight.w600,
@@ -3686,7 +3953,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable> {
           ),
           overflow: TextOverflow.ellipsis,
         ),
-      )
+      ),
     );
   }
 

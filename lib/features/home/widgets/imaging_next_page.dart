@@ -588,14 +588,18 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                           ),
                         ],
                       ),
+                      
                       const SizedBox(height: 16),
 
-                      // Year Selection
+                      // Month Selection
+                     
+
+                      // Day Selection
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Year',
+                            'Day',
                             style: GoogleFonts.poppins(
                               fontWeight: FontWeight.w500,
                               color: Colors.grey.shade700,
@@ -604,29 +608,25 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                           ),
                           const SizedBox(height: 8),
                           CustomDropdown(
-                            key: _dropdownKeys[1],
-                            selectedValue: _tempSelectedYear,
-                            items: years,
+                            key: _dropdownKeys[3],
+                            selectedValue:
+                                _tempSelectedDay.isEmpty ||
+                                    !days.contains(_tempSelectedDay)
+                                ? (days.isNotEmpty ? days.first : null)
+                                : _tempSelectedDay,
+                            items: days,
                             onChanged: (value) {
                               setDialogState(() {
-                                _tempSelectedYear = value;
-                                // Update days when year changes
-                                final updatedDays = _getDaysForMonth();
-                                if (!updatedDays.contains(_tempSelectedDay)) {
-                                  _tempSelectedDay = updatedDays.isNotEmpty
-                                      ? updatedDays.first
-                                      : '01';
-                                }
+                                _tempSelectedDay = value;
                               });
                             },
                             otherDropdownKeys: _dropdownKeys,
                           ),
                         ],
                       ),
+                      
                       const SizedBox(height: 16),
-
-                      // Month Selection
-                      Column(
+                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
@@ -668,12 +668,12 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Day Selection
+                      // Year Selection
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Day',
+                            'Year',
                             style: GoogleFonts.poppins(
                               fontWeight: FontWeight.w500,
                               color: Colors.grey.shade700,
@@ -682,16 +682,19 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                           ),
                           const SizedBox(height: 8),
                           CustomDropdown(
-                            key: _dropdownKeys[3],
-                            selectedValue:
-                                _tempSelectedDay.isEmpty ||
-                                    !days.contains(_tempSelectedDay)
-                                ? (days.isNotEmpty ? days.first : null)
-                                : _tempSelectedDay,
-                            items: days,
+                            key: _dropdownKeys[1],
+                            selectedValue: _tempSelectedYear,
+                            items: years,
                             onChanged: (value) {
                               setDialogState(() {
-                                _tempSelectedDay = value;
+                                _tempSelectedYear = value;
+                                // Update days when year changes
+                                final updatedDays = _getDaysForMonth();
+                                if (!updatedDays.contains(_tempSelectedDay)) {
+                                  _tempSelectedDay = updatedDays.isNotEmpty
+                                      ? updatedDays.first
+                                      : '01';
+                                }
                               });
                             },
                             otherDropdownKeys: _dropdownKeys,
@@ -699,6 +702,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
                         ],
                       ),
                       const SizedBox(height: 16),
+
 
                       // Location Selection
                       Column(
