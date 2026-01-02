@@ -21,7 +21,8 @@ class BedOccupancyScreen extends StatefulWidget {
   _BedOccupancyScreenState createState() => _BedOccupancyScreenState();
 }
 
-class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTickerProviderStateMixin {
+class _BedOccupancyScreenState extends State<BedOccupancyScreen>
+    with SingleTickerProviderStateMixin {
   // Enhanced Color Scheme - Professional & Minimal
   final Color _primaryColor = Colors.deepPurple;
   final Color _backgroundColor = Colors.white;
@@ -79,6 +80,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
 
   // Summary totals calculated from API
   int totalOccupied = 0;
+  int totalBooked = 0;
   int totalVacant = 0;
   int totalBeds = 0;
   int cashCount = 0;
@@ -142,7 +144,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
   // Animation Controller for pie chart - ADDED FROM REFERENCE
   late AnimationController _animationController;
   late Animation<double> _animation;
-  
+
   // Track which section is selected/touched - ADDED FROM REFERENCE
   int? _touchedIndex;
 
@@ -582,6 +584,9 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
         // Process data for tabs
         _processTabData();
 
+        // NEW: Print room status counts and duplicates
+        _printRoomStatusCounts();
+
         // Start animation - ADDED FROM REFERENCE
         _animationController.reset();
         _animationController.forward();
@@ -602,6 +607,324 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
         errorMessage = 'Error processing data: $e';
       });
     }
+  }
+
+  // NEW: Enhanced method to print room status counts, booked rooms, and duplicates
+  void _printRoomStatusCounts() {
+    Map<String, int> statusCounts = {};
+    Map<String, int> roomCounts = {};
+    List<String> duplicateRooms = [];
+    List<String> bookedRooms = [];
+
+    if (apiData.isNotEmpty) {
+      for (var item in apiData) {
+        String roomStatus = item['RoomStatus']?.toString() ?? 'Unknown';
+        String roomNo = item['RoomNo']?.toString() ?? 'Unknown';
+        String roomType = item['RoomType']?.toString() ?? 'Unknown';
+
+        // Count room statuses
+        statusCounts[roomStatus] = (statusCounts[roomStatus] ?? 0) + 1;
+
+        // Count room numbers for duplicates
+        roomCounts[roomNo] = (roomCounts[roomNo] ?? 0) + 1;
+
+        // Collect booked rooms
+        if (roomStatus.toLowerCase() == 'booked') {
+          bookedRooms.add('$roomNo ($roomType)');
+        }
+      }
+
+      // Find duplicate rooms
+      roomCounts.forEach((roomNo, count) {
+        if (count > 1) {
+          duplicateRooms.add('$roomNo (count: $count)');
+        }
+      });
+
+      // Print to console
+      print('\n══════════════════════════════════════════════════');
+      print('📊 ROOM STATUS ANALYSIS');
+      print('══════════════════════════════════════════════════');
+
+      print('\n📈 ROOM STATUS COUNTS:');
+      statusCounts.forEach((status, count) {
+        print('   $status: $count');
+      });
+
+      if (bookedRooms.isNotEmpty) {
+        print('\n📅 BOOKED ROOMS (${bookedRooms.length}):');
+        for (var room in bookedRooms) {
+          print('   • $room');
+        }
+      }
+
+      if (duplicateRooms.isNotEmpty) {
+        print('\n⚠️  DUPLICATE ROOMS FOUND:');
+        for (var room in duplicateRooms) {
+          print('   • $room');
+        }
+      } else {
+        print('\n✅ No duplicate rooms found');
+      }
+
+      print('\n📊 SUMMARY:');
+      print('   Total Rooms: ${apiData.length}');
+      print('   Occupied: $totalOccupied');
+      print('   Vacant: $totalVacant');
+      print('   Booked: $totalBooked');
+      print('══════════════════════════════════════════════════\n');
+    }
+  }
+
+  // ADDED: Show booked beds tooltip method
+ // Replace the existing _showBookedBedsTooltip method with this:
+  void _showBookedBedsTooltip() {
+    List<String> bookedRooms = [];
+
+    if (apiData.isNotEmpty) {
+      for (var item in apiData) {
+        String roomStatus =
+            item['RoomStatus']?.toString().toLowerCase().trim() ?? '';
+        String roomNo = item['RoomNo']?.toString() ?? 'Unknown';
+        String roomType = item['RoomType']?.toString() ?? 'Unknown';
+
+        if (roomStatus == 'booked') {
+          bookedRooms.add('$roomNo ($roomType)');
+        }
+      }
+    }
+
+    if (bookedRooms.isEmpty) return;
+
+    // Calculate dialog dimensions based on content
+    int dialogHeight = bookedRooms.length <= 5
+        ? 200 + (bookedRooms.length * 40)
+        : 400; // Max height for scrollable content
+
+    // Show dialog instead of snackbar
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      barrierColor: Colors.black.withOpacity(0.3),
+      builder: (context) {
+        // Auto-close timer
+        Timer(Duration(seconds: 2), () {
+          if (Navigator.of(context).canPop()) {
+            Navigator.of(context).pop();
+          }
+        });
+
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          backgroundColor: Colors.white,
+          insetPadding: EdgeInsets.symmetric(
+            horizontal: MediaQuery.of(context).size.width * 0.1,
+            vertical: MediaQuery.of(context).size.height * 0.2,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.4,
+              minHeight: dialogHeight.toDouble(),
+              minWidth: MediaQuery.of(context).size.width * 0.8,
+              maxWidth: MediaQuery.of(context).size.width * 0.8,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Header
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withOpacity(0.1),
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(16),
+                      topRight: Radius.circular(16),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.calendar_today,
+                        color: Colors.orange.shade700,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Booked Beds',
+                        style: GoogleFonts.poppins(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.black,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.withOpacity(0.2),
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: Text(
+                          bookedRooms.length.toString(),
+                          style: GoogleFonts.poppins(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: Colors.orange.shade700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Content Area
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: bookedRooms.length <= 5
+                        ? Column(
+                            children: [
+                             
+                              const SizedBox(height: 16),
+                              ...bookedRooms.map((room) {
+                                return Container(
+                                  margin: const EdgeInsets.only(bottom: 8),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: _surfaceColor,
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: Colors.orange.withOpacity(0.2),
+                                      width: 1,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.bed_outlined,
+                                        size: 16,
+                                        color: Colors.orange.shade600,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Text(
+                                          room,
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w500,
+                                            color: _textPrimary,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              }).toList(),
+                            ],
+                          )
+                        : Column(
+                            children: [
+                              Text(
+                                'Showing ${bookedRooms.length} booked beds:',
+                                style: GoogleFonts.poppins(
+                                  fontSize: 14,
+                                  color: _textSecondary,
+                                  // textAlign: TextAlign.center,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              Expanded(
+                                child: Scrollbar(
+                                  thumbVisibility: true,
+                                  child: ListView.builder(
+                                    shrinkWrap: true,
+                                    itemCount: bookedRooms.length,
+                                    itemBuilder: (context, index) {
+                                      return Container(
+                                        margin: const EdgeInsets.only(
+                                          bottom: 8,
+                                        ),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 10,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: index.isEven
+                                              ? _surfaceColor
+                                              : Colors.white,
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.orange.withOpacity(
+                                              0.2,
+                                            ),
+                                            width: 1,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 24,
+                                              height: 24,
+                                              decoration: BoxDecoration(
+                                                color: Colors.orange
+                                                    .withOpacity(0.1),
+                                                borderRadius:
+                                                    BorderRadius.circular(6),
+                                              ),
+                                              child: Center(
+                                                child: Text(
+                                                  '${index + 1}',
+                                                  style: GoogleFonts.poppins(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.w700,
+                                                    color:
+                                                        Colors.orange.shade700,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 10),
+                                            Expanded(
+                                              child: Text(
+                                                bookedRooms[index],
+                                                style: GoogleFonts.poppins(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w500,
+                                                  color: _textPrimary,
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                  ),
+                ),
+
+                // Auto-close notice
+                
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   void _collectVacantBedsByCategory() {
@@ -824,6 +1147,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
     // Reset all counters
     totalOccupied = 0;
     totalVacant = 0;
+    totalBooked = 0;
     cashCount = 0;
     creditCount = 0;
     currentAdmissions = 0;
@@ -847,11 +1171,8 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
         billType = item['BillType'].toString().toLowerCase().trim();
       }
 
-      // Count RoomStatus (Occupied vs Vacant)
-      if (roomStatus == 'occupied' ||
-          roomStatus == 'booked' ||
-          roomStatus.contains('occ') ||
-          roomStatus.contains('book')) {
+      // Count RoomStatus (Occupied vs Vacant vs Booked)
+      if (roomStatus == 'occupied' || roomStatus.contains('occ')) {
         totalOccupied++;
 
         // Count current day admissions
@@ -884,6 +1205,8 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
           roomStatus == 'vaccant' ||
           roomStatus.isEmpty) {
         totalVacant++;
+      } else if (roomStatus == 'booked' || roomStatus.contains('book')) {
+        totalBooked++;
       }
 
       // Count BillType (Cash vs Credit)
@@ -901,8 +1224,8 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
 
     // Ensure totals are accurate
     totalBeds = apiData.length;
-    if (totalOccupied + totalVacant != totalBeds) {
-      totalVacant = totalBeds - totalOccupied;
+    if (totalOccupied + totalVacant + totalBooked != totalBeds) {
+      totalVacant = totalBeds - totalOccupied - totalBooked;
     }
   }
 
@@ -919,11 +1242,12 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
 
       // Only include occupied rooms
       if (roomStatus == 'occupied' ||
-          roomStatus == 'booked' ||
-          roomStatus.contains('occ') ||
-          roomStatus.contains('book')) {
+          // roomStatus == 'booked' ||
+          // roomStatus.contains('book') ||
+          roomStatus.contains('occ')) {
         occupientData.add(item);
       }
+      //else if (roomStatus == 'booked' || roomStatus.contains('book')) {}
     }
 
     return occupientData;
@@ -960,11 +1284,10 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
           roomTypeMap[roomType] = RoomTypeStats(occupied: 0, vacant: 0);
         }
 
-        if (roomStatus == 'occupied' ||
-            roomStatus == 'booked' ||
-            roomStatus.contains('occ') ||
-            roomStatus.contains('book')) {
+        if (roomStatus == 'occupied' || roomStatus.contains('occ')) {
           roomTypeMap[roomType]!.occupied++;
+        } else if (roomStatus == 'booked' || roomStatus.contains('book')) {
+          //roomTypeMap[roomType]!.occupied++;
         } else {
           roomTypeMap[roomType]!.vacant++;
         }
@@ -1819,7 +2142,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
           const SizedBox(height: 8),
           _buildBedOccupancyWithTable(),
         ],
-      )
+      ),
     );
   }
 
@@ -1860,6 +2183,9 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
         : 0;
     final vacantPercentage = totalBeds > 0
         ? (totalVacant / totalBeds * 100)
+        : 0;
+    final bookedPercentage = totalBeds > 0
+        ? (totalBooked / totalBeds * 100)
         : 0;
 
     // FIXED: Check if all pie chart values are zero
@@ -2056,7 +2382,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
               ],
               border: Border.all(color: _borderColor, width: 1),
             ),
-        padding: const EdgeInsets.fromLTRB(24, 45, 24, 24),
+            padding: const EdgeInsets.fromLTRB(24, 45, 24, 24),
             child: Column(
               children: [
                 // Pie Chart - Animated (FROM REFERENCE)
@@ -2101,7 +2427,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
                   },
                 ),
 
-                // Total Occupied/Vacant
+                // Total Occupied/Vacant/Booked
                 const SizedBox(height: 50),
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -2113,36 +2439,41 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(color: _primaryColor.withOpacity(0.2)),
                   ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                  child: Column(
                     children: [
-                      Icon(Icons.bed, color: _primaryColor, size: 20),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Total Occupied: ',
-                        style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: _textPrimary,
-                        ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(Icons.bed, color: _primaryColor, size: 20),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Total Occupied: ',
+                            style: GoogleFonts.poppins(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: _textPrimary,
+                            ),
+                          ),
+                          Text(
+                            '$totalOccupied / $totalBeds',
+                            style: GoogleFonts.poppins(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: _primaryColor,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '(${_occupiedPercentage.toStringAsFixed(1)}%)',
+                            style: GoogleFonts.poppins(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: _textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
-                      Text(
-                        '$totalOccupied / $totalBeds',
-                        style: GoogleFonts.poppins(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
-                          color: _primaryColor,
-                        ),
-                      ),
-                      const SizedBox(width: 16),
-                      Text(
-                        '(${_occupiedPercentage.toStringAsFixed(1)}%)',
-                        style: GoogleFonts.poppins(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: _textSecondary,
-                        ),
-                      ),
+                     
                     ],
                   ),
                 ),
@@ -2265,6 +2596,45 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen> with SingleTick
                           ],
                         ),
                       ),
+                      if (totalBooked > 0) ...[
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 4),
+                          child: GestureDetector(
+                            onTap: _showBookedBedsTooltip,
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 12,
+                                  height: 12,
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange,
+                                    shape: BoxShape.circle,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Booked Beds',
+                                    style: GoogleFonts.poppins(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                      color: _textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '$totalBooked (${bookedPercentage.toStringAsFixed(1)}%)',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.orange,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),

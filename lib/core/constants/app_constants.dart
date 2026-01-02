@@ -52,4 +52,11 @@ class ApiEndpoints {
        static const String dern =
       "skyranger/v1/statics/dern/referral/contribution";
              static const String dernReferrralRatio = "skyranger/v1/statics/dern/referral/ratio";
+             static const String dernMonthlyReferral =
+      '/skyranger/v1/statics/dern/doctor/referral/monthwise';
+      //==================================================
+        static const String dernVisitRatio =
+      'skyranger/v1/statics/dern/visits/ratio';
+        static const String dernMonthlyVisits  =
+      'skyranger/v1/statics/dern/doctor/visits/monthwise';
 }

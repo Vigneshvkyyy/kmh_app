@@ -38,7 +38,7 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
 
   // Filter variables
   String _selectedLocation = "Pallikaranai";
-  String _selectedYear = "2025";
+  String _selectedYear = "2026";
   String _selectedMonth = "";
   String _selectedMonthName = "";
   String _selectedDay = "";
@@ -78,11 +78,10 @@ class _ImagingListScreenState extends State<ImagingListScreen> {
   ];
 
   // Generate years from 2025 down to 2014
-  final List<String> years = List.generate(
-    12,
-    (i) => '${DateTime.now().year - i + 1}',
+ final List<String> years = List.generate(
+    13, // 2026-2014 = 13 years
+    (i) => '${2026 - i}',
   );
-
   // Custom dropdown keys for proper closing
   final List<GlobalKey<CustomDropdownState>> _dropdownKeys = [];
 

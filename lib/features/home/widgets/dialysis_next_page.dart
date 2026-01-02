@@ -99,7 +99,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 
     // Generate months, years, and locations
     months = _getUniqueMonths();
-    years = _getUniqueYears();
+    years = _getUniqueYears(); // UPDATED: Now includes 2026
     locations = _getLocations();
 
     // Initialize connectivity
@@ -139,12 +139,21 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
   }
 
   List<String> _getUniqueYears() {
-    // Generate years from 2025 down to 2014
+    // UPDATED: Generate years from 2026 down to 2014
     final List<String> years = [];
-    for (int year = 2025; year >= 2014; year--) {
+    final currentYear = DateTime.now().year;
+
+    // Start from 2026 and go down to 2014
+    for (int year = 2026; year >= 2014; year--) {
       years.add(year.toString());
     }
-    return years.toSet().toList();
+
+    // Also add current year if not already in the list
+    if (!years.contains(currentYear.toString())) {
+      years.insert(0, currentYear.toString());
+    }
+
+    return years.toSet().toList()..sort((a, b) => b.compareTo(a));
   }
 
   List<String> _getLocations() {
@@ -500,8 +509,10 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
 
           String reportPeriod = safeString(safeItem['ReportPeriod']);
 
-          // Fix date format - remove extra year if present
-          if (reportPeriod.contains('2025') && reportPeriod.length > 10) {
+          // Fix date format - dynamically handle year based on selected year
+          final selectedYearInt = int.tryParse(selectedYear) ?? 2025;
+          if (reportPeriod.contains(selectedYearInt.toString()) &&
+              reportPeriod.length > 10) {
             final parts = reportPeriod.split(' ');
             if (parts.length >= 2) {
               reportPeriod = '${parts[0]} ${parts[1]}';
@@ -520,7 +531,10 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
               reportPeriod.contains('Total') ||
               reportPeriod.contains('Average') ||
               reportPeriod.contains('Projection') ||
-              reportPeriod.contains('Grand Total');
+              reportPeriod.contains('Grand Total') ||
+              reportPeriod.contains('Total for') ||
+              reportPeriod.contains('Monthly Total') ||
+              reportPeriod.contains('Final Total');
 
           data.add(
             DailyFinancialData(
@@ -676,7 +690,7 @@ class _DialysisNextPageState extends State<DialysisNextPage> {
                       ),
                       const SizedBox(height: 16),
 
-                      // Year Selection
+                      // Year Selection - UPDATED: Now includes 2026
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [

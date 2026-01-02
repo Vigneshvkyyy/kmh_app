@@ -84,9 +84,22 @@ class _DialysisPageState extends State<DialysisPage> {
     super.initState();
     _isMounted = true;
 
-    // Generate years from 2025 down to 2014
-    years = List.generate(12, (i) => '${2025 - i}');
-    selectedYear = years[selectedIndex];
+    // Generate years dynamically - from current year down to 2014
+    _generateYears();
+
+    // Set current year as default
+    final now = DateTime.now();
+    selectedYear = now.year.toString();
+
+    // Find the index of current year in years list
+    final currentYearIndex = years.indexOf(selectedYear);
+    if (currentYearIndex != -1) {
+      selectedIndex = currentYearIndex;
+    } else {
+      // If current year not in list, use first available year
+      selectedIndex = 0;
+      selectedYear = years[0];
+    }
 
     // Initialize connectivity check
     _initConnectivity();
@@ -100,6 +113,20 @@ class _DialysisPageState extends State<DialysisPage> {
     _setupScrollSync();
 
     _fetchFinancialData();
+  }
+
+  // Generate years dynamically
+  void _generateYears() {
+    final currentYear = DateTime.now().year;
+    const startYear = 2014; // You can adjust this if needed
+    final numberOfYears = currentYear - startYear + 1;
+
+    years = List.generate(numberOfYears, (i) => '${currentYear - i}');
+
+    // Update selected index if needed
+    if (selectedIndex >= years.length) {
+      selectedIndex = 0;
+    }
   }
 
   // Safe state update method
@@ -2480,6 +2507,12 @@ class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? Colors.deepPurple.withOpacity(0.1)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Row(
                             children: [

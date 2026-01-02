@@ -135,11 +135,15 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
     super.initState();
     _isMounted = true;
 
-    // Generate years from 2025 down to 2014
-    years = List.generate(12, (i) => '${2025 - i}');
-    selectedYear = years[selectedIndex];
-    selectedMonth = DateTime.now().month.toString().padLeft(2, '0');
+    // Generate years dynamically - from current year down to 2014
+    _generateYears();
+
+    // Set current month and year as default
+    final now = DateTime.now();
+    selectedMonth = now.month.toString().padLeft(2, '0');
     selectedMonthName = _getMonthName(selectedMonth);
+    selectedYear = now.year.toString();
+
     // Initialize temp variables
     _tempSelectedLocation = selectedLocation;
     _tempSelectedYear = selectedYear;
@@ -158,6 +162,20 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage> {
     _setupScrollSync();
 
     _fetchAdmissionsData();
+  }
+
+  // Generate years dynamically
+  void _generateYears() {
+    final currentYear = DateTime.now().year;
+    const startYear = 2014; // You can adjust this if needed
+    final numberOfYears = currentYear - startYear + 1;
+
+    years = List.generate(numberOfYears, (i) => '${currentYear - i}');
+
+    // Update selected index if needed
+    if (selectedIndex >= years.length) {
+      selectedIndex = 0;
+    }
   }
 
   void _safeSetState(VoidCallback fn) {

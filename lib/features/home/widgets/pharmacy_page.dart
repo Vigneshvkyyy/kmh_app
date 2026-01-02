@@ -27,7 +27,7 @@ class _PharmacyPageState extends State<PharmacyPage> {
   late List<String> years;
   bool isHorizontalView = false;
   String selectedLocation = "Pallikaranai";
-  String selectedYear = "2025";
+  String selectedYear = "2026"; // Default to 2026
   String selectedMonth = "";
   String selectedMonthName = "";
   List<PharmacyData> pharmacyData = [];
@@ -93,21 +93,12 @@ class _PharmacyPageState extends State<PharmacyPage> {
     return DateFormat('MMM').format(DateTime.now());
   }
 
-  // Helper method to get short month name from month number
-  // ignore: unused_element
-  String _getShortMonthName(String monthNumber) {
-    final month = months.firstWhere(
-      (m) => m["number"] == monthNumber,
-      orElse: () => {"name": "", "shortName": "", "number": ""},
-    );
-    return month["shortName"] ?? monthNumber;
-  }
-
   @override
   void initState() {
     super.initState();
-    years = List.generate(12, (i) => '${2025 - i}');
-    selectedYear = years[selectedIndex];
+    // Generate years from 2026 down to 2015 (12 years total)
+    years = List.generate(12, (i) => '${2026 - i}');
+    selectedYear = years[selectedIndex]; // This will be "2026"
     selectedMonth = currentMonth;
     selectedMonthName = currentMonthName;
 
@@ -454,9 +445,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
                     ),
                     const SizedBox(height: 20),
 
-                    // Location Dropdown
-                   
-
                     // Month Dropdown
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -497,8 +485,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
                     ),
                     const SizedBox(height: 16),
 
-                   
-
                     // Year Dropdown
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -524,7 +510,8 @@ class _PharmacyPageState extends State<PharmacyPage> {
                     ),
                     const SizedBox(height: 16),
 
-                      Column(
+                    // Location Dropdown
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
@@ -2346,4 +2333,5 @@ class ImprovedDropdownState extends State<ImprovedDropdown> {
       ),
     );
   }
+  //now also find the data
 }
