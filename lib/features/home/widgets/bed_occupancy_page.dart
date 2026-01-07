@@ -677,7 +677,6 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
   }
 
   // ADDED: Show booked beds tooltip method
- // Replace the existing _showBookedBedsTooltip method with this:
   void _showBookedBedsTooltip() {
     List<String> bookedRooms = [];
 
@@ -694,10 +693,10 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
       }
     }
 
-    if (bookedRooms.isEmpty) return;
-
     // Calculate dialog dimensions based on content
-    int dialogHeight = bookedRooms.length <= 5
+    int dialogHeight = bookedRooms.isEmpty
+        ? 160 // Height for empty state
+        : bookedRooms.length <= 5
         ? 200 + (bookedRooms.length * 40)
         : 400; // Max height for scrollable content
 
@@ -707,12 +706,14 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
       barrierDismissible: true,
       barrierColor: Colors.black.withOpacity(0.3),
       builder: (context) {
-        // Auto-close timer
-        Timer(Duration(seconds: 2), () {
-          if (Navigator.of(context).canPop()) {
-            Navigator.of(context).pop();
-          }
-        });
+        // Auto-close timer (only if there are booked beds)
+        if (bookedRooms.isNotEmpty) {
+          Timer(const Duration(seconds: 2), () {
+            if (Navigator.of(context).canPop()) {
+              Navigator.of(context).pop();
+            }
+          });
+        }
 
         return Dialog(
           shape: RoundedRectangleBorder(
@@ -725,8 +726,8 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
           ),
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.of(context).size.height * 0.4,
-              minHeight: dialogHeight.toDouble(),
+              maxHeight: MediaQuery.of(context).size.height * 0.43,
+              minHeight: MediaQuery.of(context).size.height * 0.43,
               minWidth: MediaQuery.of(context).size.width * 0.8,
               maxWidth: MediaQuery.of(context).size.width * 0.8,
             ),
@@ -787,12 +788,45 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.all(16),
-                    child: bookedRooms.length <= 5
-                        ? Column(
-                            children: [
-                             
-                              const SizedBox(height: 16),
-                              ...bookedRooms.map((room) {
+                    child: bookedRooms.isEmpty
+                        ? Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.calendar_today_outlined,
+                                  size: 48,
+                                  color: Colors.grey.shade400,
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  'No booked beds',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                    color: _textSecondary,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'There are currently no booked beds',
+                                  style: GoogleFonts.poppins(
+                                    fontSize: 14,
+                                    color: _textTertiary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        : Scrollbar(
+                            thumbVisibility: bookedRooms.length > 5,
+                            child: ListView.builder(
+                              physics: bookedRooms.length <= 5
+                                  ? const NeverScrollableScrollPhysics()
+                                  : const BouncingScrollPhysics(),
+                              shrinkWrap: true,
+                              itemCount: bookedRooms.length,
+                              itemBuilder: (context, index) {
                                 return Container(
                                   margin: const EdgeInsets.only(bottom: 8),
                                   padding: const EdgeInsets.symmetric(
@@ -817,7 +851,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
                                       const SizedBox(width: 10),
                                       Expanded(
                                         child: Text(
-                                          room,
+                                          bookedRooms[index],
                                           style: GoogleFonts.poppins(
                                             fontSize: 14,
                                             fontWeight: FontWeight.w500,
@@ -828,97 +862,71 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
                                     ],
                                   ),
                                 );
-                              }).toList(),
-                            ],
-                          )
-                        : Column(
-                            children: [
-                              Text(
-                                'Showing ${bookedRooms.length} booked beds:',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 14,
-                                  color: _textSecondary,
-                                  // textAlign: TextAlign.center,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              Expanded(
-                                child: Scrollbar(
-                                  thumbVisibility: true,
-                                  child: ListView.builder(
-                                    shrinkWrap: true,
-                                    itemCount: bookedRooms.length,
-                                    itemBuilder: (context, index) {
-                                      return Container(
-                                        margin: const EdgeInsets.only(
-                                          bottom: 8,
-                                        ),
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 10,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: index.isEven
-                                              ? _surfaceColor
-                                              : Colors.white,
-                                          borderRadius: BorderRadius.circular(
-                                            8,
-                                          ),
-                                          border: Border.all(
-                                            color: Colors.orange.withOpacity(
-                                              0.2,
-                                            ),
-                                            width: 1,
-                                          ),
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Container(
-                                              width: 24,
-                                              height: 24,
-                                              decoration: BoxDecoration(
-                                                color: Colors.orange
-                                                    .withOpacity(0.1),
-                                                borderRadius:
-                                                    BorderRadius.circular(6),
-                                              ),
-                                              child: Center(
-                                                child: Text(
-                                                  '${index + 1}',
-                                                  style: GoogleFonts.poppins(
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.w700,
-                                                    color:
-                                                        Colors.orange.shade700,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 10),
-                                            Expanded(
-                                              child: Text(
-                                                bookedRooms[index],
-                                                style: GoogleFonts.poppins(
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w500,
-                                                  color: _textPrimary,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ),
-                            ],
+                              },
+                            ),
                           ),
                   ),
                 ),
 
-                // Auto-close notice
-                
+                // Auto-close notice (only if there are booked beds)
+                if (bookedRooms.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      borderRadius: const BorderRadius.only(
+                        bottomLeft: Radius.circular(16),
+                        bottomRight: Radius.circular(16),
+                      ),
+                      border: Border(
+                        top: BorderSide(color: _borderColor, width: 1),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: 14,
+                          color: _textTertiary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Auto-closes in 2 seconds',
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            color: _textTertiary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  // Close button for empty state
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade50,
+                      borderRadius: const BorderRadius.only(
+                        bottomLeft: Radius.circular(16),
+                        bottomRight: Radius.circular(16),
+                      ),
+                      border: Border(
+                        top: BorderSide(color: _borderColor, width: 1),
+                      ),
+                    ),
+                    child: TextButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: Text(
+                        'Close',
+                        style: GoogleFonts.poppins(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.orange.shade700,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -2178,7 +2186,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
     final creditPercentage = totalBeds > 0
         ? (creditCount / totalBeds * 100)
         : 0;
-    final _occupiedPercentage = totalBeds > 0
+    final occupiedPercentage = totalBeds > 0
         ? (totalOccupied / totalBeds * 100)
         : 0;
     final vacantPercentage = totalBeds > 0
@@ -2464,7 +2472,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
                           ),
                           const SizedBox(width: 10),
                           Text(
-                            '(${_occupiedPercentage.toStringAsFixed(1)}%)',
+                            '(${occupiedPercentage.toStringAsFixed(1)}%)',
                             style: GoogleFonts.poppins(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -2473,7 +2481,33 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
                           ),
                         ],
                       ),
-                     
+                      GestureDetector(
+                        onTap: totalBooked > 0 ? _showBookedBedsTooltip : null,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(
+                              'Booked Beds: ',
+                              style: GoogleFonts.poppins(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.grey,
+                              ),
+                            ),
+                            Text(
+                              '$totalBooked',
+                              style: GoogleFonts.poppins(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.grey,
+                                // totalBooked > 0
+                                //     ? Colors.orange
+                                //     : Colors.black,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -2596,45 +2630,8 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
                           ],
                         ),
                       ),
-                      if (totalBooked > 0) ...[
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          child: GestureDetector(
-                            onTap: _showBookedBedsTooltip,
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 12,
-                                  height: 12,
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange,
-                                    shape: BoxShape.circle,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    'Booked Beds',
-                                    style: GoogleFonts.poppins(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: _textPrimary,
-                                    ),
-                                  ),
-                                ),
-                                Text(
-                                  '$totalBooked (${bookedPercentage.toStringAsFixed(1)}%)',
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.orange,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
+
+                      // ALWAYS show booked beds row (even when 0)
                     ],
                   ),
                 ),
@@ -2684,7 +2681,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
                           ),
                         ),
                         Text(
-                          '${_occupiedPercentage.toStringAsFixed(1)}%',
+                          '${occupiedPercentage.toStringAsFixed(1)}%',
                           style: GoogleFonts.poppins(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -2771,6 +2768,7 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
                   children: [
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisAlignment: MainAxisAlignment.start,
                       children: [
                         Text(
                           'Today Admissions',
@@ -2807,15 +2805,15 @@ class _BedOccupancyScreenState extends State<BedOccupancyScreen>
                             color: _vacantColor,
                           ),
                         ),
-                        SizedBox(height: 4),
-                        // FIXED: Show average bill amount correctly
-                        Text(
-                          'Avg: ${formatter.format(_averageBilledAmount)}',
-                          style: GoogleFonts.poppins(
-                            fontSize: 11,
-                            color: _textTertiary,
-                          ),
-                        ),
+                        // SizedBox(height: 4),
+                        // // FIXED: Show average bill amount correctly
+                        // Text(
+                        //   'Avg: ${formatter.format(_averageBilledAmount)}',
+                        //   style: GoogleFonts.poppins(
+                        //     fontSize: 11,
+                        //     color: _textTertiary,
+                        //   ),
+                        // ),
                       ],
                     ),
                   ],
@@ -4906,12 +4904,12 @@ class CustomExpansionTile extends StatefulWidget {
   final Function(bool)? onExpansionChanged;
 
   const CustomExpansionTile({
-    Key? key,
+    super.key,
     required this.title,
     required this.bedCount,
     required this.beds,
     this.onExpansionChanged,
-  }) : super(key: key);
+  });
 
   @override
   _CustomExpansionTileState createState() => _CustomExpansionTileState();
@@ -5062,12 +5060,12 @@ class ImprovedDropdown extends StatefulWidget {
   final List<GlobalKey<ImprovedDropdownState>> otherDropdownKeys;
 
   const ImprovedDropdown({
-    Key? key,
+    super.key,
     required this.selectedValue,
     required this.items,
     required this.onChanged,
     required this.otherDropdownKeys,
-  }) : super(key: key);
+  });
 
   @override
   ImprovedDropdownState createState() => ImprovedDropdownState();

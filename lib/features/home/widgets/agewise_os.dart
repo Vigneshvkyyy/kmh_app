@@ -303,7 +303,7 @@ class AgeWiseOsApiService {
         'AuthToken': authToken,
         'registeredBy': userId,
       };
-      print("666666666666666666666666666666666666${headers}");
+      print("666666666666666666666666666666666666$headers");
 
       print("Aging Analysis API Headers: $headers");
       print("Aging Analysis API Query Params: $queryParams");
@@ -815,12 +815,12 @@ class ImprovedDropdown extends StatefulWidget {
   final List<GlobalKey<ImprovedDropdownState>> otherDropdownKeys;
 
   const ImprovedDropdown({
-    Key? key,
+    super.key,
     required this.selectedValue,
     required this.items,
     required this.onChanged,
     required this.otherDropdownKeys,
-  }) : super(key: key);
+  });
 
   @override
   ImprovedDropdownState createState() => ImprovedDropdownState();
@@ -1142,7 +1142,7 @@ class _MarqueeTextState extends State<MarqueeText> {
   Widget build(BuildContext context) {
     if (!_needsScrolling) {
       // For short text, just show it normally
-      return Container(
+      return SizedBox(
         height: widget.style.fontSize! * 1.5,
         child: Text(
           widget.text,
@@ -1154,7 +1154,7 @@ class _MarqueeTextState extends State<MarqueeText> {
     }
 
     // For long text, show marquee effect
-    return Container(
+    return SizedBox(
       height: widget.style.fontSize! * 1.5,
       child: SingleChildScrollView(
         controller: _scrollController,
@@ -2162,7 +2162,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable>
                           ),
                         ),
                       );
-                    }).toList(),
+                    }),
                   ],
                 ),
               ),
@@ -2534,7 +2534,7 @@ class _AgeWiseOsTableState extends State<AgeWiseOsTable>
                                           CrossAxisAlignment.start,
                                       children: [
                                         // Company name with Tooltip
-                                        Container(
+                                        SizedBox(
                                           height: 20,
                                           child: GestureDetector(
                                             onTap: () {

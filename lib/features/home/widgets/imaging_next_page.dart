@@ -1609,12 +1609,12 @@ class CustomDropdown extends StatefulWidget {
   final List<GlobalKey<CustomDropdownState>> otherDropdownKeys;
 
   const CustomDropdown({
-    Key? key,
+    super.key,
     required this.selectedValue,
     required this.items,
     required this.onChanged,
     required this.otherDropdownKeys,
-  }) : super(key: key);
+  });
 
   @override
   CustomDropdownState createState() => CustomDropdownState();

@@ -2047,12 +2047,12 @@ class ImprovedDropdown extends StatefulWidget {
   final List<GlobalKey<ImprovedDropdownState>> otherDropdownKeys;
 
   const ImprovedDropdown({
-    Key? key,
+    super.key,
     required this.selectedValue,
     required this.items,
     required this.onChanged,
     required this.otherDropdownKeys,
-  }) : super(key: key);
+  });
 
   @override
   ImprovedDropdownState createState() => ImprovedDropdownState();
