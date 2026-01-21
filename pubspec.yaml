@@ -2,7 +2,7 @@ name: kmh_my_app
 description: "KMH App"
 publish_to: "none"
 
-version: 1.0.43
+version: 1.0.45
 
 environment:
   sdk: ^3.8.1
@@ -21,8 +21,6 @@ dependencies:
   package_info_plus: ^9.0.0
   flutter_animate: ^4.5.2
   fl_chart: ^1.1.1
-  percent_indicator: ^4.2.5
-  liquid_progress_indicator: ^0.4.0
   syncfusion_flutter_charts: ^32.1.21
 
 dev_dependencies:

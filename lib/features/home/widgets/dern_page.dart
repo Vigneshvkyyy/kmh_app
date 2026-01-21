@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -14,8 +13,9 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:intl/intl.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
+import 'package:flutter/services.dart';
 
-class DERNReferralContributionScreen extends StatefulWidget {
+class DERNReferralContributionScreen extends StatefulWidget {  
   const DERNReferralContributionScreen({super.key});
 
   @override
@@ -35,7 +35,6 @@ class _DERNReferralContributionScreenState
   final Color _textTertiary = const Color(0xFF9CA3AF);
   final Color _borderColor = Colors.grey.shade300;
   final Color _headerBackground = Colors.deepPurple;
-  final Color _chartBackground = Colors.white;
 
   // Chart colors for pie chart
   final List<Color> _chartColors = [
@@ -66,7 +65,7 @@ class _DERNReferralContributionScreenState
   bool _isConnected = true;
 
   // Filter variables
-  String selectedYear = "2025";
+  String selectedYear = "2025-2026";
   String selectedLocation = "Pallikaranai";
   List<String> years = [];
   late List<String> locations;
@@ -87,7 +86,7 @@ class _DERNReferralContributionScreenState
 
   // API Data - Monthly Referral Graph Data
   List<MonthlyReferralData> _monthlyGraphData = [];
-  double _maxReferralValue = 0;
+  double _maxReferralValue = 100; // Default max for referral graph
 
   // Average data for referral graph
   MonthlyReferralData? _averageReferralData;
@@ -100,12 +99,7 @@ class _DERNReferralContributionScreenState
   final Connectivity _connectivity = Connectivity();
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
-  final Map<String, String> locationCodes = {
-    "Pallikaranai": "300300",
-    "Adyar": "200300",
-    "Siruseri": "900900",
-    "Medavakkam": "800800",
-  };
+  final Map<String, String> locationCodes = {"Pallikaranai": "300300"};
 
   String? _lastUpdated;
   bool _isMounted = false;
@@ -138,16 +132,16 @@ class _DERNReferralContributionScreenState
 
   // Visits Data
   Map<String, dynamic> _visitsRatioData = {
-    'TotalVisits': 0, // Changed from 'totalVisits'
-    'UniqueVisits': 0, // Changed from 'uniqueVisits'
-    'NewVisits': 0, // Changed from 'newVisits'
-    'TVP': 0, // Changed from 'totalChange'
-    'UVP': 0, // Changed from 'uniqueChange'
-    'NVP': 0, // Changed from 'newChange'
+    'TotalVisits': 0,
+    'UniqueVisits': 0,
+    'NewVisits': 0,
+    'TVP': 0,
+    'UVP': 0,
+    'NVP': 0,
   };
 
   List<MonthlyVisitData> _monthlyVisitGraphData = [];
-  double _maxVisitsValue = 0;
+  double _maxVisitsValue = 1200; // Default max for visits graph
 
   // Average data for visits graph
   MonthlyVisitData? _averageVisitData;
@@ -170,16 +164,70 @@ class _DERNReferralContributionScreenState
   late AnimationController _statsAnimationController;
   late Animation<double> _statsAnimation;
 
+  // Tab Controller for bottom analytics
+  late TabController _tabController;
+  int _currentTabIndex = 0;
+
+  // Year mapping for API - convert "2025-2026" to "2025" for API calls
+  final Map<String, String> _yearMapping = {
+    '2025-2026': '2025',
+    '2024-2025': '2024',
+    '2023-2024': '2023',
+    '2022-2023': '2022',
+    '2021-2022': '2021',
+    '2020-2021': '2020',
+    '2019-2020': '2019',
+    '2018-2019': '2018',
+    '2017-2018': '2017',
+    '2016-2017': '2016',
+    '2015-2016': '2015',
+    '2014-2015': '2014',
+  };
+
+  // Orientation support for full-screen graphs
+  Orientation _currentOrientation = Orientation.portrait;
+  bool _isLandscape = false;
+
+  // Month order for financial year (April to March)
+  final List<String> _financialYearMonths = [
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+    'Jan',
+    'Feb',
+    'Mar',
+  ];
+
   @override
   void initState() {
     super.initState();
     _isMounted = true;
 
-    // Generate years from 2025 down to 2014
-    years = List.generate(12, (i) => '${2025 - i}');
+    // Generate years in format "YYYY-YYYY+1" from 2025-2026 down to 2014-2015
+    years = List.generate(12, (i) {
+      final startYear = 2025 - i;
+      final endYear = startYear + 1;
+      return '$startYear-$endYear';
+    });
 
     // Initialize locations
-    locations = ["Pallikaranai", "Adyar", "Siruseri", "Medavakkam"];
+    locations = ["Pallikaranai"];
+
+    // Initialize tab controller with 2 tabs
+    _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(() {
+      if (_tabController.indexIsChanging) {
+        setState(() {
+          _currentTabIndex = _tabController.index;
+        });
+      }
+    });
 
     // Initialize animation controllers
     _animationController = AnimationController(
@@ -279,6 +327,10 @@ class _DERNReferralContributionScreenState
     });
   }
 
+  // Get API year from display year (e.g., "2025-2026" -> "2025")
+  String get _apiYear =>
+      _yearMapping[selectedYear] ?? selectedYear.split('-')[0];
+
   void _safeSetState(VoidCallback fn) {
     if (_isMounted) {
       setState(fn);
@@ -293,13 +345,13 @@ class _DERNReferralContributionScreenState
     _pieChartSections = [];
     _touchedIndex = null;
     _monthlyGraphData.clear();
-    _maxReferralValue = 0;
+    _maxReferralValue = 100;
     _averageReferralData = null;
     _hoveredLegendIndex = null;
 
     // Clear visits data
     _monthlyVisitGraphData.clear();
-    _maxVisitsValue = 0;
+    _maxVisitsValue = 1200;
     _averageVisitData = null;
     _visitsRatioData = {
       'TotalVisits': 0,
@@ -364,7 +416,7 @@ class _DERNReferralContributionScreenState
     }
   }
 
-  // Get the last N months data for display
+  // Get the last 4 months data for normal view (Oct, Nov, Dec, Jan order)
   List<MonthlyReferralData> get _visibleMonthlyGraphData {
     if (_monthlyGraphData.isEmpty) return [];
 
@@ -375,12 +427,14 @@ class _DERNReferralContributionScreenState
 
     if (actualMonths.isEmpty) return [];
 
-    // Show last N months
-    return actualMonths.length <= _initialVisibleMonths
-        ? actualMonths
-        : actualMonths.sublist(
-            max(0, actualMonths.length - _initialVisibleMonths),
-          );
+    // Show last 4 months
+    if (actualMonths.length <= _initialVisibleMonths) {
+      return actualMonths;
+    } else {
+      return actualMonths.sublist(
+        max(0, actualMonths.length - _initialVisibleMonths),
+      );
+    }
   }
 
   List<MonthlyVisitData> get _visibleMonthlyVisitGraphData {
@@ -393,12 +447,87 @@ class _DERNReferralContributionScreenState
 
     if (actualMonths.isEmpty) return [];
 
-    // Show last N months
-    return actualMonths.length <= _initialVisibleMonths
-        ? actualMonths
-        : actualMonths.sublist(
-            max(0, actualMonths.length - _initialVisibleMonths),
-          );
+    // Show last 4 months
+    if (actualMonths.length <= _initialVisibleMonths) {
+      return actualMonths;
+    } else {
+      return actualMonths.sublist(
+        max(0, actualMonths.length - _initialVisibleMonths),
+      );
+    }
+  }
+
+  // Get all months data in financial year order (Apr to Mar) for full screen view
+  List<MonthlyReferralData> get _allMonthlyGraphData {
+    final allMonths = _monthlyGraphData
+        .where((data) => data.month != 'Average')
+        .toList();
+
+    if (allMonths.isEmpty) return [];
+
+    // Sort by financial year order (Apr to Mar)
+    return _sortByFinancialYearOrder(allMonths, (data) => data.month);
+  }
+
+  List<MonthlyVisitData> get _allMonthlyVisitGraphData {
+    final allMonths = _monthlyVisitGraphData
+        .where((data) => data.month != 'Average')
+        .toList();
+
+    if (allMonths.isEmpty) return [];
+
+    // Sort by financial year order (Apr to Mar)
+    return _sortByFinancialYearOrder(allMonths, (data) => data.month);
+  }
+
+  // Helper method to sort data by financial year order
+  List<T> _sortByFinancialYearOrder<T>(
+    List<T> data,
+    String Function(T) monthExtractor,
+  ) {
+    return List<T>.from(data)..sort((a, b) {
+      final monthA = monthExtractor(a);
+      final monthB = monthExtractor(b);
+
+      final indexA = _financialYearMonths.indexOf(monthA);
+      final indexB = _financialYearMonths.indexOf(monthB);
+
+      // Handle cases where month might not be in our list
+      if (indexA == -1 || indexB == -1) {
+        return monthA.compareTo(monthB);
+      }
+
+      return indexA.compareTo(indexB);
+    });
+  }
+
+  // Calculate Y-axis intervals
+  double _calculateReferralYAxisMax(List<MonthlyReferralData> data) {
+    if (data.isEmpty) return 100;
+
+    double maxValue = 0;
+    for (var item in data) {
+      maxValue = max(maxValue, item.referrals.toDouble());
+      maxValue = max(maxValue, item.externals.toDouble());
+      maxValue = max(maxValue, item.newEntrants.toDouble());
+    }
+
+    // Round up to nearest 20, with minimum of 100
+    return max(100, (maxValue / 20).ceil() * 20.0);
+  }
+
+  double _calculateVisitsYAxisMax(List<MonthlyVisitData> data) {
+    if (data.isEmpty) return 1200;
+
+    double maxValue = 0;
+    for (var item in data) {
+      maxValue = max(maxValue, item.totalVisits.toDouble());
+      maxValue = max(maxValue, item.uniqueVisits.toDouble());
+      maxValue = max(maxValue, item.newVisits.toDouble());
+    }
+
+    // Round up to nearest 300, with minimum of 1200
+    return max(1200, (maxValue / 300).ceil() * 300.0);
   }
 
   // -------------------- Connectivity Methods --------------------
@@ -454,11 +583,11 @@ class _DERNReferralContributionScreenState
     _fullScreenAnimationController.dispose();
     _numberAnimationController.dispose();
     _statsAnimationController.dispose();
+    _tabController.dispose();
     super.dispose();
   }
 
   // -------------------- API Methods --------------------
-
   Future<void> _fetchReferralContributionData() async {
     if (_isMounted) {
       _safeSetState(() {
@@ -519,7 +648,7 @@ class _DERNReferralContributionScreenState
       final apiResponse = await ApiService()
           .get(
             ApiEndpoints.dern,
-            queryParams: {"locationid": locationCode, "year": selectedYear},
+            queryParams: {"locationid": locationCode, "year": _apiYear},
             headers: headers,
           )
           .timeout(const Duration(seconds: 30));
@@ -613,7 +742,7 @@ class _DERNReferralContributionScreenState
       final apiResponse = await ApiService()
           .get(
             ApiEndpoints.dernReferrralRatio,
-            queryParams: {"year": selectedYear, "location": locationCode},
+            queryParams: {"year": _apiYear, "location": locationCode},
             headers: headers,
           )
           .timeout(const Duration(seconds: 30));
@@ -733,7 +862,7 @@ class _DERNReferralContributionScreenState
       final apiResponse = await ApiService()
           .get(
             ApiEndpoints.dernMonthlyReferral,
-            queryParams: {"year": selectedYear, "location": locationCode},
+            queryParams: {"year": _apiYear, "location": locationCode},
             headers: headers,
           )
           .timeout(const Duration(seconds: 30));
@@ -825,7 +954,7 @@ class _DERNReferralContributionScreenState
       final apiResponse = await ApiService()
           .get(
             ApiEndpoints.dernVisitRatio,
-            queryParams: {"year": selectedYear, "location": locationCode},
+            queryParams: {"year": _apiYear, "location": locationCode},
             headers: headers,
           )
           .timeout(const Duration(seconds: 30));
@@ -944,7 +1073,7 @@ class _DERNReferralContributionScreenState
       final apiResponse = await ApiService()
           .get(
             ApiEndpoints.dernMonthlyVisits,
-            queryParams: {"year": selectedYear, "location": locationCode},
+            queryParams: {"year": _apiYear, "location": locationCode},
             headers: headers,
           )
           .timeout(const Duration(seconds: 30));
@@ -1049,7 +1178,6 @@ class _DERNReferralContributionScreenState
       print("Processed data list length: ${dataList.length}");
 
       final List<MonthlyReferralData> processedData = [];
-      double maxVal = 0;
       MonthlyReferralData? averageData;
 
       // Track month-year pairs for sorting
@@ -1086,7 +1214,7 @@ class _DERNReferralContributionScreenState
           if (monthYear.contains(' ')) {
             final parts = monthYear.split(' ');
             monthName = parts[0];
-            year = parts.length > 1 ? parts[1] : selectedYear;
+            year = parts.length > 1 ? parts[1] : _apiYear;
           }
           if (monthName.length > 3) {
             monthName = monthName.substring(0, 3);
@@ -1096,6 +1224,11 @@ class _DERNReferralContributionScreenState
           int referrals = _extractIntValue(item, ['Referral']);
           int externals = _extractIntValue(item, ['Extrenal']);
           int newEntrants = _extractIntValue(item, ['NewExtrenal']);
+
+          // Fix missing data - ensure all values are at least 0
+          referrals = max(0, referrals);
+          externals = max(0, externals);
+          newEntrants = max(0, newEntrants);
 
           // Store with month-year as key for sorting
           monthYearMap[monthYear] = {
@@ -1108,18 +1241,21 @@ class _DERNReferralContributionScreenState
         }
       }
 
-      // Sort by date (chronological order)
+      // Sort by financial year order (April to March)
       final sortedKeys = monthYearMap.keys.toList()
         ..sort((a, b) {
-          // Parse month-year strings for comparison
-          try {
-            final dateA = DateFormat('MMM yyyy').parse(a);
-            final dateB = DateFormat('MMM yyyy').parse(b);
-            return dateA.compareTo(dateB);
-          } catch (e) {
-            // Fallback string comparison
-            return a.compareTo(b);
+          final monthA = monthYearMap[a]!['monthName']!.toString();
+          final monthB = monthYearMap[b]!['monthName']!.toString();
+
+          final indexA = _financialYearMonths.indexOf(monthA);
+          final indexB = _financialYearMonths.indexOf(monthB);
+
+          // Handle cases where month might not be in our list
+          if (indexA == -1 || indexB == -1) {
+            return monthA.compareTo(monthB);
           }
+
+          return indexA.compareTo(indexB);
         });
 
       // Create sorted data list
@@ -1133,10 +1269,6 @@ class _DERNReferralContributionScreenState
         );
 
         processedData.add(referralData);
-
-        maxVal = max(maxVal, data['referrals']!.toDouble());
-        maxVal = max(maxVal, data['externals']!.toDouble());
-        maxVal = max(maxVal, data['newEntrants']!.toDouble());
       }
 
       // If no average data found, calculate it
@@ -1144,19 +1276,20 @@ class _DERNReferralContributionScreenState
         int totalReferrals = 0;
         int totalExternals = 0;
         int totalNewEntrants = 0;
+        int count = 0;
 
         for (var data in processedData) {
           totalReferrals += data.referrals;
           totalExternals += data.externals;
           totalNewEntrants += data.newEntrants;
+          count++;
         }
 
-        int count = processedData.length;
         averageData = MonthlyReferralData(
           month: 'Average',
-          referrals: (totalReferrals / count).round(),
-          externals: (totalExternals / count).round(),
-          newEntrants: (totalNewEntrants / count).round(),
+          referrals: count > 0 ? (totalReferrals / count).round() : 0,
+          externals: count > 0 ? (totalExternals / count).round() : 0,
+          newEntrants: count > 0 ? (totalNewEntrants / count).round() : 0,
         );
       }
 
@@ -1165,12 +1298,12 @@ class _DERNReferralContributionScreenState
           _monthlyGraphData = processedData;
           _averageReferralData = averageData;
 
-          // Set Y-axis based on max value
-          _maxReferralValue = maxVal > 0 ? (maxVal / 20).ceil() * 20.0 : 80.0;
-          _maxReferralValue = _maxReferralValue * 1.1;
+          // Calculate Y-axis max based on visible data
+          _maxReferralValue = _calculateReferralYAxisMax(processedData);
         });
 
         print("Graph data loaded: ${_monthlyGraphData.length} months");
+        print("Max referral value: $_maxReferralValue");
       }
     } catch (e) {
       print("Error processing monthly API data: $e");
@@ -1290,7 +1423,6 @@ class _DERNReferralContributionScreenState
       }
 
       final List<MonthlyVisitData> processedData = [];
-      double maxVal = 0;
       MonthlyVisitData? averageData;
 
       // Track month-year pairs for sorting
@@ -1324,7 +1456,7 @@ class _DERNReferralContributionScreenState
           if (monthYear.contains(' ')) {
             final parts = monthYear.split(' ');
             monthName = parts[0];
-            year = parts.length > 1 ? parts[1] : selectedYear;
+            year = parts.length > 1 ? parts[1] : _apiYear;
           }
           if (monthName.length > 3) {
             monthName = monthName.substring(0, 3);
@@ -1334,6 +1466,11 @@ class _DERNReferralContributionScreenState
           int totalVisits = _extractIntValue(item, ['TotalVisits']);
           int uniqueVisits = _extractIntValue(item, ['UniqueVisits']);
           int newVisits = _extractIntValue(item, ['NewVisits']);
+
+          // Fix missing data - ensure all values are at least 0
+          totalVisits = max(0, totalVisits);
+          uniqueVisits = max(0, uniqueVisits);
+          newVisits = max(0, newVisits);
 
           // Store with month-year as key for sorting
           monthYearMap[monthYear] = {
@@ -1346,18 +1483,21 @@ class _DERNReferralContributionScreenState
         }
       }
 
-      // Sort by date (chronological order)
+      // Sort by financial year order (April to March)
       final sortedKeys = monthYearMap.keys.toList()
         ..sort((a, b) {
-          // Parse month-year strings for comparison
-          try {
-            final dateA = DateFormat('MMM yyyy').parse(a);
-            final dateB = DateFormat('MMM yyyy').parse(b);
-            return dateA.compareTo(dateB);
-          } catch (e) {
-            // Fallback string comparison
-            return a.compareTo(b);
+          final monthA = monthYearMap[a]!['monthName']!.toString();
+          final monthB = monthYearMap[b]!['monthName']!.toString();
+
+          final indexA = _financialYearMonths.indexOf(monthA);
+          final indexB = _financialYearMonths.indexOf(monthB);
+
+          // Handle cases where month might not be in our list
+          if (indexA == -1 || indexB == -1) {
+            return monthA.compareTo(monthB);
           }
+
+          return indexA.compareTo(indexB);
         });
 
       // Create sorted data list
@@ -1371,10 +1511,6 @@ class _DERNReferralContributionScreenState
         );
 
         processedData.add(visitData);
-
-        maxVal = max(maxVal, data['totalVisits']!.toDouble());
-        maxVal = max(maxVal, data['uniqueVisits']!.toDouble());
-        maxVal = max(maxVal, data['newVisits']!.toDouble());
       }
 
       // If no average data found in API, calculate it from the monthly data
@@ -1382,19 +1518,20 @@ class _DERNReferralContributionScreenState
         int totalTotalVisits = 0;
         int totalUniqueVisits = 0;
         int totalNewVisits = 0;
+        int count = 0;
 
         for (var data in processedData) {
           totalTotalVisits += data.totalVisits;
           totalUniqueVisits += data.uniqueVisits;
           totalNewVisits += data.newVisits;
+          count++;
         }
 
-        int count = processedData.length;
         averageData = MonthlyVisitData(
           month: 'Average',
-          totalVisits: (totalTotalVisits / count).round(),
-          uniqueVisits: (totalUniqueVisits / count).round(),
-          newVisits: (totalNewVisits / count).round(),
+          totalVisits: count > 0 ? (totalTotalVisits / count).round() : 0,
+          uniqueVisits: count > 0 ? (totalUniqueVisits / count).round() : 0,
+          newVisits: count > 0 ? (totalNewVisits / count).round() : 0,
         );
       }
 
@@ -1403,9 +1540,8 @@ class _DERNReferralContributionScreenState
           _monthlyVisitGraphData = processedData;
           _averageVisitData = averageData;
 
-          // Set Y-axis based on max value
-          _maxVisitsValue = maxVal > 0 ? (maxVal / 20).ceil() * 20.0 : 80.0;
-          _maxVisitsValue = _maxVisitsValue * 1.1;
+          // Calculate Y-axis max based on visible data
+          _maxVisitsValue = _calculateVisitsYAxisMax(processedData);
         });
       }
     } catch (e) {
@@ -2121,45 +2257,123 @@ class _DERNReferralContributionScreenState
     );
   }
 
-  // 2. REFERRAL RATIO SECTION
-  Widget _buildReferralRatioSection() {
-    return AnimatedBuilder(
-      animation: _fadeInController,
-      builder: (context, child) {
-        return Opacity(
-          opacity: _fadeInAnimation.value.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, 20 * (1 - _fadeInAnimation.value)),
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: _backgroundColor,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
-                    blurRadius: 15,
-                    spreadRadius: 1,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-                border: Border.all(color: _borderColor, width: 1),
+  // TAB VIEW FOR ANALYTICS SECTIONS - Fixed container
+  Widget _buildAnalyticsTabView() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: _backgroundColor,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.1),
+            blurRadius: 15,
+            spreadRadius: 1,
+            offset: const Offset(0, 4),
+          ),
+        ],
+        border: Border.all(color: _borderColor, width: 1),
+      ),
+      child: Column(
+        children: [
+          // Tab Bar
+          Container(
+            decoration: BoxDecoration(
+              color: _surfaceColor,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(20),
+                topRight: Radius.circular(20),
               ),
-              child: _buildReferralRatioContent(),
+            ),
+            child: TabBar(
+              controller: _tabController,
+              indicatorSize: TabBarIndicatorSize.tab,
+              indicator: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [_primaryColor, Colors.deepPurple.shade600],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              labelColor: Colors.white,
+              unselectedLabelColor: _textSecondary,
+              labelStyle: GoogleFonts.poppins(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+              ),
+              unselectedLabelStyle: GoogleFonts.poppins(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+              tabs: const [
+                Tab(
+                  icon: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.people_alt, size: 18),
+                      SizedBox(width: 8),
+                      Text('REFERRAL'),
+                    ],
+                  ),
+                ),
+                Tab(
+                  icon: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.medical_services, size: 18),
+                      SizedBox(width: 8),
+                      Text('VISITS'),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-        );
-      },
+
+          // Tab Content - Fixed height container
+          SizedBox(
+            height: 640,
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                // TAB 1: REFERRAL ANALYTICS
+                SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 20),
+                      _buildReferralRatioSection(),
+                      const SizedBox(height: 20),
+                      _buildReferralGraphSection(),
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                ),
+
+                // TAB 2: VISITS ANALYTICS
+                SingleChildScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  child: Column(
+                    children: [
+                      const SizedBox(height: 20),
+                      _buildVisitsRatioSection(),
+                      const SizedBox(height: 20),
+                      _buildVisitsGraphSection(),
+                      const SizedBox(height: 20),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildReferralRatioContent() {
-    // Check loading state
-    if (_isLoadingReferralRatio) {
-      return _buildSectionLoader('Loading referral ratio data...');
-    }
-
+  // 2. REFERRAL RATIO SECTION (Simplified for tab view)
+  Widget _buildReferralRatioSection() {
     final totalReferrals = _referralRatioData['totalReferrals'] ?? 0;
     final uniqueReferral = _referralRatioData['uniqueReferral'] ?? 0;
     final newReferrals = _referralRatioData['newReferrals'] ?? 0;
@@ -2167,832 +2381,662 @@ class _DERNReferralContributionScreenState
     final uniqueChange = _referralRatioData['uniqueChange'] ?? 0;
     final newChange = _referralRatioData['newChange'] ?? 0;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'REFERRAL RATIO',
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: _textPrimary,
-                letterSpacing: 0.5,
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: Colors.green.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: Colors.green.withOpacity(0.2)),
-              ),
-              child: Row(
-                children: [
-                  Icon(Icons.trending_up, size: 14, color: Colors.green),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Performance',
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.green,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        AnimatedBuilder(
-          animation: _ratioAnimationController,
-          builder: (context, child) {
-            return Transform.scale(
-              scale: 0.9 + (_ratioAnimation.value * 0.1),
-              child: Opacity(
-                opacity: _ratioAnimation.value.clamp(0.0, 1.0),
-                child: Row(
-                  children: [
-                    _buildAnimatedRatioCard(
-                      title: 'TOTAL\nREFERRALS',
-                      value: totalReferrals,
-                      changePercentage: totalChange,
-                      showDivider: true,
-                      index: 0,
-                    ),
-                    _buildAnimatedRatioCard(
-                      title: 'UNIQUE\nREFERRAL',
-                      value: uniqueReferral,
-                      changePercentage: uniqueChange,
-                      showDivider: true,
-                      index: 1,
-                    ),
-                    _buildAnimatedRatioCard(
-                      title: 'NEW\nREFERRALS',
-                      value: newReferrals,
-                      changePercentage: newChange,
-                      showDivider: false,
-                      index: 2,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
+    if (_isLoadingReferralRatio) {
+      return _buildSectionLoader('Loading referral ratio data...');
+    }
 
-  // 3. REFERRAL GRAPH SECTION
-  Widget _buildReferralGraphSection() {
-    return AnimatedBuilder(
-      animation: _fadeInController,
-      builder: (context, child) {
-        return Opacity(
-          opacity: _fadeInAnimation.value.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, 20 * (1 - _fadeInAnimation.value)),
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: _backgroundColor,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
-                    blurRadius: 15,
-                    spreadRadius: 1,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-                border: Border.all(color: _borderColor, width: 1),
-              ),
-              child: _buildDoctorsReferredGraph(),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'REFERRAL RATIO',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: _textPrimary,
+              letterSpacing: 0.5,
             ),
           ),
-        );
-      },
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: _buildAnalyticsCard(
+                  title: 'TOTAL\nREFERRALS',
+                  value: totalReferrals,
+                  changePercentage: totalChange,
+                  color: _lineColors[0],
+                  icon: Icons.group,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildAnalyticsCard(
+                  title: 'UNIQUE\nREFERRAL',
+                  value: uniqueReferral,
+                  changePercentage: uniqueChange,
+                  color: _lineColors[1],
+                  icon: Icons.person,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildAnalyticsCard(
+                  title: 'NEW\nREFERRALS',
+                  value: newReferrals,
+                  changePercentage: newChange,
+                  color: _lineColors[2],
+                  icon: Icons.person_add,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildDoctorsReferredGraph() {
-    // Check loading state
+  // 3. REFERRAL GRAPH SECTION (Simplified for tab view)
+  Widget _buildReferralGraphSection() {
+    final hasData = _monthlyGraphData.isNotEmpty;
+    final visibleData = _visibleMonthlyGraphData;
+
     if (_isLoadingReferralGraph) {
       return _buildSectionLoader('Loading referral graph data...');
     }
 
-    final hasData = _monthlyGraphData.isNotEmpty;
-    final visibleData = _visibleMonthlyGraphData;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'DOCTORS REFERRED',
-                  style: GoogleFonts.poppins(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: _textPrimary,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                if (visibleData.isNotEmpty)
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    'Showing last ${visibleData.length} months',
+                    'DOCTORS REFERRED',
                     style: GoogleFonts.poppins(
-                      fontSize: 10,
-                      color: _textTertiary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: _textPrimary,
+                      letterSpacing: 0.5,
                     ),
                   ),
-              ],
-            ),
-            if (hasData)
-              InkWell(
-                onTap: () {
-                  setState(() {
-                    _showFullScreenReferralGraph = true;
-                  });
-                  _fullScreenAnimationController.forward();
-                },
-                borderRadius: BorderRadius.circular(30),
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: _primaryColor.withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(color: _primaryColor.withOpacity(0.2)),
-                  ),
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CustomPaint(
-                      painter: _FullScreenIconPainter(color: _primaryColor),
+                  if (visibleData.isNotEmpty)
+                    Text(
+                      'Showing last ${visibleData.length} months',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        color: _textTertiary,
+                      ),
+                    ),
+                ],
+              ),
+              if (hasData)
+                InkWell(
+                  onTap: () {
+                    // Set landscape orientation for full screen
+                    SystemChrome.setPreferredOrientations([
+                      DeviceOrientation.landscapeLeft,
+                      DeviceOrientation.landscapeRight,
+                    ]).then((_) {
+                      setState(() {
+                        _showFullScreenReferralGraph = true;
+                      });
+                      _fullScreenAnimationController.forward();
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(30),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: _primaryColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(30),
+                      border: Border.all(color: _primaryColor.withOpacity(0.2)),
+                    ),
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CustomPaint(
+                        painter: _FullScreenIconPainter(color: _primaryColor),
+                      ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        if (!hasData)
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: _surfaceColor,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _borderColor),
-            ),
-            child: Center(
-              child: Text(
-                'No monthly referral data available',
-                style: GoogleFonts.poppins(fontSize: 14, color: _textSecondary),
-              ),
-            ),
-          )
-        else
-          AnimatedBuilder(
-            animation: _graphAnimationController,
-            builder: (context, child) {
-              return Transform.scale(
-                scale: 0.95 + (_graphAnimation.value * 0.05),
-                child: Opacity(
-                  opacity: _graphAnimation.value.clamp(0.0, 1.0),
-                  child: SizedBox(
-                    height: 320,
-                    child: SfCartesianChart(
-                      plotAreaBorderWidth: 0,
-                      margin: const EdgeInsets.only(
-                        top: 10,
-                        bottom: 30,
-                        right: 20,
-                        left: 20,
-                      ),
-                      primaryXAxis: CategoryAxis(
-                        majorGridLines: const MajorGridLines(width: 0),
-                        labelPlacement: LabelPlacement.onTicks,
-                        axisLine: AxisLine(
-                          width: 1,
-                          color: _borderColor.withOpacity(0.5),
-                        ),
-                        majorTickLines: const MajorTickLines(size: 0),
-                        labelStyle: GoogleFonts.poppins(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: _textSecondary,
-                        ),
-                      ),
-                      primaryYAxis: NumericAxis(
-                        minimum: 0,
-                        maximum: _maxReferralValue,
-                        interval: _maxReferralValue / 4,
-                        majorGridLines: MajorGridLines(
-                          color: _borderColor.withOpacity(0.3),
-                          width: 1,
-                          dashArray: [3, 3],
-                        ),
-                        axisLine: AxisLine(
-                          width: 1,
-                          color: _borderColor.withOpacity(0.5),
-                        ),
-                        majorTickLines: const MajorTickLines(size: 0),
-                        labelStyle: GoogleFonts.poppins(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: _textSecondary,
-                        ),
-                        labelFormat: '{value}',
-                      ),
-                      series: _getReferralChartSeries(),
-                    ),
-                  ),
-                ),
-              );
-            },
+            ],
           ),
-        if (hasData && _averageReferralData != null) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              color: _surfaceColor,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _borderColor),
-            ),
-            child: Column(
-              children: [
-                // Legend
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(3, (index) {
-                    final labels = ['REFERRALS', 'EXTERNALS', 'NEW ENTRANTS'];
-                    final avgValues = [
-                      _averageReferralData!.referrals,
-                      _averageReferralData!.externals,
-                      _averageReferralData!.newEntrants,
-                    ];
-
-                    return GestureDetector(
-                      onTap: () {
-                        setState(() {
-                          _hoveredLegendIndex = _hoveredLegendIndex == index
-                              ? null
-                              : index;
-                        });
-                      },
-                      child: MouseRegion(
-                        onEnter: (_) =>
-                            setState(() => _hoveredLegendIndex = index),
-                        onExit: (_) =>
-                            setState(() => _hoveredLegendIndex = null),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 4,
-                          ),
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 300),
-                            decoration: BoxDecoration(
-                              color: _hoveredLegendIndex == index
-                                  ? _lineColors[index].withOpacity(0.1)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(8),
-                              border: _hoveredLegendIndex == index
-                                  ? Border.all(
-                                      color: _lineColors[index],
-                                      width: 1,
-                                    )
-                                  : null,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Container(
-                                  width: 12,
-                                  height: 12,
-                                  margin: const EdgeInsets.only(right: 8),
-                                  decoration: BoxDecoration(
-                                    color: _lineColors[index],
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Colors.white,
-                                      width: 1,
-                                    ),
-                                  ),
-                                ),
-                                Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      labels[index],
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w600,
-                                        color: _lineColors[index],
-                                      ),
-                                    ),
-                                    Text(
-                                      'Avg: ${avgValues[index]}',
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w500,
-                                        color: _textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  }),
+          const SizedBox(height: 20),
+          if (!hasData)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: _surfaceColor,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _borderColor),
+              ),
+              child: Center(
+                child: Text(
+                  'No monthly referral data available',
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    color: _textSecondary,
+                  ),
                 ),
-                // Average indicator
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 12,
-                        height: 2,
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade600,
-                          borderRadius: BorderRadius.circular(1),
-                        ),
+              ),
+            )
+          else
+            Column(
+              children: [
+                SizedBox(
+                  height: 320,
+                  child: SfCartesianChart(
+                    plotAreaBorderWidth: 0,
+                    margin: const EdgeInsets.only(
+                      top: 10,
+                      bottom: 30,
+                      right: 20,
+                      left: 20,
+                    ),
+                    primaryXAxis: CategoryAxis(
+                      majorGridLines: const MajorGridLines(width: 0),
+                      labelPlacement: LabelPlacement.onTicks,
+                      axisLine: AxisLine(
+                        width: 1,
+                        color: _borderColor.withOpacity(0.5),
                       ),
-                      Text(
-                        'Dashed lines show monthly averages',
+                      majorTickLines: const MajorTickLines(size: 0),
+                      labelStyle: GoogleFonts.poppins(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: _textSecondary,
+                      ),
+                    ),
+                    primaryYAxis: NumericAxis(
+                      minimum: 0,
+                      maximum: _calculateReferralYAxisMax(visibleData),
+                      interval: 20,
+                      majorGridLines: MajorGridLines(
+                        color: _borderColor.withOpacity(0.3),
+                        width: 1,
+                        dashArray: [3, 3],
+                      ),
+                      axisLine: AxisLine(
+                        width: 1,
+                        color: _borderColor.withOpacity(0.5),
+                      ),
+                      majorTickLines: const MajorTickLines(size: 0),
+                      labelStyle: GoogleFonts.poppins(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: _textSecondary,
+                      ),
+                      labelFormat: '{value}',
+                    ),
+                    series: _getReferralChartSeries(visibleData, false),
+                  ),
+                ),
+                // Note about average lines
+                if (_averageReferralData != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: RichText(
+                      textAlign: TextAlign.center,
+                      text: TextSpan(
                         style: GoogleFonts.poppins(
                           fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: _textSecondary,
+                          color: _textTertiary,
+                          fontStyle: FontStyle.italic,
                         ),
+                        children: [
+                          const TextSpan(text: '('),
+                          _legendSpan(
+                            color: Colors.deepPurple,
+                            label: 'Ref',
+                            value: _averageReferralData?.referrals,
+                          ),
+                          _legendSpan(
+                            color: Colors.lightBlue,
+                            label: 'Ext',
+                            value: _averageReferralData?.externals,
+                          ),
+                          _legendSpan(
+                            color: Colors.green,
+                            label: 'New',
+                            value: _averageReferralData?.newEntrants,
+                            isLast: true,
+                          ),
+                          const TextSpan(text: ' )\n'),
+                          const TextSpan(
+                            text:
+                                'Note : Dashed lines represent average values',
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
               ],
             ),
-          ),
         ],
+      ),
+    );
+  }
+
+  TextSpan _legendSpan({
+    required Color color,
+    required String label,
+    int? value,
+    bool isLast = false,
+  }) {
+    return TextSpan(
+      children: [
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: _legendBox(color),
+          ),
+        ),
+        TextSpan(text: '$label : ${value ?? '-'}${isLast ? '' : ', '}'),
       ],
     );
   }
 
-  // 4. VISITS RATIO SECTION
-  Widget _buildVisitsRatioSection() {
-    return AnimatedBuilder(
-      animation: _fadeInController,
-      builder: (context, child) {
-        return Opacity(
-          opacity: _fadeInAnimation.value.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, 20 * (1 - _fadeInAnimation.value)),
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: _backgroundColor,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
-                    blurRadius: 15,
-                    spreadRadius: 1,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-                border: Border.all(color: _borderColor, width: 1),
-              ),
-              child: _buildTotalVisitsContent(),
-            ),
-          ),
-        );
-      },
+  Widget _legendBox(Color color) {
+    return Container(
+      width: 8,
+      height: 8,
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(2),
+      ),
     );
   }
 
-  Widget _buildTotalVisitsContent() {
-    // Check loading state
+  // 4. VISITS RATIO SECTION (Simplified for tab view)
+  Widget _buildVisitsRatioSection() {
+    final totalVisits = _visitsRatioData['TotalVisits'] ?? 0;
+    final uniqueVisits = _visitsRatioData['UniqueVisits'] ?? 0;
+    final newVisits = _visitsRatioData['NewVisits'] ?? 0;
+    final totalChange = _visitsRatioData['TVP'] ?? 0;
+    final uniqueChange = _visitsRatioData['UVP'] ?? 0;
+    final newChange = _visitsRatioData['NVP'] ?? 0;
+
     if (_isLoadingVisitsRatio) {
       return _buildSectionLoader('Loading visits data...');
     }
 
-    // CORRECTED: Using the exact keys from the JSON data
-    final totalVisits = _visitsRatioData['TotalVisits'] ?? 0;
-    final uniqueVisits = _visitsRatioData['UniqueVisits'] ?? 0;
-    final newVisits = _visitsRatioData['NewVisits'] ?? 0;
-    final totalChange = _visitsRatioData['TVP'] ?? 0; // TVP
-    final uniqueChange = _visitsRatioData['UVP'] ?? 0; // UVP
-    final newChange = _visitsRatioData['NVP'] ?? 0; // NVP
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'VISITS RATIO',
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: _textPrimary,
-                letterSpacing: 0.5,
-              ),
-            ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: const Color(0xFF2196F3).withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: const Color(0xFF2196F3).withOpacity(0.2),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.trending_up,
-                    size: 14,
-                    color: const Color(0xFF2196F3),
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Performance',
-                    style: GoogleFonts.poppins(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: const Color(0xFF2196F3),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        AnimatedBuilder(
-          animation: _ratioAnimationController,
-          builder: (context, child) {
-            return Transform.scale(
-              scale: 0.9 + (_ratioAnimation.value * 0.1),
-              child: Opacity(
-                opacity: _ratioAnimation.value.clamp(0.0, 1.0),
-                child: Row(
-                  children: [
-                    _buildAnimatedVisitsCard(
-                      title: 'TOTAL\nVISITS',
-                      value: totalVisits,
-                      changePercentage: totalChange, // TVP
-                      showDivider: true,
-                      index: 0,
-                    ),
-                    _buildAnimatedVisitsCard(
-                      title: 'UNIQUE\nVISITS',
-                      value: uniqueVisits,
-                      changePercentage: uniqueChange, // UVP
-                      showDivider: true,
-                      index: 1,
-                    ),
-                    _buildAnimatedVisitsCard(
-                      title: 'NEW\nVISITS',
-                      value: newVisits,
-                      changePercentage: newChange, // NVP
-                      showDivider: false,
-                      index: 2,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          },
-        ),
-      ],
-    );
-  }
-
-  // 5. VISITS GRAPH SECTION
-  Widget _buildVisitsGraphSection() {
-    return AnimatedBuilder(
-      animation: _fadeInController,
-      builder: (context, child) {
-        return Opacity(
-          opacity: _fadeInAnimation.value.clamp(0.0, 1.0),
-          child: Transform.translate(
-            offset: Offset(0, 20 * (1 - _fadeInAnimation.value)),
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              padding: const EdgeInsets.all(20),
-              decoration: BoxDecoration(
-                color: _backgroundColor,
-                borderRadius: BorderRadius.circular(20),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
-                    blurRadius: 15,
-                    spreadRadius: 1,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-                border: Border.all(color: _borderColor, width: 1),
-              ),
-              child: _buildDoctorsVisitsGraph(),
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'VISITS RATIO',
+            style: GoogleFonts.poppins(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: _textPrimary,
+              letterSpacing: 0.5,
             ),
           ),
-        );
-      },
+          const SizedBox(height: 20),
+          Row(
+            children: [
+              Expanded(
+                child: _buildAnalyticsCard(
+                  title: 'TOTAL\nVISITS',
+                  value: totalVisits,
+                  changePercentage: totalChange,
+                  color: _visitsLineColors[0],
+                  icon: Icons.medical_services,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildAnalyticsCard(
+                  title: 'UNIQUE\nVISITS',
+                  value: uniqueVisits,
+                  changePercentage: uniqueChange,
+                  color: _visitsLineColors[1],
+                  icon: Icons.person_pin,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildAnalyticsCard(
+                  title: 'NEW\nVISITS',
+                  value: newVisits,
+                  changePercentage: newChange,
+                  color: _visitsLineColors[2],
+                  icon: Icons.add_circle,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _buildDoctorsVisitsGraph() {
-    // Check loading state
+  // 5. VISITS GRAPH SECTION (Simplified for tab view)
+  Widget _buildVisitsGraphSection() {
+    final hasData = _monthlyVisitGraphData.isNotEmpty;
+    final visibleData = _visibleMonthlyVisitGraphData;
+
     if (_isLoadingVisitsGraph) {
       return _buildSectionLoader('Loading visits graph data...');
     }
 
-    final hasData = _monthlyVisitGraphData.isNotEmpty;
-    final visibleData = _visibleMonthlyVisitGraphData;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'DOCTOR VISITS',
-                  style: GoogleFonts.poppins(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w700,
-                    color: _textPrimary,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                if (visibleData.isNotEmpty)
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    'Showing last ${visibleData.length} months',
+                    'DOCTOR VISITS',
                     style: GoogleFonts.poppins(
-                      fontSize: 10,
-                      color: _textTertiary,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: _textPrimary,
+                      letterSpacing: 0.5,
                     ),
                   ),
-              ],
-            ),
-            if (hasData)
-              InkWell(
-                onTap: () {
-                  setState(() {
-                    _showFullScreenVisitsGraph = true;
-                  });
-                  _fullScreenAnimationController.forward();
-                },
-                borderRadius: BorderRadius.circular(30),
-                child: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2196F3).withOpacity(0.1),
-                    borderRadius: BorderRadius.circular(30),
-                    border: Border.all(
-                      color: const Color(0xFF2196F3).withOpacity(0.2),
+                  if (visibleData.isNotEmpty)
+                    Text(
+                      'Showing last ${visibleData.length} months',
+                      style: GoogleFonts.poppins(
+                        fontSize: 10,
+                        color: _textTertiary,
+                      ),
                     ),
-                  ),
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CustomPaint(
-                      painter: _FullScreenIconPainter(
-                        color: const Color(0xFF2196F3),
+                ],
+              ),
+              if (hasData)
+                InkWell(
+                  onTap: () {
+                    // Set landscape orientation for full screen
+                    SystemChrome.setPreferredOrientations([
+                      DeviceOrientation.landscapeLeft,
+                      DeviceOrientation.landscapeRight,
+                    ]).then((_) {
+                      setState(() {
+                        _showFullScreenVisitsGraph = true;
+                      });
+                      _fullScreenAnimationController.forward();
+                    });
+                  },
+                  borderRadius: BorderRadius.circular(30),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF2196F3).withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(30),
+                      border: Border.all(
+                        color: const Color(0xFF2196F3).withOpacity(0.2),
+                      ),
+                    ),
+                    child: SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CustomPaint(
+                        painter: _FullScreenIconPainter(
+                          color: const Color(0xFF2196F3),
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 24),
-        if (!hasData)
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: _surfaceColor,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _borderColor),
-            ),
-            child: Center(
-              child: Text(
-                'No visits data available',
-                style: GoogleFonts.poppins(fontSize: 14, color: _textSecondary),
-              ),
-            ),
-          )
-        else
-          AnimatedBuilder(
-            animation: _graphAnimationController,
-            builder: (context, child) {
-              return Transform.scale(
-                scale: 0.95 + (_graphAnimation.value * 0.05),
-                child: Opacity(
-                  opacity: _graphAnimation.value.clamp(0.0, 1.0),
-                  child: SizedBox(
-                    height: 320,
-                    child: SfCartesianChart(
-                      plotAreaBorderWidth: 0,
-                      margin: const EdgeInsets.only(
-                        top: 10,
-                        bottom: 30,
-                        right: 20,
-                        left: 20,
-                      ),
-                      primaryXAxis: CategoryAxis(
-                        majorGridLines: const MajorGridLines(width: 0),
-                        labelPlacement: LabelPlacement.onTicks,
-                        axisLine: AxisLine(
-                          width: 1,
-                          color: _borderColor.withOpacity(0.5),
-                        ),
-                        majorTickLines: const MajorTickLines(size: 0),
-                        labelStyle: GoogleFonts.poppins(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: _textSecondary,
-                        ),
-                      ),
-                      primaryYAxis: NumericAxis(
-                        minimum: 0,
-                        maximum: _maxVisitsValue,
-                        interval: _maxVisitsValue / 4,
-                        majorGridLines: MajorGridLines(
-                          color: _borderColor.withOpacity(0.3),
-                          width: 1,
-                          dashArray: [3, 3],
-                        ),
-                        axisLine: AxisLine(
-                          width: 1,
-                          color: _borderColor.withOpacity(0.5),
-                        ),
-                        majorTickLines: const MajorTickLines(size: 0),
-                        labelStyle: GoogleFonts.poppins(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: _textSecondary,
-                        ),
-                      ),
-                      series: _getVisitsChartSeries(),
-                    ),
-                  ),
-                ),
-              );
-            },
+            ],
           ),
-        if (hasData && _averageVisitData != null) ...[
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            decoration: BoxDecoration(
-              color: _surfaceColor,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _borderColor),
-            ),
-            child: Column(
+          const SizedBox(height: 20),
+          if (!hasData)
+            Container(
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: _surfaceColor,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: _borderColor),
+              ),
+              child: Center(
+                child: Text(
+                  'No visits data available',
+                  style: GoogleFonts.poppins(
+                    fontSize: 14,
+                    color: _textSecondary,
+                  ),
+                ),
+              ),
+            )
+          else
+            Column(
               children: [
-                // Legend
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: List.generate(3, (index) {
-                    final labels = ['TOTAL', 'UNIQUE', 'NEW'];
-                    final avgValues = [
-                      _averageVisitData!.totalVisits,
-                      _averageVisitData!.uniqueVisits,
-                      _averageVisitData!.newVisits,
-                    ];
-
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 4,
+                SizedBox(
+                  height: 320,
+                  child: SfCartesianChart(
+                    plotAreaBorderWidth: 0,
+                    margin: const EdgeInsets.only(
+                      top: 10,
+                      bottom: 30,
+                      right: 20,
+                      left: 20,
+                    ),
+                    primaryXAxis: CategoryAxis(
+                      majorGridLines: const MajorGridLines(width: 0),
+                      labelPlacement: LabelPlacement.onTicks,
+                      axisLine: AxisLine(
+                        width: 1,
+                        color: _borderColor.withOpacity(0.5),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
+                      majorTickLines: const MajorTickLines(size: 0),
+                      labelStyle: GoogleFonts.poppins(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: _textSecondary,
+                      ),
+                    ),
+                    primaryYAxis: NumericAxis(
+                      minimum: 0,
+                      maximum: _calculateVisitsYAxisMax(visibleData),
+                      interval: 300,
+                      majorGridLines: MajorGridLines(
+                        color: _borderColor.withOpacity(0.3),
+                        width: 1,
+                        dashArray: [3, 3],
+                      ),
+                      axisLine: AxisLine(
+                        width: 1,
+                        color: _borderColor.withOpacity(0.5),
+                      ),
+                      majorTickLines: const MajorTickLines(size: 0),
+                      labelStyle: GoogleFonts.poppins(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: _textSecondary,
+                      ),
+                      labelFormat: '{value}',
+                    ),
+                    series: _getVisitsChartSeries(visibleData, false),
+                  ),
+                ),
+                // Note about average lines
+                if (_averageVisitData != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: RichText(
+                      textAlign: TextAlign.center,
+                      text: TextSpan(
+                        style: GoogleFonts.poppins(
+                          fontSize: 10,
+                          color: _textTertiary,
+                          fontStyle: FontStyle.italic,
+                        ),
                         children: [
-                          Container(
-                            width: 10,
-                            height: 10,
-                            margin: const EdgeInsets.only(right: 6),
-                            decoration: BoxDecoration(
-                              color: _visitsLineColors[index],
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 1),
-                            ),
+                          const TextSpan(text: '( '),
+                          _animatedLegendSpan(
+                            label: 'Total',
+                            color: const Color(0xFF2196F3),
+                            value: _averageVisitData?.totalVisits,
                           ),
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                labels[index],
-                                style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w600,
-                                  color: _visitsLineColors[index],
-                                ),
-                              ),
-                              Text(
-                                'Avg: ${avgValues[index]}',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w500,
-                                  color: _textSecondary,
-                                ),
-                              ),
-                            ],
+                          _animatedLegendSpan(
+                            label: 'Unique',
+                            color: const Color(0xFFFF9800),
+                            value: _averageVisitData?.uniqueVisits,
+                          ),
+                          _animatedLegendSpan(
+                            label: 'New',
+                            color: const Color(0xFF9C27B0),
+                            value: _averageVisitData?.newVisits,
+                            isLast: true,
+                          ),
+                          const TextSpan(text: ' )'),
+                          const TextSpan(
+                            text:
+                                '\nNote : Dashed lines represent average values',
                           ),
                         ],
                       ),
-                    );
-                  }),
-                ),
-                // Average indicator
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
+                    ),
                   ),
-                  decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.grey.shade300),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        width: 12,
-                        height: 2,
-                        margin: const EdgeInsets.only(right: 8),
-                        decoration: BoxDecoration(
-                          color: Colors.grey.shade600,
-                          borderRadius: BorderRadius.circular(1),
-                        ),
-                      ),
-                      Text(
-                        'Dashed lines show monthly averages',
-                        style: GoogleFonts.poppins(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w500,
-                          color: _textSecondary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ],
             ),
-          ),
         ],
+      ),
+    );
+  }
+
+  TextSpan _animatedLegendSpan({
+    required String label,
+    required Color color,
+    int? value,
+    bool isLast = false,
+  }) {
+    return TextSpan(
+      children: [
+        WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeOut,
+              width: 10,
+              height: 10,
+              decoration: BoxDecoration(
+                color: color,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ),
+        TextSpan(text: '$label: ${value ?? '-'}${isLast ? '' : ', '}'),
       ],
     );
   }
 
-  Widget _buildFullScreenReferralGraph() {
-    // Get all months data (excluding Average)
-    final fullData = _monthlyGraphData
-        .where((data) => data.month != 'Average')
-        .toList();
+  // Reusable Analytics Card Widget
+  Widget _buildAnalyticsCard({
+    required String title,
+    required int value,
+    required int changePercentage,
+    required Color color,
+    required IconData icon,
+  }) {
+    final isNegative = changePercentage < 0;
+    final formattedPercentage =
+        '${isNegative ? '▼' : '▲'} ${changePercentage.abs().toString()}%';
+    final changeColor = isNegative ? Colors.red : const Color(0xFF4CAF50);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.2), width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.1),
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 8),
+              Text(
+                _formatNumberWithoutDecimal(value),
+                style: GoogleFonts.poppins(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w900,
+                  color: _textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                isNegative ? Icons.arrow_downward : Icons.arrow_upward,
+                size: 14,
+                color: changeColor,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                formattedPercentage,
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                  color: changeColor,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            style: GoogleFonts.poppins(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: _textSecondary,
+              letterSpacing: 0.5,
+            ),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  // Full screen referral graph - ALWAYS LANDSCAPE
+ Widget _buildFullScreenReferralGraph() {
+    final fullData = _allMonthlyGraphData;
 
     if (fullData.isEmpty) {
       return Scaffold(
-        backgroundColor: Colors.black.withOpacity(0.9),
+        backgroundColor: Colors.white,
         body: Center(
           child: Text(
             'No data available',
-            style: GoogleFonts.poppins(fontSize: 16, color: Colors.white),
+            style: GoogleFonts.poppins(fontSize: 16, color: _textPrimary),
           ),
         ),
       );
@@ -3000,15 +3044,21 @@ class _DERNReferralContributionScreenState
 
     return WillPopScope(
       onWillPop: () async {
-        _fullScreenAnimationController.reverse();
-        await Future.delayed(const Duration(milliseconds: 300));
-        setState(() {
-          _showFullScreenReferralGraph = false;
+        // Reset to portrait when going back
+        SystemChrome.setPreferredOrientations([
+          DeviceOrientation.portraitUp,
+        ]).then((_) {
+          _fullScreenAnimationController.reverse();
+          Future.delayed(const Duration(milliseconds: 300), () {
+            setState(() {
+              _showFullScreenReferralGraph = false;
+            });
+          });
         });
         return false;
       },
       child: Scaffold(
-        backgroundColor: Colors.black.withOpacity(0.9),
+        backgroundColor: Colors.white,
         body: AnimatedBuilder(
           animation: _fullScreenAnimationController,
           builder: (context, child) {
@@ -3018,82 +3068,144 @@ class _DERNReferralContributionScreenState
                 scale: 0.8 + (_fullScreenAnimation.value * 0.2),
                 child: Column(
                   children: [
-                    AppBar(
-                      backgroundColor: Colors.transparent,
-                      elevation: 0,
-                      leading: IconButton(
-                        icon: const Icon(Icons.close, color: Colors.white),
-                        onPressed: () {
-                          _fullScreenAnimationController.reverse();
-                          Future.delayed(const Duration(milliseconds: 300), () {
-                            setState(() {
-                              _showFullScreenReferralGraph = false;
+                    // Reduced height AppBar
+                    Container(
+                      height: 60, // Reduced from default 56
+                      color: Colors.white,
+                      child: AppBar(
+                        backgroundColor: Colors.white,
+                        elevation: 1,
+                        toolbarHeight: 40, // Explicitly set toolbar height
+                        leading: IconButton(
+                          icon: Icon(
+                            Icons.close,
+                            color: _primaryColor,
+                            size: 20,
+                          ), // Smaller icon
+                          onPressed: () {
+                            // Reset to portrait when closing
+                            SystemChrome.setPreferredOrientations([
+                              DeviceOrientation.portraitUp,
+                            ]).then((_) {
+                              _fullScreenAnimationController.reverse();
+                              Future.delayed(
+                                const Duration(milliseconds: 300),
+                                () {
+                                  setState(() {
+                                    _showFullScreenReferralGraph = false;
+                                  });
+                                },
+                              );
                             });
-                          });
-                        },
+                          },
+                        ),
+                        title: Text(
+                          'DOCTORS REFERRED - $selectedYear',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14, // Reduced font size
+                            fontWeight: FontWeight.w700,
+                            color: _textPrimary,
+                          ),
+                        ),
+                        centerTitle: true,
                       ),
-                      title: Text(
-                        'DOCTORS REFERRED - FULL VIEW',
-                        style: GoogleFonts.poppins(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                    ),
+                    // Increased graph area
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10, // Reduced horizontal padding
+                          vertical: 5, // Reduced vertical padding
+                        ),
+                        child: SfCartesianChart(
+                          plotAreaBorderWidth: 0,
+                          margin: const EdgeInsets.only(
+                            top: 10, // Reduced top margin
+                            bottom: 20, // Reduced bottom margin
+                            right: 10, // Reduced right margin
+                            left: 10, // Reduced left margin
+                          ),
+                          primaryXAxis: CategoryAxis(
+                            majorGridLines: const MajorGridLines(width: 0),
+                            labelPlacement: LabelPlacement.onTicks,
+                            axisLine: AxisLine(
+                              width: 1,
+                              color: _borderColor.withOpacity(0.5),
+                            ),
+                            majorTickLines: const MajorTickLines(size: 0),
+                            labelStyle: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _textPrimary,
+                            ),
+                          ),
+                          primaryYAxis: NumericAxis(
+                            minimum: 0,
+                            maximum: _calculateReferralYAxisMax(fullData),
+                            interval: 20,
+                            majorGridLines: MajorGridLines(
+                              color: _borderColor.withOpacity(0.3),
+                              width: 1,
+                              dashArray: [3, 3],
+                            ),
+                            axisLine: AxisLine(
+                              width: 1,
+                              color: _borderColor.withOpacity(0.5),
+                            ),
+                            majorTickLines: const MajorTickLines(size: 0),
+                            labelStyle: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _textPrimary,
+                            ),
+                          ),
+                          series: _getReferralChartSeries(fullData, true),
                         ),
                       ),
                     ),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.all(20),
-                        child: RotatedBox(
-                          quarterTurns: 1,
-                          child: SizedBox(
-                            height: MediaQuery.of(context).size.width - 40,
-                            child: SfCartesianChart(
-                              plotAreaBorderWidth: 0,
-                              margin: const EdgeInsets.only(
-                                top: 20,
-                                bottom: 30,
-                                right: 20,
-                                left: 10,
-                              ),
-                              primaryXAxis: CategoryAxis(
-                                majorGridLines: const MajorGridLines(width: 0),
-                                labelPlacement: LabelPlacement.onTicks,
-                                axisLine: AxisLine(
-                                  width: 1,
-                                  color: Colors.white.withOpacity(0.5),
-                                ),
-                                majorTickLines: const MajorTickLines(size: 0),
-                                labelStyle: GoogleFonts.poppins(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              primaryYAxis: NumericAxis(
-                                minimum: 0,
-                                maximum: _maxReferralValue,
-                                interval: _maxReferralValue / 4,
-                                majorGridLines: MajorGridLines(
-                                  color: Colors.white.withOpacity(0.3),
-                                  width: 1,
-                                  dashArray: [3, 3],
-                                ),
-                                axisLine: AxisLine(
-                                  width: 1,
-                                  color: Colors.white.withOpacity(0.5),
-                                ),
-                                majorTickLines: const MajorTickLines(size: 0),
-                                labelStyle: GoogleFonts.poppins(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              series: _getReferralChartSeries(),
+                    // Bottom legend with year info
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 8, // Reduced vertical padding
+                      ),
+                      child: Column(
+                        children: [
+                          _averageReferralData != null
+                              ? Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    _buildLegendItem(
+                                      color: Colors.deepPurple,
+                                      label: 'Ref',
+                                      value: _averageReferralData?.referrals,
+                                    ),
+                                    const SizedBox(width: 16),
+                                    _buildLegendItem(
+                                      color: Colors.lightBlue,
+                                      label: 'Ext',
+                                      value: _averageReferralData?.externals,
+                                    ),
+                                    const SizedBox(width: 16),
+                                    _buildLegendItem(
+                                      color: Colors.green,
+                                      label: 'New',
+                                      value: _averageReferralData?.newEntrants,
+                                    ),
+                                  ],
+                                )
+                              : Container(),
+                          const SizedBox(height: 4), // Reduced spacing
+                          Text(
+                            'Note: Dashed lines represent average values',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.poppins(
+                              fontSize: 11, // Reduced font size
+                              color: _textTertiary,
+                              fontStyle: FontStyle.italic,
                             ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ],
@@ -3106,19 +3218,17 @@ class _DERNReferralContributionScreenState
     );
   }
 
+  // Full screen visits graph - ALWAYS LANDSCAPE
   Widget _buildFullScreenVisitsGraph() {
-    // Get all months data (excluding Average)
-    final fullData = _monthlyVisitGraphData
-        .where((data) => data.month != 'Average')
-        .toList();
+    final fullData = _allMonthlyVisitGraphData;
 
     if (fullData.isEmpty) {
       return Scaffold(
-        backgroundColor: Colors.black.withOpacity(0.9),
+        backgroundColor: Colors.white,
         body: Center(
           child: Text(
             'No visits data available',
-            style: GoogleFonts.poppins(fontSize: 16, color: Colors.white),
+            style: GoogleFonts.poppins(fontSize: 16, color: _textPrimary),
           ),
         ),
       );
@@ -3126,15 +3236,21 @@ class _DERNReferralContributionScreenState
 
     return WillPopScope(
       onWillPop: () async {
-        _fullScreenAnimationController.reverse();
-        await Future.delayed(const Duration(milliseconds: 300));
-        setState(() {
-          _showFullScreenVisitsGraph = false;
+        // Reset to portrait when going back
+        SystemChrome.setPreferredOrientations([
+          DeviceOrientation.portraitUp,
+        ]).then((_) {
+          _fullScreenAnimationController.reverse();
+          Future.delayed(const Duration(milliseconds: 300), () {
+            setState(() {
+              _showFullScreenVisitsGraph = false;
+            });
+          });
         });
         return false;
       },
       child: Scaffold(
-        backgroundColor: Colors.black.withOpacity(0.9),
+        backgroundColor: Colors.white,
         body: AnimatedBuilder(
           animation: _fullScreenAnimationController,
           builder: (context, child) {
@@ -3144,82 +3260,144 @@ class _DERNReferralContributionScreenState
                 scale: 0.8 + (_fullScreenAnimation.value * 0.2),
                 child: Column(
                   children: [
-                    AppBar(
-                      backgroundColor: Colors.transparent,
-                      elevation: 0,
-                      leading: IconButton(
-                        icon: const Icon(Icons.close, color: Colors.white),
-                        onPressed: () {
-                          _fullScreenAnimationController.reverse();
-                          Future.delayed(const Duration(milliseconds: 300), () {
-                            setState(() {
-                              _showFullScreenVisitsGraph = false;
+                    // Reduced height AppBar
+                    Container(
+                      height: 60, // Reduced from default 56
+                      color: Colors.white,
+                      child: AppBar(
+                        backgroundColor: Colors.white,
+                        elevation: 1,
+                        toolbarHeight: 40, // Explicitly set toolbar height
+                        leading: IconButton(
+                          icon: Icon(
+                            Icons.close,
+                            color: const Color(0xFF2196F3),
+                            size: 20,
+                          ), // Smaller icon
+                          onPressed: () {
+                            // Reset to portrait when closing
+                            SystemChrome.setPreferredOrientations([
+                              DeviceOrientation.portraitUp,
+                            ]).then((_) {
+                              _fullScreenAnimationController.reverse();
+                              Future.delayed(
+                                const Duration(milliseconds: 300),
+                                () {
+                                  setState(() {
+                                    _showFullScreenVisitsGraph = false;
+                                  });
+                                },
+                              );
                             });
-                          });
-                        },
+                          },
+                        ),
+                        title: Text(
+                          'DOCTOR VISITS - $selectedYear',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14, // Reduced font size
+                            fontWeight: FontWeight.w700,
+                            color: _textPrimary,
+                          ),
+                        ),
+                        centerTitle: true,
                       ),
-                      title: Text(
-                        'DOCTOR VISITS - FULL VIEW',
-                        style: GoogleFonts.poppins(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
+                    ),
+                    // Increased graph area
+                    Expanded(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10, // Reduced horizontal padding
+                          vertical: 5, // Reduced vertical padding
+                        ),
+                        child: SfCartesianChart(
+                          plotAreaBorderWidth: 0,
+                          margin: const EdgeInsets.only(
+                            top: 10, // Reduced top margin
+                            bottom: 20, // Reduced bottom margin
+                            right: 10, // Reduced right margin
+                            left: 10, // Reduced left margin
+                          ),
+                          primaryXAxis: CategoryAxis(
+                            majorGridLines: const MajorGridLines(width: 0),
+                            labelPlacement: LabelPlacement.onTicks,
+                            axisLine: AxisLine(
+                              width: 1,
+                              color: _borderColor.withOpacity(0.5),
+                            ),
+                            majorTickLines: const MajorTickLines(size: 0),
+                            labelStyle: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _textPrimary,
+                            ),
+                          ),
+                          primaryYAxis: NumericAxis(
+                            minimum: 0,
+                            maximum: _calculateVisitsYAxisMax(fullData),
+                            interval: 300,
+                            majorGridLines: MajorGridLines(
+                              color: _borderColor.withOpacity(0.3),
+                              width: 1,
+                              dashArray: [3, 3],
+                            ),
+                            axisLine: AxisLine(
+                              width: 1,
+                              color: _borderColor.withOpacity(0.5),
+                            ),
+                            majorTickLines: const MajorTickLines(size: 0),
+                            labelStyle: GoogleFonts.poppins(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                              color: _textPrimary,
+                            ),
+                          ),
+                          series: _getVisitsChartSeries(fullData, true),
                         ),
                       ),
                     ),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.all(20),
-                        child: RotatedBox(
-                          quarterTurns: 1,
-                          child: SizedBox(
-                            height: MediaQuery.of(context).size.width - 40,
-                            child: SfCartesianChart(
-                              plotAreaBorderWidth: 0,
-                              margin: const EdgeInsets.only(
-                                top: 20,
-                                bottom: 30,
-                                right: 20,
-                                left: 10,
-                              ),
-                              primaryXAxis: CategoryAxis(
-                                majorGridLines: const MajorGridLines(width: 0),
-                                labelPlacement: LabelPlacement.onTicks,
-                                axisLine: AxisLine(
-                                  width: 1,
-                                  color: Colors.white.withOpacity(0.5),
-                                ),
-                                majorTickLines: const MajorTickLines(size: 0),
-                                labelStyle: GoogleFonts.poppins(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              primaryYAxis: NumericAxis(
-                                minimum: 0,
-                                maximum: _maxVisitsValue,
-                                interval: _maxVisitsValue / 4,
-                                majorGridLines: MajorGridLines(
-                                  color: Colors.white.withOpacity(0.3),
-                                  width: 1,
-                                  dashArray: [3, 3],
-                                ),
-                                axisLine: AxisLine(
-                                  width: 1,
-                                  color: Colors.white.withOpacity(0.5),
-                                ),
-                                majorTickLines: const MajorTickLines(size: 0),
-                                labelStyle: GoogleFonts.poppins(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              series: _getVisitsChartSeries(),
+                    // Bottom legend with year info
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 20,
+                        vertical: 8, // Reduced vertical padding
+                      ),
+                      child: Column(
+                        children: [
+                          _averageVisitData != null
+                              ? Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    _buildLegendItem(
+                                      color: const Color(0xFF2196F3),
+                                      label: 'Total',
+                                      value: _averageVisitData?.totalVisits,
+                                    ),
+                                    const SizedBox(width: 16),
+                                    _buildLegendItem(
+                                      color: const Color(0xFFFF9800),
+                                      label: 'Unique',
+                                      value: _averageVisitData?.uniqueVisits,
+                                    ),
+                                    const SizedBox(width: 16),
+                                    _buildLegendItem(
+                                      color: const Color(0xFF9C27B0),
+                                      label: 'New',
+                                      value: _averageVisitData?.newVisits,
+                                    ),
+                                  ],
+                                )
+                              : Container(),
+                          const SizedBox(height: 4), // Reduced spacing
+                          Text(
+                            'Note: Dashed lines represent average values',
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.poppins(
+                              fontSize: 11, // Reduced font size
+                              color: _textTertiary,
+                              fontStyle: FontStyle.italic,
                             ),
                           ),
-                        ),
+                        ],
                       ),
                     ),
                   ],
@@ -3232,19 +3410,51 @@ class _DERNReferralContributionScreenState
     );
   }
 
-  List<CartesianSeries> _getReferralChartSeries() {
+  Widget _buildLegendItem({
+    required Color color,
+    required String label,
+    int? value,
+  }) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(
+            color: color,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '$label: ${value ?? '-'}',
+          style: GoogleFonts.poppins(
+            fontSize: 12,
+            color: _textPrimary,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // Chart series methods
+  List<CartesianSeries> _getReferralChartSeries(
+    List<MonthlyReferralData> data,
+    bool isFullScreen,
+  ) {
     final List<CartesianSeries> series = [];
 
-    if (_visibleMonthlyGraphData.isEmpty) {
+    if (data.isEmpty) {
       return series;
     }
 
-    // Add gradient background for the chart area
-    // REFERRALS Area with gradient
-    series.add(
+    // Add area series with gradients
+    series.addAll([
       AreaSeries<MonthlyReferralData, String>(
         name: 'REFERRALS AREA',
-        dataSource: _visibleMonthlyGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyReferralData data, _) => data.month,
         yValueMapper: (MonthlyReferralData data, _) =>
             data.referrals.toDouble(),
@@ -3263,13 +3473,9 @@ class _DERNReferralContributionScreenState
         borderWidth: 0,
         animationDuration: 1500,
       ),
-    );
-
-    // EXTERNALS Area with gradient
-    series.add(
       AreaSeries<MonthlyReferralData, String>(
         name: 'EXTERNALS AREA',
-        dataSource: _visibleMonthlyGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyReferralData data, _) => data.month,
         yValueMapper: (MonthlyReferralData data, _) =>
             data.externals.toDouble(),
@@ -3289,13 +3495,9 @@ class _DERNReferralContributionScreenState
         animationDuration: 1500,
         animationDelay: 200,
       ),
-    );
-
-    // NEW ENTRANTS Area with gradient
-    series.add(
       AreaSeries<MonthlyReferralData, String>(
         name: 'NEW ENTRANTS AREA',
-        dataSource: _visibleMonthlyGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyReferralData data, _) => data.month,
         yValueMapper: (MonthlyReferralData data, _) =>
             data.newEntrants.toDouble(),
@@ -3315,13 +3517,13 @@ class _DERNReferralContributionScreenState
         animationDuration: 1500,
         animationDelay: 400,
       ),
-    );
+    ]);
 
     // Add spline series for lines
     series.addAll([
       SplineSeries<MonthlyReferralData, String>(
         name: 'REFERRALS',
-        dataSource: _visibleMonthlyGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyReferralData data, _) => data.month,
         yValueMapper: (MonthlyReferralData data, _) =>
             data.referrals.toDouble(),
@@ -3343,7 +3545,7 @@ class _DERNReferralContributionScreenState
           isVisible: true,
           labelAlignment: ChartDataLabelAlignment.top,
           textStyle: GoogleFonts.poppins(
-            fontSize: 9,
+            fontSize: isFullScreen ? 11 : 9,
             fontWeight: FontWeight.w800,
             color: _lineColors[0],
           ),
@@ -3352,7 +3554,7 @@ class _DERNReferralContributionScreenState
       ),
       SplineSeries<MonthlyReferralData, String>(
         name: 'EXTERNALS',
-        dataSource: _visibleMonthlyGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyReferralData data, _) => data.month,
         yValueMapper: (MonthlyReferralData data, _) =>
             data.externals.toDouble(),
@@ -3375,7 +3577,7 @@ class _DERNReferralContributionScreenState
           isVisible: true,
           labelAlignment: ChartDataLabelAlignment.top,
           textStyle: GoogleFonts.poppins(
-            fontSize: 9,
+            fontSize: isFullScreen ? 11 : 9,
             fontWeight: FontWeight.w800,
             color: _lineColors[1],
           ),
@@ -3384,7 +3586,7 @@ class _DERNReferralContributionScreenState
       ),
       SplineSeries<MonthlyReferralData, String>(
         name: 'NEW ENTRANTS',
-        dataSource: _visibleMonthlyGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyReferralData data, _) => data.month,
         yValueMapper: (MonthlyReferralData data, _) =>
             data.newEntrants.toDouble(),
@@ -3407,7 +3609,7 @@ class _DERNReferralContributionScreenState
           isVisible: true,
           labelAlignment: ChartDataLabelAlignment.top,
           textStyle: GoogleFonts.poppins(
-            fontSize: 9,
+            fontSize: isFullScreen ? 11 : 9,
             fontWeight: FontWeight.w800,
             color: _lineColors[2],
           ),
@@ -3416,23 +3618,31 @@ class _DERNReferralContributionScreenState
       ),
     ]);
 
-    // Add average line if available (dotted lines matching dern_graph.png)
+    // Add average lines if available
     if (_averageReferralData != null) {
-      // Create a data point for each month with average values
+      // Create data points for the average line
       final List<MonthlyReferralData> avgData = [];
-      for (var monthData in _visibleMonthlyGraphData) {
-        avgData.add(
-          MonthlyReferralData(
-            month: monthData.month,
-            referrals: _averageReferralData!.referrals,
-            externals: _averageReferralData!.externals,
-            newEntrants: _averageReferralData!.newEntrants,
-          ),
-        );
-      }
+      final avgValue = MonthlyReferralData(
+        month: data.first.month,
+        referrals: _averageReferralData!.referrals,
+        externals: _averageReferralData!.externals,
+        newEntrants: _averageReferralData!.newEntrants,
+      );
 
-      // Average line for referrals (dotted line)
-      series.add(
+      // Add point at start (first month)
+      avgData.add(avgValue);
+
+      // Add point at end (last month)
+      avgData.add(
+        MonthlyReferralData(
+          month: data.last.month,
+          referrals: _averageReferralData!.referrals,
+          externals: _averageReferralData!.externals,
+          newEntrants: _averageReferralData!.newEntrants,
+        ),
+      );
+
+      series.addAll([
         LineSeries<MonthlyReferralData, String>(
           name: 'AVG REFERRALS',
           dataSource: avgData,
@@ -3441,13 +3651,9 @@ class _DERNReferralContributionScreenState
               data.referrals.toDouble(),
           color: _lineColors[0].withOpacity(0.6),
           width: 2,
-          dashArray: [5, 5], // Dotted line style
+          dashArray: [5, 5],
           animationDuration: 1800,
         ),
-      );
-
-      // Average line for externals (dotted line)
-      series.add(
         LineSeries<MonthlyReferralData, String>(
           name: 'AVG EXTERNALS',
           dataSource: avgData,
@@ -3456,14 +3662,10 @@ class _DERNReferralContributionScreenState
               data.externals.toDouble(),
           color: _lineColors[1].withOpacity(0.6),
           width: 2,
-          dashArray: [5, 5], // Dotted line style
+          dashArray: [5, 5],
           animationDuration: 1800,
           animationDelay: 200,
         ),
-      );
-
-      // Average line for new entrants (dotted line)
-      series.add(
         LineSeries<MonthlyReferralData, String>(
           name: 'AVG NEW ENTRANTS',
           dataSource: avgData,
@@ -3472,20 +3674,23 @@ class _DERNReferralContributionScreenState
               data.newEntrants.toDouble(),
           color: _lineColors[2].withOpacity(0.6),
           width: 2,
-          dashArray: [5, 5], // Dotted line style
+          dashArray: [5, 5],
           animationDuration: 1800,
           animationDelay: 400,
         ),
-      );
+      ]);
     }
 
     return series;
   }
 
-  List<CartesianSeries> _getVisitsChartSeries() {
+  List<CartesianSeries> _getVisitsChartSeries(
+    List<MonthlyVisitData> data,
+    bool isFullScreen,
+  ) {
     final List<CartesianSeries> series = [];
 
-    if (_visibleMonthlyVisitGraphData.isEmpty) {
+    if (data.isEmpty) {
       return series;
     }
 
@@ -3493,7 +3698,7 @@ class _DERNReferralContributionScreenState
     series.addAll([
       AreaSeries<MonthlyVisitData, String>(
         name: 'TOTAL VISITS AREA',
-        dataSource: _visibleMonthlyVisitGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyVisitData data, _) => data.month,
         yValueMapper: (MonthlyVisitData data, _) => data.totalVisits.toDouble(),
         color: const Color(0xFF2196F3).withOpacity(0.2),
@@ -3513,7 +3718,7 @@ class _DERNReferralContributionScreenState
       ),
       AreaSeries<MonthlyVisitData, String>(
         name: 'UNIQUE VISITS AREA',
-        dataSource: _visibleMonthlyVisitGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyVisitData data, _) => data.month,
         yValueMapper: (MonthlyVisitData data, _) =>
             data.uniqueVisits.toDouble(),
@@ -3535,7 +3740,7 @@ class _DERNReferralContributionScreenState
       ),
       AreaSeries<MonthlyVisitData, String>(
         name: 'NEW VISITS AREA',
-        dataSource: _visibleMonthlyVisitGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyVisitData data, _) => data.month,
         yValueMapper: (MonthlyVisitData data, _) => data.newVisits.toDouble(),
         color: const Color(0xFF9C27B0).withOpacity(0.2),
@@ -3560,7 +3765,7 @@ class _DERNReferralContributionScreenState
     series.addAll([
       SplineSeries<MonthlyVisitData, String>(
         name: 'TOTALV',
-        dataSource: _visibleMonthlyVisitGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyVisitData data, _) => data.month,
         yValueMapper: (MonthlyVisitData data, _) => data.totalVisits.toDouble(),
         splineType: SplineType.cardinal,
@@ -3581,7 +3786,7 @@ class _DERNReferralContributionScreenState
           isVisible: true,
           labelAlignment: ChartDataLabelAlignment.top,
           textStyle: GoogleFonts.poppins(
-            fontSize: 9,
+            fontSize: isFullScreen ? 11 : 9,
             fontWeight: FontWeight.w800,
             color: _visitsLineColors[0],
           ),
@@ -3590,7 +3795,7 @@ class _DERNReferralContributionScreenState
       ),
       SplineSeries<MonthlyVisitData, String>(
         name: 'UNIQUEV',
-        dataSource: _visibleMonthlyVisitGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyVisitData data, _) => data.month,
         yValueMapper: (MonthlyVisitData data, _) =>
             data.uniqueVisits.toDouble(),
@@ -3613,7 +3818,7 @@ class _DERNReferralContributionScreenState
           isVisible: true,
           labelAlignment: ChartDataLabelAlignment.top,
           textStyle: GoogleFonts.poppins(
-            fontSize: 9,
+            fontSize: isFullScreen ? 11 : 9,
             fontWeight: FontWeight.w800,
             color: _visitsLineColors[1],
           ),
@@ -3622,7 +3827,7 @@ class _DERNReferralContributionScreenState
       ),
       SplineSeries<MonthlyVisitData, String>(
         name: 'NEWV',
-        dataSource: _visibleMonthlyVisitGraphData,
+        dataSource: data,
         xValueMapper: (MonthlyVisitData data, _) => data.month,
         yValueMapper: (MonthlyVisitData data, _) => data.newVisits.toDouble(),
         splineType: SplineType.cardinal,
@@ -3644,7 +3849,7 @@ class _DERNReferralContributionScreenState
           isVisible: true,
           labelAlignment: ChartDataLabelAlignment.top,
           textStyle: GoogleFonts.poppins(
-            fontSize: 9,
+            fontSize: isFullScreen ? 11 : 9,
             fontWeight: FontWeight.w800,
             color: _visitsLineColors[2],
           ),
@@ -3655,19 +3860,28 @@ class _DERNReferralContributionScreenState
 
     // Add average lines if available
     if (_averageVisitData != null) {
+      // Create data points for the average line
       final List<MonthlyVisitData> avgData = [];
-      for (var monthData in _visibleMonthlyVisitGraphData) {
-        avgData.add(
-          MonthlyVisitData(
-            month: monthData.month,
-            totalVisits: _averageVisitData!.totalVisits,
-            uniqueVisits: _averageVisitData!.uniqueVisits,
-            newVisits: _averageVisitData!.newVisits,
-          ),
-        );
-      }
+      final avgValue = MonthlyVisitData(
+        month: data.first.month,
+        totalVisits: _averageVisitData!.totalVisits,
+        uniqueVisits: _averageVisitData!.uniqueVisits,
+        newVisits: _averageVisitData!.newVisits,
+      );
 
-      // Add average lines for each metric
+      // Add point at start (first month)
+      avgData.add(avgValue);
+
+      // Add point at end (last month)
+      avgData.add(
+        MonthlyVisitData(
+          month: data.last.month,
+          totalVisits: _averageVisitData!.totalVisits,
+          uniqueVisits: _averageVisitData!.uniqueVisits,
+          newVisits: _averageVisitData!.newVisits,
+        ),
+      );
+
       series.addAll([
         LineSeries<MonthlyVisitData, String>(
           name: 'AVG TOTAL VISITS',
@@ -3761,195 +3975,6 @@ class _DERNReferralContributionScreenState
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildAnimatedRatioCard({
-    required String title,
-    required int value,
-    required int changePercentage,
-    required bool showDivider,
-    required int index,
-  }) {
-    final isNegative = changePercentage < 0;
-    final formattedPercentage =
-        '${isNegative ? '▼' : '▲'} ${changePercentage.abs().toString()}%';
-    final changeColor = isNegative ? Colors.red : const Color(0xFF4CAF50);
-
-    return Expanded(
-      child: AnimatedBuilder(
-        animation: _ratioAnimationController,
-        builder: (context, child) {
-          return Transform.translate(
-            offset: Offset(0, 30 * (1 - _ratioAnimation.value)),
-            child: Opacity(
-              opacity: _ratioAnimation.value.clamp(0.0, 1.0),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                decoration: showDivider
-                    ? BoxDecoration(
-                        border: Border(
-                          right: BorderSide(color: _borderColor, width: 1),
-                        ),
-                      )
-                    : null,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    AnimatedBuilder(
-                      animation: _numberAnimationController,
-                      builder: (context, child) {
-                        final animatedValue = (value * _numberAnimation.value)
-                            .round();
-                        return Text(
-                          _formatNumberWithoutDecimal(animatedValue),
-                          style: GoogleFonts.poppins(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: _textPrimary,
-                            height: 1.1,
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          isNegative
-                              ? Icons.arrow_downward
-                              : Icons.arrow_upward,
-                          size: 14,
-                          color: changeColor,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          formattedPercentage,
-                          style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: changeColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      title,
-                      style: GoogleFonts.poppins(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: _textSecondary,
-                        letterSpacing: 0.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildAnimatedVisitsCard({
-    required String title,
-    required int value,
-    required int changePercentage,
-    required bool showDivider,
-    required int index,
-  }) {
-    final isNegative = changePercentage < 0;
-    final formattedPercentage =
-        '${isNegative ? '▼' : '▲'} ${changePercentage.abs().toString()}%';
-    final changeColor = isNegative ? Colors.red : const Color(0xFF4CAF50);
-    final colors = [
-      const Color(0xFF2196F3), // Blue for total visits
-      const Color(0xFFFF9800), // Orange for unique visits
-      const Color(0xFF9C27B0), // Purple for new visits
-    ];
-
-    return Expanded(
-      child: AnimatedBuilder(
-        animation: _ratioAnimationController,
-        builder: (context, child) {
-          return Transform.translate(
-            offset: Offset(0, 30 * (1 - _ratioAnimation.value)),
-            child: Opacity(
-              opacity: _ratioAnimation.value.clamp(0.0, 1.0),
-              child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                decoration: showDivider
-                    ? BoxDecoration(
-                        border: Border(
-                          right: BorderSide(color: _borderColor, width: 1),
-                        ),
-                      )
-                    : null,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    AnimatedBuilder(
-                      animation: _numberAnimationController,
-                      builder: (context, child) {
-                        final animatedValue = (value * _numberAnimation.value)
-                            .round();
-                        return Text(
-                          _formatNumberWithoutDecimal(animatedValue),
-                          style: GoogleFonts.poppins(
-                            fontSize: 22,
-                            fontWeight: FontWeight.w800,
-                            color: colors[index],
-                            height: 1.1,
-                          ),
-                        );
-                      },
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(
-                          isNegative
-                              ? Icons.arrow_downward
-                              : Icons.arrow_upward,
-                          size: 14,
-                          color: changeColor,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          formattedPercentage,
-                          style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: changeColor,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      title,
-                      style: GoogleFonts.poppins(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: _textSecondary,
-                        letterSpacing: 0.5,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          );
-        },
       ),
     );
   }
@@ -4164,7 +4189,7 @@ class _DERNReferralContributionScreenState
                 child: Transform.translate(
                   offset: Offset(0, 10 * (1 - _fadeInAnimation.value)),
                   child: Text(
-                    'DERN ANALYTICS ',
+                    'DERN ANALYTICS',
                     style: GoogleFonts.poppins(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
@@ -4277,7 +4302,7 @@ class _DERNReferralContributionScreenState
     );
   }
 
-  // Main Content - Shows all data in one scrollable view with Pie Chart at the top
+  // Main Content - Shows Pie Chart at top and Tab View for analytics
   Widget _buildMainContent() {
     return SingleChildScrollView(
       physics: const BouncingScrollPhysics(),
@@ -4286,24 +4311,12 @@ class _DERNReferralContributionScreenState
           _buildTopContainer(),
           const SizedBox(height: 20),
 
-          // 1. PIE CHART SECTION
+          // 1. PIE CHART SECTION (Always at top)
           _buildPieChartSection(),
           const SizedBox(height: 20),
 
-          // 2. REFERRAL PERFORMANCE RATIO
-          _buildReferralRatioSection(),
-          const SizedBox(height: 20),
-
-          // 3. REFERRAL MONTHLY GRAPH
-          _buildReferralGraphSection(),
-          const SizedBox(height: 20),
-
-          // 4. VISITS PERFORMANCE RATIO
-          _buildVisitsRatioSection(),
-          const SizedBox(height: 20),
-
-          // 5. VISITS MONTHLY GRAPH
-          _buildVisitsGraphSection(),
+          // 2. TAB VIEW FOR ANALYTICS (Referral & Visits)
+          _buildAnalyticsTabView(),
           const SizedBox(height: 30),
         ],
       ),
@@ -4554,14 +4567,13 @@ class _DERNReferralContributionScreenState
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Loading',
+                  'Loading...',
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                     color: _primaryColor,
                   ),
                 ),
-              
               ],
             ),
           ),
@@ -4712,7 +4724,7 @@ class ReferralContributionData {
 class MonthlyReferralData {
   final String month;
   final int referrals;
-  final int externals;
+  final int externals; 
   final int newEntrants;
 
   MonthlyReferralData({
@@ -4725,9 +4737,9 @@ class MonthlyReferralData {
 
 class MonthlyVisitData {
   final String month;
-  final int totalVisits; // Blue line - TOTALV (from TotalVisits)
-  final int uniqueVisits; // Orange line - UNIQUEV (from UniqueVisits)
-  final int newVisits; // Purple line - NEWV (from NewVisits)
+  final int totalVisits;
+  final int uniqueVisits;
+  final int newVisits;
 
   MonthlyVisitData({
     required this.month,

@@ -6,12 +6,10 @@ import 'package:kmh_my_app/features/home/widgets/agewise_os.dart';
 import 'package:kmh_my_app/features/home/widgets/bed_occupancy_page.dart';
 import 'package:kmh_my_app/features/home/widgets/billed_page.dart';
 import 'package:kmh_my_app/features/home/widgets/dern_page.dart';
-import 'package:kmh_my_app/features/home/widgets/dern_page_2.dart';
 import 'package:kmh_my_app/features/home/widgets/imaging_page.dart';
 import 'package:kmh_my_app/features/home/widgets/pharmacy_page.dart';
 import 'package:kmh_my_app/features/home/widgets/dialysis_page.dart';
 import 'package:kmh_my_app/features/home/widgets/drawer_widget.dart';
-
 import '../../schedule/pages/schedule_page.dart';
 
 class HomePage extends StatefulWidget {
@@ -31,803 +29,204 @@ class _HomePageState extends State<HomePage> {
   Future<bool> _onWillPop() async {
     DateTime now = DateTime.now();
 
-    // If drawer is open, close it first
     if (_scaffoldKey.currentState?.isDrawerOpen == true) {
       Navigator.of(context).pop();
       return false;
     }
 
-    // Double tap to exit logic
     if (currentBackPressTime == null ||
         now.difference(currentBackPressTime!) > Duration(seconds: 2)) {
       currentBackPressTime = now;
 
-      // Show snackbar message
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Press back again to exit app'),
           duration: Duration(seconds: 2),
-          behavior: SnackBarBehavior.floating,
-          margin: EdgeInsets.all(10),
+          backgroundColor: Colors.deepPurple,
         ),
       );
 
       return false;
     }
 
-    // Exit the app
     return true;
+  }
+
+  Widget _buildMenuButton({
+    required String title,
+    required IconData icon,
+    required Widget page,
+    String? imagePath,
+  }) {
+    return Container(
+      margin: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.05),
+            blurRadius: 4,
+            offset: Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            if (title == 'Consultants Schedule (OP)') {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => SchedulePage(
+                    loginId: widget.loginId,
+                    loginDatas: widget.loginData,
+                  ),
+                ),
+              );
+            } else {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (context) => page),
+              );
+            }
+          },
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  width: 48,
+                  height: 48,
+                  decoration: BoxDecoration(
+                    color: Colors.deepPurple.withOpacity(0.08),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Center(
+                    child: imagePath != null
+                        ? Image.asset(
+                            imagePath,
+                            color: Colors.deepPurple,
+                            height: 24,
+                          )
+                        : Icon(icon, color: Colors.deepPurple, size: 24),
+                  ),
+                ),
+                SizedBox(width: 16),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: Colors.black87,
+                    ),
+                  ),
+                ),
+                Icon(
+                  Icons.chevron_right,
+                  color: Colors.grey.shade400,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    var size = MediaQuery.of(context).size;
-    print("9999999999999999999999999999999999999999: ${widget.loginData}");
-
     return WillPopScope(
       onWillPop: _onWillPop,
       child: Scaffold(
         key: _scaffoldKey,
+        backgroundColor: Color(0xFFF8F9FA),
         appBar: AppBar(
           backgroundColor: Colors.white,
-          surfaceTintColor: Colors.white,
           elevation: 0,
-          iconTheme: const IconThemeData(size: 30, color: Colors.deepPurple),
+          iconTheme: IconThemeData(color: Colors.deepPurple),
           title: Text(
-            'Dr.Kamakshi Memorial Hospital',
-            style: TextStyle(fontSize: 16, color: Colors.grey.shade600),
+            'KMH Dashboard',
+            style: TextStyle(
+              fontSize: 18,
+              color: Colors.black87,
+              fontWeight: FontWeight.w600,
+            ),
           ),
           centerTitle: true,
         ),
-
         drawer: MyDrawerWidget(
           loginData: widget.loginData,
           loginId: widget.loginId,
           scaffoldKey: _scaffoldKey,
         ),
-
         body: SingleChildScrollView(
-          scrollDirection: Axis.vertical,
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => DERNReferralContributionScreen(),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                // Layer 1 – outer thickness
-                                ImageIcon(
-                                  AssetImage('assets/images/dern_referred.png'),
-                                  color: Colors.white.withOpacity(0.35),
-                                  size:
-                                      MediaQuery.of(context).size.width * 0.09,
-                                ),
-
-                                // Layer 2 – mid thickness
-                                ImageIcon(
-                                  AssetImage('assets/images/dern_referred.png'),
-                                  color: Colors.white.withOpacity(0.65),
-                                  size:
-                                      MediaQuery.of(context).size.width * 0.083,
-                                ),
-
-                                // Layer 3 – sharp front
-                                ImageIcon(
-                                  AssetImage('assets/images/dern_referred.png'),
-                                  color: Colors.white,
-                                  size:
-                                      MediaQuery.of(context).size.width * 0.075,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "DERN",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+             
+              _buildMenuButton(
+                title: 'DERN',
+                icon: Icons.share,
+                page: DERNReferralContributionScreen(),
+                imagePath: 'assets/images/dern_referred.png',
               ),
-              //////////////////////////////////////////////////////////1111111111111111111111111
-               Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => DERN2(),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Stack(
-                              alignment: Alignment.center,
-                              children: [
-                                // Layer 1 – outer thickness
-                                ImageIcon(
-                                  AssetImage('assets/images/dern_referred.png'),
-                                  color: Colors.white.withOpacity(0.35),
-                                  size:
-                                      MediaQuery.of(context).size.width * 0.09,
-                                ),
-
-                                // Layer 2 – mid thickness
-                                ImageIcon(
-                                  AssetImage('assets/images/dern_referred.png'),
-                                  color: Colors.white.withOpacity(0.65),
-                                  size:
-                                      MediaQuery.of(context).size.width * 0.083,
-                                ),
-
-                                // Layer 3 – sharp front
-                                ImageIcon(
-                                  AssetImage('assets/images/dern_referred.png'),
-                                  color: Colors.white,
-                                  size:
-                                      MediaQuery.of(context).size.width * 0.075,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "DERN",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _buildMenuButton(
+                title: 'Bed Occupancy',
+                icon: Icons.bed,
+                page: BedOccupancyScreen(),
               ),
-              //////////////////////////////////222222222222222222222222222222222222222222
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => BedOccupancyScreen(),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.bed,
-                              color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Bed Occupancy",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _buildMenuButton(
+                title: 'Age wise OS',
+                icon: Icons.timeline,
+                page: AgeWiseOsTable(),
               ),
-
-              /////////////////////////////////////////////////////////1111111111111111111111111
-              /////////////////////////////////////////////////////////22222222222222222222222
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => AgeWiseOsTable()),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.home_repair_service_rounded,
-                              color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Age wise OS",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _buildMenuButton(
+                title: 'Admission & Discharge',
+                icon: Icons.door_front_door,
+                page: AdmissionsDischargePage(),
               ),
-              /////////////////////////////////////////////////////////22222222222222222222222
-              /////////////////////////////////////////////////////////33333333333333333333333
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => AdmissionsDischargePage(),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.door_front_door,
-                              color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Admission & Discharge",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _buildMenuButton(
+                title: 'Dialysis',
+                icon: Icons.water_drop,
+                page: DialysisPage(),
               ),
-              ////////////////////////////////////////////////////////333333333333333333333333
-              ////////////////////////////////////////////////////////444444444444444444444444
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => DialysisPage()),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.water_drop,
-                              color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Dialysis",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _buildMenuButton(
+                title: 'Pharmacy',
+                icon: Icons.local_hospital,
+                page: PharmacyPage(),
               ),
-
-              //============================================
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => PharmacyPage()),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.local_hospital_rounded,
-                              color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Pharmacy",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _buildMenuButton(
+                title: 'Imaging',
+                icon: Icons.biotech,
+                page: ImagingPage(),
               ),
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => ImagingPage()),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.biotech,
-                              color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Imaging",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _buildMenuButton(
+                title: 'Billed',
+                icon: Icons.receipt_long,
+                page: BilledPage(reporttype: 0),
               ),
-
-              //==================================================
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => BilledPage(reporttype: 0),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.receipt_long,
-                              color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Billed",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _buildMenuButton(
+                title: 'Billed(Discharged)',
+                icon: Icons.assignment_turned_in,
+                page: BilledPage(reporttype: 1),
               ),
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => BilledPage(reporttype: 1),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.assignment_turned_in,
-                              color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Billed(Discharged)",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _buildMenuButton(
+                title: 'Receipts',
+                icon: Icons.payment,
+                page: BilledPage(reporttype: 2),
               ),
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => BilledPage(reporttype: 2),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Icon(
-                              Icons.payment,
-                              color: Colors.white,
-                              size: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Receipts",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+              _buildMenuButton(
+                title: 'Consultants Schedule (OP)',
+                icon: Icons.calendar_today,
+                page: SchedulePage(loginId: '', loginDatas: {}),
+                imagePath: 'assets/images/calendar-clock.png',
               ),
-              //===================================================================
-
-              ////////////////////////////////////////////////////////44444444444444444444444
-              Container(
-                margin: const EdgeInsets.all(12),
-                width: double.infinity,
-                height: size.height * 0.08,
-                child: ElevatedButton(
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => SchedulePage(
-                          loginId: widget.loginId,
-                          loginDatas: widget.loginData,
-                        ),
-                      ),
-                    );
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.white,
-                    foregroundColor: Colors.deepPurple,
-                    elevation: 5,
-                    splashFactory: NoSplash.splashFactory,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: MediaQuery.of(context).size.width * 0.12,
-                        height: MediaQuery.of(context).size.width * 0.12,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: Colors.deepPurple,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Center(
-                            child: Image.asset(
-                              "assets/images/calendar-clock.png",
-                              color: Colors.white,
-                              // colorBlendMode: BlendMode.srcIn,
-                              height: MediaQuery.of(context).size.width * 0.07,
-                            ),
-                          ),
-                        ),
-                      ),
-                      SizedBox(width: size.width * 0.05),
-                      Text(
-                        "Consultants Schedule (OP)",
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: Colors.black,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              //============================================
-
-              //================================================================
-
-              //================================================================
+              SizedBox(height: 24),
             ],
           ),
         ),
