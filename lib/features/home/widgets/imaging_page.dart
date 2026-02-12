@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +16,8 @@ import 'package:kmh_my_app/features/auth/pages/login.dart';
 import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 import 'package:kmh_my_app/features/home/widgets/imaging_next_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:syncfusion_flutter_charts/charts.dart';
+import 'package:flutter/services.dart';
 
 class ImagingPage extends StatefulWidget {
   const ImagingPage({super.key});
@@ -23,7 +26,8 @@ class ImagingPage extends StatefulWidget {
   State<ImagingPage> createState() => _ImagingPageState();
 }
 
-class _ImagingPageState extends State<ImagingPage> {
+class _ImagingPageState extends State<ImagingPage>
+    with TickerProviderStateMixin {
   int selectedIndex = 0;
   late List<String> years;
   bool isHorizontalView = false;
@@ -59,10 +63,41 @@ class _ImagingPageState extends State<ImagingPage> {
   final Connectivity _connectivity = Connectivity();
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
-  final Map<String, String> branchLocationMap = {
-    "Pallikaranai": "300300",
-    // "Medavakkam": "500500",
-  };
+  // Graph related variables
+  late TabController _tabController;
+  int _currentTabIndex = 0;
+  List<ImagingChartData> _chartData = [];
+  List<ImagingChartData> _recentChartData = [];
+  List<ImagingChartData> _avgChartData = [];
+  List<ImagingChartData> _totChartData = [];
+  double _maxChartValue = 100;
+  bool _showFullScreenGraph = false;
+  late AnimationController _fullScreenAnimationController;
+  late Animation<double> _fullScreenAnimation;
+  bool _isLoadingGraph = false;
+  GlobalKey _chartKey = GlobalKey();
+
+  // AVG values for each modality (to show as dotted lines in respective tabs)
+  double _ctAvgAmount = 0;
+  double _usgAvgAmount = 0;
+  double _mriAvgAmount = 0;
+  double _xrayAvgAmount = 0;
+  double _othersAvgAmount = 0;
+  double _totAvgAmount = 0;
+
+  // Animation controllers
+  late AnimationController _fadeInController;
+  late Animation<double> _fadeInAnimation;
+  late AnimationController _graphAnimationController;
+  late Animation<double> _graphAnimation;
+  late AnimationController _tabAnimationController;
+  late Animation<double> _tabAnimation;
+
+  // Swipe detection
+  late double _startDragX;
+  bool _isSwiping = false;
+
+  final Map<String, String> branchLocationMap = {"Pallikaranai": "300300"};
 
   final List<Map<String, String>> months = [
     {"name": "January", "abbr": "Jan", "number": "01"},
@@ -79,7 +114,6 @@ class _ImagingPageState extends State<ImagingPage> {
     {"name": "December", "abbr": "Dec", "number": "12"},
   ];
 
-  // Updated Color Scheme from DialysisPage - Professional & Minimal
   final Color _primaryColor = Colors.deepPurple;
   final Color _accentColor = Colors.deepPurpleAccent;
   final Color _backgroundColor = Colors.white;
@@ -97,9 +131,12 @@ class _ImagingPageState extends State<ImagingPage> {
   final Color _clickableMonth = Colors.deepPurple;
   final Color _tableHeaderBg = Colors.grey.shade100;
   final Color _monthCellBg = Colors.deepPurple.withOpacity(0.08);
-  final Color _clickableCellColor = Colors.deepPurple.withOpacity(
-    0.08,
-  ); // Changed from yellow to deep purple
+  final Color _clickableCellColor = Colors.deepPurple.withOpacity(0.08);
+
+  // Graph colors
+  final Color _graphLineColor1 = Colors.deepPurple;
+  final Color _graphLineColor2 = Colors.deepPurpleAccent;
+  final Color _avgLineColor = Colors.deepPurpleAccent;
 
   String get currentMonth {
     return DateFormat('MM').format(DateTime.now());
@@ -109,7 +146,6 @@ class _ImagingPageState extends State<ImagingPage> {
     return _getMonthAbbreviation(DateFormat('MMMM').format(DateTime.now()));
   }
 
-  // Helper method to get month abbreviation
   String _getMonthAbbreviation(String fullMonthName) {
     try {
       final month = months.firstWhere(
@@ -122,11 +158,8 @@ class _ImagingPageState extends State<ImagingPage> {
     }
   }
 
-  // Add this to track if the widget is mounted
   bool _isMounted = false;
 
-  // --------------------
-  // Helper to detect day rows like "1", "2" ... "31"
   bool _isDayRow(String repDate) {
     return RegExp(r'^\d{1,2}$').hasMatch(repDate);
   }
@@ -137,7 +170,6 @@ class _ImagingPageState extends State<ImagingPage> {
     _isMounted = true;
 
     try {
-      // Generate years from current year down to 2014
       final currentYear = DateTime.now().year;
       years = List.generate(12, (i) => '${currentYear - i}');
 
@@ -145,16 +177,69 @@ class _ImagingPageState extends State<ImagingPage> {
       selectedMonth = currentMonth;
       selectedMonthName = currentMonthName;
 
-      // Initialize temp variables
       _tempSelectedLocation = selectedLocation;
       _tempSelectedYear = selectedYear;
       _tempSelectedMonth = selectedMonth;
       _tempSelectedMonthName = selectedMonthName;
 
-      // Initialize connectivity check
-      _initConnectivity();
+      // Now we have 6 tabs: CT, USG, MRI, X-Ray, Others, TOT
+      _tabController = TabController(length: 6, vsync: this);
+      _tabController.addListener(() {
+        if (_isMounted) {
+          setState(() {
+            _currentTabIndex = _tabController.index;
+            _chartKey = GlobalKey();
+          });
+          Future.delayed(const Duration(milliseconds: 50), () {
+            if (_isMounted) {
+              setState(() {});
+            }
+          });
+        }
+      });
 
-      // Listen to connectivity changes
+      _fadeInController = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 800),
+      );
+      _fadeInAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+        CurvedAnimation(parent: _fadeInController, curve: Curves.easeIn),
+      );
+
+      _graphAnimationController = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 1500),
+      );
+      _graphAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+        CurvedAnimation(
+          parent: _graphAnimationController,
+          curve: Curves.easeInOutCubic,
+        ),
+      );
+
+      _tabAnimationController = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 300),
+      );
+      _tabAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+        CurvedAnimation(
+          parent: _tabAnimationController,
+          curve: Curves.easeInOut,
+        ),
+      );
+
+      _fullScreenAnimationController = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 500),
+      );
+      _fullScreenAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+        CurvedAnimation(
+          parent: _fullScreenAnimationController,
+          curve: Curves.easeInOut,
+        ),
+      );
+
+      _initConnectivity();
       _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
         _updateConnectionStatus,
       );
@@ -166,7 +251,6 @@ class _ImagingPageState extends State<ImagingPage> {
     }
   }
 
-  // -------------------- Connectivity Methods --------------------
   Future<void> _initConnectivity() async {
     try {
       final List<ConnectivityResult> result = await _connectivity
@@ -180,8 +264,6 @@ class _ImagingPageState extends State<ImagingPage> {
   Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
     try {
       final previouslyConnected = _isConnected;
-
-      // Check if any of the connectivity results indicate a connection
       final isConnected =
           results.isNotEmpty &&
           results.any((result) => result != ConnectivityResult.none);
@@ -192,19 +274,18 @@ class _ImagingPageState extends State<ImagingPage> {
         });
       }
 
-      // If we just regained connectivity, fetch data immediately
       if (!previouslyConnected && _isConnected && _isMounted) {
         setState(() {
-          errorMessage = ''; // Clear error message
-          isLoading = true; // Show loading
+          errorMessage = '';
+          isLoading = true;
+          _isLoadingGraph = true;
         });
         await _fetchImagingData();
-      }
-      // If we lost connectivity, show error message
-      else if (previouslyConnected && !_isConnected && _isMounted) {
+      } else if (previouslyConnected && !_isConnected && _isMounted) {
         setState(() {
           errorMessage = 'No internet connection.';
           isLoading = false;
+          _isLoadingGraph = false;
         });
       }
     } catch (e) {
@@ -213,7 +294,6 @@ class _ImagingPageState extends State<ImagingPage> {
   }
 
   void _setupScrollSync() {
-    // Sync vertical scrolling between date and data columns
     _dateScrollController.addListener(() {
       if (_dateScrollController.hasClients &&
           _dataScrollController.hasClients &&
@@ -230,7 +310,6 @@ class _ImagingPageState extends State<ImagingPage> {
       }
     });
 
-    // Sync horizontal scrolling between header and data
     _horizontalHeaderScrollController.addListener(() {
       if (_horizontalHeaderScrollController.hasClients &&
           _horizontalDataScrollController.hasClients &&
@@ -263,10 +342,14 @@ class _ImagingPageState extends State<ImagingPage> {
     _dataScrollController.dispose();
     _horizontalHeaderScrollController.dispose();
     _horizontalDataScrollController.dispose();
+    _tabController.dispose();
+    _fadeInController.dispose();
+    _graphAnimationController.dispose();
+    _tabAnimationController.dispose();
+    _fullScreenAnimationController.dispose();
     super.dispose();
   }
 
-  // Safe setState method to prevent calling setState after dispose
   void _safeSetState(VoidCallback fn) {
     if (_isMounted) {
       setState(fn);
@@ -277,6 +360,7 @@ class _ImagingPageState extends State<ImagingPage> {
     if (_isMounted) {
       setState(() {
         isLoading = false;
+        _isLoadingGraph = false;
         _sessionExpired = false;
         _appTokenExpired = false;
         errorMessage = error;
@@ -301,18 +385,14 @@ class _ImagingPageState extends State<ImagingPage> {
     }
   }
 
-  // Safe method to get user ID from shared preferences
   Future<int> _getUserId() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-
-      // First try to get from firstId
       final firstId = prefs.getInt('firstId') ?? 0;
       if (firstId != 0) {
         return firstId;
       }
 
-      // Then try from loginData
       final String userJsonData = prefs.getString('loginData') ?? "{}";
       final Map<String, dynamic> userData = jsonDecode(userJsonData);
 
@@ -329,7 +409,6 @@ class _ImagingPageState extends State<ImagingPage> {
     }
   }
 
-  // Safe method to get auth token
   Future<String> _getAuthToken() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -347,25 +426,24 @@ class _ImagingPageState extends State<ImagingPage> {
     }
   }
 
-  // Real API method for Imaging Statistics
   Future<void> _fetchImagingData() async {
-    // First, check the current connectivity status
     final connectivityResult = await _connectivity.checkConnectivity();
     final currentlyConnected =
         connectivityResult.isNotEmpty &&
         connectivityResult.any((result) => result != ConnectivityResult.none);
 
-    // Update our connection state with mounted check
     if (_isMounted) {
       setState(() {
         _isConnected = currentlyConnected;
+        _isLoadingGraph = true;
+        _chartKey = GlobalKey();
       });
     }
 
-    // Don't try to fetch data if there's no internet connection
     if (!_isConnected && _isMounted) {
       setState(() {
         isLoading = false;
+        _isLoadingGraph = false;
         errorMessage = 'No internet connection.';
       });
       return;
@@ -376,6 +454,7 @@ class _ImagingPageState extends State<ImagingPage> {
       errorMessage = '';
       _sessionExpired = false;
       _appTokenExpired = false;
+      _isLoadingGraph = true;
     });
 
     try {
@@ -402,52 +481,46 @@ class _ImagingPageState extends State<ImagingPage> {
         'registeredBy': userId.toString(),
       };
 
-      print("Fetching imaging data with params: $queryParams");
-
       final apiResponse = await ApiService()
           .get(ApiEndpoints.imaging, queryParams: queryParams, headers: headers)
           .timeout(const Duration(seconds: 30));
-
-      print("API Response Status: ${apiResponse.statusCode}");
 
       if (apiResponse.statusCode == 200) {
         final List<dynamic> responseData = apiResponse.responce is List
             ? apiResponse.responce
             : [];
-
-        print("Parsed response length: ${responseData.length}");
-
         final List<ImagingData> parsedData = _parseApiResponse(responseData);
 
         _safeSetState(() {
           imagingData = parsedData;
           isLoading = false;
+          _isLoadingGraph = false;
           _sessionExpired = false;
           _appTokenExpired = false;
           _apiMessageShown = false;
         });
 
-        print("Final imaging data length: ${imagingData.length}");
+        _prepareChartData();
       } else if (apiResponse.statusCode == 204) {
         _safeSetState(() {
           imagingData = [];
           isLoading = false;
+          _isLoadingGraph = false;
           _sessionExpired = false;
           _appTokenExpired = false;
           errorMessage = 'No data available for the selected period.';
         });
       } else if (apiResponse.statusCode == 500) {
-        // Handle server error (500)
         _safeSetState(() {
           imagingData = [];
           isLoading = false;
+          _isLoadingGraph = false;
           _sessionExpired = false;
           _appTokenExpired = false;
           errorMessage = 'Server error. Please try again later.';
           _apiMessageShown = false;
         });
       } else {
-        // For 401/403 status codes, check the error message to distinguish between token types
         final isSessionExpiry =
             apiResponse.statusCode == 401 || apiResponse.statusCode == 403;
 
@@ -455,13 +528,13 @@ class _ImagingPageState extends State<ImagingPage> {
           final responseBody = apiResponse.responce?.toString() ?? '';
           var errorMessageText = responseBody.toLowerCase();
 
-          // Check if it's app token expiration
           if (errorMessageText.contains('invalid application token') ||
               errorMessageText.contains('app token') ||
               errorMessageText.contains('application token')) {
             _safeSetState(() {
               imagingData = [];
               isLoading = false;
+              _isLoadingGraph = false;
               _appTokenExpired = true;
               _sessionExpired = false;
               errorMessage =
@@ -469,10 +542,10 @@ class _ImagingPageState extends State<ImagingPage> {
               _apiMessageShown = false;
             });
           } else {
-            // User token expiration
             _safeSetState(() {
               imagingData = [];
               isLoading = false;
+              _isLoadingGraph = false;
               _sessionExpired = true;
               _appTokenExpired = false;
               errorMessage =
@@ -481,7 +554,6 @@ class _ImagingPageState extends State<ImagingPage> {
               _countdown = 10;
             });
 
-            // Start countdown timer for session expiry
             _countdownTimer?.cancel();
             _countdownTimer = Timer.periodic(const Duration(seconds: 1), (
               timer,
@@ -495,17 +567,16 @@ class _ImagingPageState extends State<ImagingPage> {
               } else {
                 timer.cancel();
                 if (_isMounted) {
-                  // Navigate to login page
                   _navigateToLogin();
                 }
               }
             });
           }
         } else {
-          // For other errors (400, 404, etc.)
           _safeSetState(() {
             imagingData = [];
             isLoading = false;
+            _isLoadingGraph = false;
             _sessionExpired = false;
             _appTokenExpired = false;
             errorMessage =
@@ -516,6 +587,7 @@ class _ImagingPageState extends State<ImagingPage> {
     } on TimeoutException catch (_) {
       _safeSetState(() {
         isLoading = false;
+        _isLoadingGraph = false;
         errorMessage = 'Request timeout. Please check your connection.';
         imagingData = [];
       });
@@ -523,12 +595,14 @@ class _ImagingPageState extends State<ImagingPage> {
       _safeSetState(() {
         _isConnected = false;
         isLoading = false;
+        _isLoadingGraph = false;
         errorMessage = 'No internet connection.';
       });
     } catch (e) {
       print('API Error: $e');
       _safeSetState(() {
         isLoading = false;
+        _isLoadingGraph = false;
         errorMessage = 'Failed to load data. Please try again.';
         imagingData = [];
       });
@@ -537,26 +611,21 @@ class _ImagingPageState extends State<ImagingPage> {
 
   List<ImagingData> _parseApiResponse(List<dynamic> apiData) {
     final List<ImagingData> data = [];
-    print("Parsing API data, items count: ${apiData.length}");
 
     try {
       for (var item in apiData) {
         try {
-          // Parse the date - handle both "RepDate" format and extract day
           String repDate = '';
 
           if (item['RepDate'] != null) {
             final String fullDate = item['RepDate'].toString();
-            // Extract just the day part from "2025-11-01"
             if (fullDate.contains('-')) {
               final parts = fullDate.split('-');
               if (parts.length >= 3) {
-                repDate = parts[2]; // Get the day part
-                // Remove any time part if present
+                repDate = parts[2];
                 if (repDate.contains(' ')) {
                   repDate = repDate.split(' ')[0];
                 }
-                // Remove leading zeros
                 repDate = int.tryParse(repDate)?.toString() ?? repDate;
               }
             } else {
@@ -564,13 +633,11 @@ class _ImagingPageState extends State<ImagingPage> {
             }
           }
 
-          // Skip if we couldn't parse a valid day (1-31)
           if (repDate.isEmpty ||
               !RegExp(r'^\d{1,2}$').hasMatch(repDate) ||
               int.tryParse(repDate) == null ||
               int.parse(repDate) < 1 ||
               int.parse(repDate) > 31) {
-            print("Skipping item with invalid date: ${item['RepDate']}");
             continue;
           }
 
@@ -598,27 +665,21 @@ class _ImagingPageState extends State<ImagingPage> {
               isSummary: false,
             ),
           );
-
-          print("Added data for date: $repDate");
         } catch (e) {
-          print('Error parsing item: $e, item: $item');
           continue;
         }
       }
 
-      // Sort by date (numerically)
       data.sort((a, b) {
         final aDate = int.tryParse(a.repDate) ?? 0;
         final bDate = int.tryParse(b.repDate) ?? 0;
         return aDate.compareTo(bDate);
       });
 
-      // Add summary rows if we have data
       if (data.isNotEmpty) {
         data.addAll(_calculateSummaryRows(data));
       }
 
-      print("Final parsed data count: ${data.length}");
       return data;
     } catch (e) {
       print('Error in parseApiResponse: $e');
@@ -656,7 +717,7 @@ class _ImagingPageState extends State<ImagingPage> {
       double totalAllAmount = 0;
 
       for (var data in dailyData) {
-        if (data.isSummary) continue; // Skip existing summary rows
+        if (data.isSummary) continue;
 
         totalCtCount += int.tryParse(data.ctCount) ?? 0;
         totalCtAmount += _parseAmountFromFormatted(data.ctAmount);
@@ -675,7 +736,6 @@ class _ImagingPageState extends State<ImagingPage> {
       final int daysCount = dailyData.where((d) => !d.isSummary).length;
 
       return [
-        // Total row
         ImagingData(
           repDate: "TOT",
           ctCount: totalCtCount.toString(),
@@ -692,7 +752,6 @@ class _ImagingPageState extends State<ImagingPage> {
           totalAmount: _formatIndianCurrency(totalAllAmount),
           isSummary: true,
         ),
-        // Average row
         ImagingData(
           repDate: "AVG",
           ctCount: daysCount > 0 ? (totalCtCount ~/ daysCount).toString() : "0",
@@ -770,21 +829,17 @@ class _ImagingPageState extends State<ImagingPage> {
     try {
       if (amount == 0) return '-';
 
-      // Convert to string and split into integer and decimal parts
       String amountStr = amount.toStringAsFixed(0);
 
-      // Handle negative numbers
       bool isNegative = false;
       if (amountStr.startsWith('-')) {
         isNegative = true;
         amountStr = amountStr.substring(1);
       }
 
-      // Indian numbering system: 4,65,837 format
       String result = '';
       int len = amountStr.length;
 
-      // Process last 3 digits
       if (len > 3) {
         result = ',${amountStr.substring(len - 3)}';
         len = len - 3;
@@ -793,7 +848,6 @@ class _ImagingPageState extends State<ImagingPage> {
         len = 0;
       }
 
-      // Process remaining digits in pairs of 2
       while (len > 0) {
         if (len > 2) {
           result = ',${amountStr.substring(len - 2, len)}$result';
@@ -804,7 +858,6 @@ class _ImagingPageState extends State<ImagingPage> {
         }
       }
 
-      // Add negative sign if needed
       if (isNegative) {
         result = '-$result';
       }
@@ -815,13 +868,1391 @@ class _ImagingPageState extends State<ImagingPage> {
     }
   }
 
+  // New Indian format for chart axis
+  String _formatIndianCurrencyForChart(double amount) {
+    try {
+      if (amount == 0) return '0';
+
+      // If amount is in thousands, divide by 1000
+      if (amount >= 100000) {
+        // For lakhs (1,00,000 = 1L)
+        double lakhs = amount / 100000;
+        if (lakhs >= 1) {
+          return '${lakhs.toStringAsFixed(lakhs % 1 == 0 ? 0 : 1)}L';
+        } else {
+          // For thousands if less than 1 lakh
+          double thousands = amount / 1000;
+          return '${thousands.toStringAsFixed(thousands % 1 == 0 ? 0 : 1)}K';
+        }
+      } else if (amount >= 1000) {
+        // For thousands
+        double thousands = amount / 1000;
+        return '${thousands.toStringAsFixed(thousands % 1 == 0 ? 0 : 1)}K';
+      } else {
+        // For less than 1000
+        return amount.toStringAsFixed(0);
+      }
+    } catch (e) {
+      return '0';
+    }
+  }
+
+  // Format amount for data labels
+  String _formatAmountForDataLabel(double amount) {
+    try {
+      if (amount == 0) return '₹0';
+
+      if (amount >= 100000) {
+        // For lakhs
+        double lakhs = amount / 100000;
+        return '₹${lakhs.toStringAsFixed(2)}L';
+      } else if (amount >= 1000) {
+        // For thousands
+        double thousands = amount / 1000;
+        return '₹${thousands.toStringAsFixed(2)}K';
+      } else {
+        return '₹${amount.toStringAsFixed(0)}';
+      }
+    } catch (e) {
+      return '₹0';
+    }
+  }
+
+  void _prepareChartData() {
+    try {
+      final List<ImagingChartData> chartData = [];
+      final List<ImagingChartData> recentChartData = [];
+      final List<ImagingChartData> avgChartData = [];
+
+      final dailyData = imagingData.where((data) => !data.isSummary).toList();
+      final avgData = imagingData.firstWhere(
+        (data) => data.repDate == "AVG",
+        orElse: () => ImagingData(
+          repDate: "AVG",
+          ctCount: "0",
+          ctAmount: "-",
+          usgCount: "0",
+          usgAmount: "-",
+          mriCount: "0",
+          mriAmount: "-",
+          xrayCount: "0",
+          xrayAmount: "-",
+          othersCount: "0",
+          othersAmount: "-",
+          totalCount: "0",
+          totalAmount: "-",
+          isSummary: true,
+        ),
+      );
+
+      // Calculate AVG values for each modality
+      if (avgData.repDate == "AVG") {
+        _ctAvgAmount = _parseAmountFromFormatted(avgData.ctAmount);
+        _usgAvgAmount = _parseAmountFromFormatted(avgData.usgAmount);
+        _mriAvgAmount = _parseAmountFromFormatted(avgData.mriAmount);
+        _xrayAvgAmount = _parseAmountFromFormatted(avgData.xrayAmount);
+        _othersAvgAmount = _parseAmountFromFormatted(avgData.othersAmount);
+        _totAvgAmount = _parseAmountFromFormatted(avgData.totalAmount);
+      }
+
+      for (var data in dailyData) {
+        int day = int.tryParse(data.repDate) ?? 0;
+
+        if (day > 0) {
+          final chartDayData = ImagingChartData(
+            day: day,
+            ctCount: int.tryParse(data.ctCount) ?? 0,
+            ctAmount: _parseAmountFromFormatted(data.ctAmount),
+            usgCount: int.tryParse(data.usgCount) ?? 0,
+            usgAmount: _parseAmountFromFormatted(data.usgAmount),
+            mriCount: int.tryParse(data.mriCount) ?? 0,
+            mriAmount: _parseAmountFromFormatted(data.mriAmount),
+            xrayCount: int.tryParse(data.xrayCount) ?? 0,
+            xrayAmount: _parseAmountFromFormatted(data.xrayAmount),
+            othersCount: int.tryParse(data.othersCount) ?? 0,
+            othersAmount: _parseAmountFromFormatted(data.othersAmount),
+            totalCount: int.tryParse(data.totalCount) ?? 0,
+            totalAmount: _parseAmountFromFormatted(data.totalAmount),
+          );
+          chartData.add(chartDayData);
+        }
+      }
+
+      chartData.sort((a, b) => a.day.compareTo(b.day));
+
+      final last10Days = chartData.length >= 10
+          ? chartData.sublist(chartData.length - 10)
+          : chartData;
+
+      // Create AVG chart data (dotted line at average level) for each tab
+      if (_currentTabIndex >= 0 && _currentTabIndex <= 5) {
+        double avgAmount = 0;
+        switch (_currentTabIndex) {
+          case 0: // CT
+            avgAmount = _ctAvgAmount;
+            break;
+          case 1: // USG
+            avgAmount = _usgAvgAmount;
+            break;
+          case 2: // MRI
+            avgAmount = _mriAvgAmount;
+            break;
+          case 3: // X-Ray
+            avgAmount = _xrayAvgAmount;
+            break;
+          case 4: // Others
+            avgAmount = _othersAvgAmount;
+            break;
+          case 5: // TOT
+            avgAmount = _totAvgAmount;
+            break;
+        }
+
+        if (avgAmount > 0) {
+          for (var dayData in last10Days) {
+            avgChartData.add(
+              ImagingChartData(
+                day: dayData.day,
+                ctCount: 0,
+                ctAmount: avgAmount,
+                usgCount: 0,
+                usgAmount: avgAmount,
+                mriCount: 0,
+                mriAmount: avgAmount,
+                xrayCount: 0,
+                xrayAmount: avgAmount,
+                othersCount: 0,
+                othersAmount: avgAmount,
+                totalCount: 0,
+                totalAmount: avgAmount,
+              ),
+            );
+          }
+        }
+      }
+
+      double maxCount = 0;
+      double maxAmount = 0;
+      for (var data in last10Days) {
+        final counts = [
+          data.ctCount,
+          data.usgCount,
+          data.mriCount,
+          data.xrayCount,
+          data.othersCount,
+          data.totalCount,
+        ];
+        final currentMaxCount = counts.reduce((a, b) => a > b ? a : b);
+        if (currentMaxCount > maxCount) {
+          maxCount = currentMaxCount.toDouble();
+        }
+
+        final amounts = [
+          data.ctAmount,
+          data.usgAmount,
+          data.mriAmount,
+          data.xrayAmount,
+          data.othersAmount,
+          data.totalAmount,
+        ];
+        final currentMaxAmount = amounts.reduce((a, b) => a > b ? a : b);
+        if (currentMaxAmount > maxAmount) {
+          maxAmount = currentMaxAmount;
+        }
+      }
+
+      // Also consider AVG values for max
+      double currentAvgAmount = 0;
+      switch (_currentTabIndex) {
+        case 0:
+          currentAvgAmount = _ctAvgAmount;
+          break;
+        case 1:
+          currentAvgAmount = _usgAvgAmount;
+          break;
+        case 2:
+          currentAvgAmount = _mriAvgAmount;
+          break;
+        case 3:
+          currentAvgAmount = _xrayAvgAmount;
+          break;
+        case 4:
+          currentAvgAmount = _othersAvgAmount;
+          break;
+        case 5:
+          currentAvgAmount = _totAvgAmount;
+          break;
+      }
+      maxAmount = math.max(maxAmount, currentAvgAmount);
+
+      _maxChartValue = math.max(maxCount, maxAmount * 0.001);
+
+      if (_isMounted) {
+        _safeSetState(() {
+          _chartData = chartData;
+          _recentChartData = last10Days;
+          _avgChartData = avgChartData;
+          _totChartData = []; // Remove TOT chart data
+          _chartKey = GlobalKey();
+        });
+
+        _fadeInController.reset();
+        _fadeInController.forward();
+        _graphAnimationController.reset();
+        _graphAnimationController.forward();
+        _tabAnimationController.forward();
+      }
+    } catch (e) {
+      print("Error preparing chart data: $e");
+      if (_isMounted) {
+        _safeSetState(() {
+          _chartData = [];
+          _recentChartData = [];
+          _avgChartData = [];
+          _totChartData = [];
+          _maxChartValue = 100;
+        });
+      }
+    }
+  }
+
+  List<CartesianSeries> _getSelectedChartSeries(List<ImagingChartData> data) {
+    final List<CartesianSeries> series = [];
+
+    if (data.isEmpty) return series;
+
+    // Add column series for counts
+    series.add(
+      ColumnSeries<ImagingChartData, int>(
+        name: 'Count',
+        dataSource: data,
+        xValueMapper: (ImagingChartData data, _) => data.day,
+        yValueMapper: (ImagingChartData data, _) {
+          return _getSeriesCountValue(data, _currentTabIndex);
+        },
+        color: _graphLineColor1.withOpacity(0.7),
+        width: 0.6,
+        spacing: 0.2,
+        animationDuration: 1500,
+        dataLabelSettings: DataLabelSettings(
+          isVisible: data.length <= 15,
+          labelAlignment: ChartDataLabelAlignment.top,
+          textStyle: GoogleFonts.poppins(
+            fontSize: 8,
+            fontWeight: FontWeight.w600,
+            color: _graphLineColor1,
+          ),
+          builder:
+              (
+                dynamic data,
+                dynamic point,
+                dynamic series,
+                int pointIndex,
+                int seriesIndex,
+              ) {
+                final value = _getSeriesCountValue(
+                  data as ImagingChartData,
+                  _currentTabIndex,
+                );
+                if (value == 0) return Container();
+
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(3),
+                    border: Border.all(
+                      color: _graphLineColor1.withOpacity(0.3),
+                      width: 1,
+                    ),
+                  ),
+                  child: Text(
+                    value.toString(),
+                    style: GoogleFonts.poppins(
+                      fontSize: 8,
+                      fontWeight: FontWeight.w600,
+                      color: _graphLineColor1,
+                    ),
+                  ),
+                );
+              },
+        ),
+      ),
+    );
+
+    // Add line series for amounts
+    series.add(
+      LineSeries<ImagingChartData, int>(
+        name: 'Amount',
+        dataSource: data,
+        xValueMapper: (ImagingChartData data, _) => data.day,
+        yValueMapper: (ImagingChartData data, _) {
+          final amount = _getSeriesAmountValue(data, _currentTabIndex);
+          return amount / 1000; // Convert to thousands for display
+        },
+        color: _graphLineColor2,
+        width: 3,
+        animationDuration: 1500,
+        markerSettings: MarkerSettings(
+          isVisible: data.length <= 15,
+          shape: DataMarkerType.circle,
+          borderWidth: 2,
+          borderColor: _graphLineColor2,
+          color: Colors.white,
+          height: 8,
+          width: 8,
+        ),
+        dataLabelSettings: DataLabelSettings(
+          isVisible: data.length <= 10,
+          labelAlignment: ChartDataLabelAlignment.top,
+          textStyle: GoogleFonts.poppins(
+            fontSize: 8,
+            fontWeight: FontWeight.w600,
+            color: _graphLineColor2,
+          ),
+          builder:
+              (
+                dynamic data,
+                dynamic point,
+                dynamic series,
+                int pointIndex,
+                int seriesIndex,
+              ) {
+                final amount = _getSeriesAmountValue(
+                  data as ImagingChartData,
+                  _currentTabIndex,
+                );
+                if (amount == 0) return Container();
+
+                return Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(3),
+                    border: Border.all(
+                      color: _graphLineColor2.withOpacity(0.3),
+                      width: 1,
+                    ),
+                  ),
+                  child: Text(
+                    _formatAmountForDataLabel(amount),
+                    style: GoogleFonts.poppins(
+                      fontSize: 8,
+                      fontWeight: FontWeight.w600,
+                      color: _graphLineColor2,
+                    ),
+                  ),
+                );
+              },
+        ),
+      ),
+    );
+
+    // Add AVG line for the current tab
+    if (_avgChartData.isNotEmpty && _getCurrentTabAvgAmount() > 0) {
+      series.add(
+        LineSeries<ImagingChartData, int>(
+          name: 'AVG Amount',
+          dataSource: _avgChartData,
+          xValueMapper: (ImagingChartData data, _) => data.day,
+          yValueMapper: (ImagingChartData data, _) =>
+              _getCurrentTabAvgAmount() / 1000,
+          color: _avgLineColor,
+          width: 2,
+          dashArray: [5, 5],
+          animationDuration: 1500,
+        ),
+      );
+    }
+
+    return series;
+  }
+
+  double _getCurrentTabAvgAmount() {
+    switch (_currentTabIndex) {
+      case 0:
+        return _ctAvgAmount;
+      case 1:
+        return _usgAvgAmount;
+      case 2:
+        return _mriAvgAmount;
+      case 3:
+        return _xrayAvgAmount;
+      case 4:
+        return _othersAvgAmount;
+      case 5:
+        return _totAvgAmount;
+      default:
+        return 0;
+    }
+  }
+
+  String _getSeriesName(int index) {
+    switch (index) {
+      case 0:
+        return 'CT';
+      case 1:
+        return 'USG';
+      case 2:
+        return 'MRI';
+      case 3:
+        return 'X-Ray';
+      case 4:
+        return 'Others';
+      case 5:
+        return 'TOT';
+      default:
+        return 'CT';
+    }
+  }
+
+  int _getSeriesCountValue(ImagingChartData data, int index) {
+    switch (index) {
+      case 0:
+        return data.ctCount;
+      case 1:
+        return data.usgCount;
+      case 2:
+        return data.mriCount;
+      case 3:
+        return data.xrayCount;
+      case 4:
+        return data.othersCount;
+      case 5:
+        return data.totalCount;
+      default:
+        return data.ctCount;
+    }
+  }
+
+  double _getSeriesAmountValue(ImagingChartData data, int index) {
+    switch (index) {
+      case 0:
+        return data.ctAmount;
+      case 1:
+        return data.usgAmount;
+      case 2:
+        return data.mriAmount;
+      case 3:
+        return data.xrayAmount;
+      case 4:
+        return data.othersAmount;
+      case 5:
+        return data.totalAmount;
+      default:
+        return data.ctAmount;
+    }
+  }
+
+  double _calculateYAxisMax(List<ImagingChartData> data) {
+    if (data.isEmpty) return 100;
+
+    double maxCount = 0;
+    double maxAmount = 0;
+
+    for (var item in data) {
+      final count = _getSeriesCountValue(item, _currentTabIndex);
+      if (count > maxCount) {
+        maxCount = count.toDouble();
+      }
+
+      final amount = _getSeriesAmountValue(item, _currentTabIndex);
+      final amountInK = amount / 1000;
+      if (amountInK > maxAmount) {
+        maxAmount = amountInK;
+      }
+    }
+
+    // Also consider AVG values
+    final currentAvgAmount = _getCurrentTabAvgAmount() / 1000;
+    maxAmount = math.max(maxAmount, currentAvgAmount);
+
+    final maxValue = math.max(maxCount, maxAmount);
+
+    // Round up to nearest nice interval for Indian format
+    if (maxValue < 10) return 10;
+    if (maxValue < 50) return math.max(10, (maxValue / 5).ceil() * 5.0);
+    if (maxValue < 100) return math.max(50, (maxValue / 10).ceil() * 10.0);
+    if (maxValue < 500) return math.max(100, (maxValue / 50).ceil() * 50.0);
+    if (maxValue < 1000) return math.max(500, (maxValue / 100).ceil() * 100.0);
+
+    // For larger values, round to nearest 500 or 1000
+    return math.max(1000, (maxValue / 500).ceil() * 500.0);
+  }
+
+  Widget _buildGraphSection() {
+    if (_isLoadingGraph) {
+      return _buildSectionLoader('Loading graph data...');
+    }
+
+    if (_chartData.isEmpty) {
+      return Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: const EdgeInsets.all(20),
+        decoration: BoxDecoration(
+          color: _backgroundColor,
+          borderRadius: BorderRadius.circular(20),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: 15,
+              spreadRadius: 1,
+              offset: const Offset(0, 4),
+            ),
+          ],
+          border: Border.all(color: _borderColor, width: 1),
+        ),
+        child: Center(
+          child: Text(
+            'No graph data available',
+            style: GoogleFonts.poppins(fontSize: 14, color: _textSecondary),
+          ),
+        ),
+      );
+    }
+
+    return AnimatedBuilder(
+      animation: _fadeInController,
+      builder: (context, child) {
+        return Opacity(
+          opacity: _fadeInAnimation.value.clamp(0.0, 1.0),
+          child: Transform.translate(
+            offset: Offset(0, 20 * (1 - _fadeInAnimation.value)),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              decoration: BoxDecoration(
+                color: _backgroundColor,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.1),
+                    blurRadius: 15,
+                    spreadRadius: 1,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+                border: Border.all(color: _borderColor, width: 1),
+              ),
+              child: Column(
+                children: [
+                  Container(
+                    decoration: BoxDecoration(
+                      color: _surfaceColor,
+                      borderRadius: const BorderRadius.only(
+                        topLeft: Radius.circular(20),
+                        topRight: Radius.circular(20),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(8.0),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _buildTabButton(0, 'CT'),
+                          _buildTabButton(1, 'USG'),
+                          _buildTabButton(2, 'MRI'),
+                          _buildTabButton(3, 'X-Ray'),
+                          _buildTabButton(4, 'Others'),
+                          _buildTabButton(5, 'TOT'),
+                        ],
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    onHorizontalDragStart: (details) {
+                      _startDragX = details.localPosition.dx;
+                      _isSwiping = true;
+                    },
+                    onHorizontalDragUpdate: (details) {
+                      if (_isSwiping) {
+                        final delta = details.localPosition.dx - _startDragX;
+                        if (delta.abs() > 50) {
+                          if (delta > 0 && _currentTabIndex > 0) {
+                            _tabController.animateTo(_currentTabIndex - 1);
+                            _isSwiping = false;
+                          } else if (delta < 0 && _currentTabIndex < 5) {
+                            _tabController.animateTo(_currentTabIndex + 1);
+                            _isSwiping = false;
+                          }
+                        }
+                      }
+                    },
+                    onHorizontalDragEnd: (_) {
+                      _isSwiping = false;
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        children: [
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _primaryColor.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: _primaryColor.withOpacity(0.2),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 10,
+                                          height: 10,
+                                          decoration: BoxDecoration(
+                                            color: _graphLineColor1,
+                                            borderRadius: BorderRadius.circular(
+                                              2,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          'Count',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w600,
+                                            color: _primaryColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _accentColor.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: _accentColor.withOpacity(0.2),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 10,
+                                          height: 2,
+                                          color: _graphLineColor2,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Text(
+                                          'Amount',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 10,
+                                            fontWeight: FontWeight.w600,
+                                            color: _accentColor,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (_avgChartData.isNotEmpty &&
+                                      _getCurrentTabAvgAmount() > 0)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 8),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 4,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _avgLineColor.withOpacity(0.1),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          border: Border.all(
+                                            color: _avgLineColor.withOpacity(
+                                              0.2,
+                                            ),
+                                            width: 1,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 10,
+                                              height: 2,
+                                              color: _avgLineColor,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Text(
+                                              'AVG ${_formatAmountForDataLabel(_getCurrentTabAvgAmount())}',
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.w600,
+                                                color: _avgLineColor,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              Row(
+                                children: [
+                                  // Container(
+                                  //   padding: const EdgeInsets.symmetric(
+                                  //     horizontal: 8,
+                                  //     vertical: 4,
+                                  //   ),
+                                  //   decoration: BoxDecoration(
+                                  //     color: _primaryColor.withOpacity(0.1),
+                                  //     borderRadius: BorderRadius.circular(12),
+                                  //     border: Border.all(
+                                  //       color: _primaryColor.withOpacity(0.2),
+                                  //       width: 1,
+                                  //     ),
+                                  //   ),
+                                  //   child: Text(
+                                  //     'Last 10 Days',
+                                  //     style: GoogleFonts.poppins(
+                                  //       fontSize: 10,
+                                  //       fontWeight: FontWeight.w600,
+                                  //       color: _primaryColor,
+                                  //     ),
+                                  //   ),
+                                  // ),
+                                  // const SizedBox(width: 8),
+                                  InkWell(
+                                    onTap: () {
+                                      SystemChrome.setPreferredOrientations([
+                                        DeviceOrientation.landscapeLeft,
+                                        DeviceOrientation.landscapeRight,
+                                      ]).then((_) {
+                                        setState(() {
+                                          _showFullScreenGraph = true;
+                                        });
+                                        _fullScreenAnimationController
+                                            .forward();
+                                      });
+                                    },
+                                    borderRadius: BorderRadius.circular(30),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: _primaryColor.withOpacity(0.1),
+                                        borderRadius: BorderRadius.circular(30),
+                                        border: Border.all(
+                                          color: _primaryColor.withOpacity(0.2),
+                                        ),
+                                      ),
+                                      child: Icon(
+                                        Icons.fullscreen,
+                                        size: 20,
+                                        color: _primaryColor,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 16),
+                          AnimatedBuilder(
+                            animation: _graphAnimationController,
+                            builder: (context, child) {
+                              return Opacity(
+                                opacity: _graphAnimation.value.clamp(0.0, 1.0),
+                                child: SizedBox(
+                                  height: 250,
+                                  child: SfCartesianChart(
+                                    key: _chartKey,
+                                    plotAreaBorderWidth: 0,
+                                    margin: const EdgeInsets.only(
+                                      top: 10,
+                                      bottom: 30,
+                                      right: 20,
+                                      left: 20,
+                                    ),
+                                    primaryXAxis: NumericAxis(
+                                      minimum: _recentChartData.isNotEmpty
+                                          ? _recentChartData.first.day
+                                                .toDouble()
+                                          : 1,
+                                      maximum: _recentChartData.isNotEmpty
+                                          ? _recentChartData.last.day.toDouble()
+                                          : 10,
+                                      interval: 1,
+                                      majorGridLines: const MajorGridLines(
+                                        width: 0,
+                                      ),
+                                      axisLine: AxisLine(
+                                        width: 1,
+                                        color: _borderColor.withOpacity(0.5),
+                                      ),
+                                      majorTickLines: const MajorTickLines(
+                                        size: 0,
+                                      ),
+                                      labelStyle: GoogleFonts.poppins(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                        color: _textSecondary,
+                                      ),
+                                    ),
+                                    primaryYAxis: NumericAxis(
+                                      minimum: 0,
+                                      maximum: _calculateYAxisMax(
+                                        _recentChartData,
+                                      ),
+                                      interval: _calculateYAxisInterval(
+                                        _calculateYAxisMax(_recentChartData),
+                                      ),
+                                      majorGridLines: MajorGridLines(
+                                        color: _borderColor.withOpacity(0.3),
+                                        width: 1,
+                                        dashArray: [3, 3],
+                                      ),
+                                      axisLine: AxisLine(
+                                        width: 1,
+                                        color: _borderColor.withOpacity(0.5),
+                                      ),
+                                      majorTickLines: const MajorTickLines(
+                                        size: 0,
+                                      ),
+                                      labelStyle: GoogleFonts.poppins(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w600,
+                                        color: _textSecondary,
+                                      ),
+                                      labelFormat: '{value}',
+                                    ),
+                                    series: _getSelectedChartSeries(
+                                      _recentChartData,
+                                    ),
+                                    legend: Legend(isVisible: false),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  double _calculateYAxisInterval(double maxValue) {
+    // Calculate nice intervals based on the max value
+    if (maxValue <= 10) return 2;
+    if (maxValue <= 20) return 5;
+    if (maxValue <= 50) return 10;
+    if (maxValue <= 100) return 20;
+    if (maxValue <= 200) return 50;
+    if (maxValue <= 500) return 100;
+    if (maxValue <= 1000) return 200;
+    if (maxValue <= 2000) return 500;
+    if (maxValue <= 5000) return 1000;
+    if (maxValue <= 10000) return 2000;
+    return 5000;
+  }
+
+  Widget _buildTabButton(int index, String label) {
+    final bool isSelected = _currentTabIndex == index;
+
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: AnimatedBuilder(
+          animation: _tabAnimationController,
+          builder: (context, child) {
+            return Transform.scale(
+              scale: isSelected ? 1.0 + (_tabAnimation.value * 0.1) : 1.0,
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () {
+                    _tabController.animateTo(index);
+                    _tabAnimationController.reset();
+                    _tabAnimationController.forward();
+                  },
+                  borderRadius: BorderRadius.circular(12),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: isSelected ? _primaryColor : Colors.transparent,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isSelected ? _primaryColor : _borderColor,
+                        width: isSelected ? 2 : 1,
+                      ),
+                      boxShadow: isSelected
+                          ? [
+                              BoxShadow(
+                                color: _primaryColor.withOpacity(0.3),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ]
+                          : [],
+                    ),
+                    child: Center(
+                      child: Text(
+                        label,
+                        style: GoogleFonts.poppins(
+                          fontSize: 11,
+                          fontWeight: isSelected
+                              ? FontWeight.w700
+                              : FontWeight.w600,
+                          color: isSelected ? Colors.white : _textSecondary,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFullScreenGraph() {
+    if (_chartData.isEmpty) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(
+          child: Text(
+            'No data available',
+            style: GoogleFonts.poppins(fontSize: 16, color: _textPrimary),
+          ),
+        ),
+      );
+    }
+
+    return WillPopScope(
+      onWillPop: () async {
+        SystemChrome.setPreferredOrientations([
+          DeviceOrientation.portraitUp,
+        ]).then((_) {
+          _fullScreenAnimationController.reverse();
+          Future.delayed(const Duration(milliseconds: 300), () {
+            setState(() {
+              _showFullScreenGraph = false;
+              _chartKey = GlobalKey();
+            });
+          });
+        });
+        return false;
+      },
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: AnimatedBuilder(
+          animation: _fullScreenAnimationController,
+          builder: (context, child) {
+            return Opacity(
+              opacity: _fullScreenAnimation.value.clamp(0.0, 1.0),
+              child: Transform.scale(
+                scale: 0.8 + (_fullScreenAnimation.value * 0.2),
+                child: Column(
+                  children: [
+                    Container(
+                      height: 60,
+                      color: Colors.white,
+                      child: AppBar(
+                        backgroundColor: Colors.white,
+                        elevation: 1,
+                        toolbarHeight: 40,
+                        leading: IconButton(
+                          icon: Icon(
+                            Icons.close,
+                            color: _primaryColor,
+                            size: 20,
+                          ),
+                          onPressed: () {
+                            SystemChrome.setPreferredOrientations([
+                              DeviceOrientation.portraitUp,
+                            ]).then((_) {
+                              _fullScreenAnimationController.reverse();
+                              Future.delayed(
+                                const Duration(milliseconds: 300),
+                                () {
+                                  setState(() {
+                                    _showFullScreenGraph = false;
+                                    _chartKey = GlobalKey();
+                                  });
+                                },
+                              );
+                            });
+                          },
+                        ),
+                        title: Text(
+                          'FINANCIAL YEAR - ${selectedMonthName} $selectedYear',
+                          style: GoogleFonts.poppins(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: _textPrimary,
+                          ),
+                        ),
+                        centerTitle: true,
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      color: _surfaceColor,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _buildFullScreenTabButton(0, 'CT'),
+                          _buildFullScreenTabButton(1, 'USG'),
+                          _buildFullScreenTabButton(2, 'MRI'),
+                          _buildFullScreenTabButton(3, 'X-Ray'),
+                          _buildFullScreenTabButton(4, 'Others'),
+                          _buildFullScreenTabButton(5, 'TOT'),
+                        ],
+                      ),
+                    ),
+                    Expanded(
+                      child: GestureDetector(
+                        onHorizontalDragStart: (details) {
+                          _startDragX = details.localPosition.dx;
+                          _isSwiping = true;
+                        },
+                        onHorizontalDragUpdate: (details) {
+                          if (_isSwiping) {
+                            final delta =
+                                details.localPosition.dx - _startDragX;
+                            if (delta.abs() > 50) {
+                              if (delta > 0 && _currentTabIndex > 0) {
+                                _tabController.animateTo(_currentTabIndex - 1);
+                                _isSwiping = false;
+                              } else if (delta < 0 && _currentTabIndex < 5) {
+                                _tabController.animateTo(_currentTabIndex + 1);
+                                _isSwiping = false;
+                              }
+                            }
+                          }
+                        },
+                        onHorizontalDragEnd: (_) {
+                          _isSwiping = false;
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          child: Column(
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _graphLineColor1.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: _graphLineColor1.withOpacity(
+                                          0.3,
+                                        ),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 12,
+                                          height: 12,
+                                          decoration: BoxDecoration(
+                                            color: _graphLineColor1,
+                                            borderRadius: BorderRadius.circular(
+                                              2,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Count',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: _graphLineColor1,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: _graphLineColor2.withOpacity(0.1),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border: Border.all(
+                                        color: _graphLineColor2.withOpacity(
+                                          0.3,
+                                        ),
+                                        width: 1,
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        Container(
+                                          width: 12,
+                                          height: 2,
+                                          color: _graphLineColor2,
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Text(
+                                          'Amount',
+                                          style: GoogleFonts.poppins(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: _graphLineColor2,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (_avgChartData.isNotEmpty &&
+                                      _getCurrentTabAvgAmount() > 0)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 16),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _avgLineColor.withOpacity(0.1),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                          border: Border.all(
+                                            color: _avgLineColor.withOpacity(
+                                              0.3,
+                                            ),
+                                            width: 1,
+                                          ),
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 12,
+                                              height: 2,
+                                              color: _avgLineColor,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              'AVG ${_formatAmountForDataLabel(_getCurrentTabAvgAmount())}',
+                                              style: GoogleFonts.poppins(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                                color: _avgLineColor,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 20),
+                              Expanded(
+                                child: SfCartesianChart(
+                                  key: GlobalKey(),
+                                  plotAreaBorderWidth: 0,
+                                  margin: const EdgeInsets.only(
+                                    top: 10,
+                                    bottom: 20,
+                                    right: 20,
+                                    left: 20,
+                                  ),
+                                  primaryXAxis: NumericAxis(
+                                    minimum: 1,
+                                    maximum: _chartData.isNotEmpty
+                                        ? _chartData.last.day.toDouble()
+                                        : 31,
+                                    interval: 1,
+                                    majorGridLines: const MajorGridLines(
+                                      width: 0,
+                                    ),
+                                    axisLine: AxisLine(
+                                      width: 1,
+                                      color: _borderColor.withOpacity(0.5),
+                                    ),
+                                    majorTickLines: const MajorTickLines(
+                                      size: 0,
+                                    ),
+                                    labelStyle: GoogleFonts.poppins(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: _textPrimary,
+                                    ),
+                                  ),
+                                  primaryYAxis: NumericAxis(
+                                    minimum: 0,
+                                    maximum: _calculateYAxisMax(_chartData),
+                                    interval: _calculateYAxisInterval(
+                                      _calculateYAxisMax(_chartData),
+                                    ),
+                                    majorGridLines: MajorGridLines(
+                                      color: _borderColor.withOpacity(0.3),
+                                      width: 1,
+                                      dashArray: [3, 3],
+                                    ),
+                                    axisLine: AxisLine(
+                                      width: 1,
+                                      color: _borderColor.withOpacity(0.5),
+                                    ),
+                                    majorTickLines: const MajorTickLines(
+                                      size: 0,
+                                    ),
+                                    labelStyle: GoogleFonts.poppins(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: _textPrimary,
+                                    ),
+                                  ),
+                                  series: _getSelectedChartSeries(_chartData),
+                                  legend: Legend(isVisible: false),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFullScreenTabButton(int index, String label) {
+    final bool isSelected = _currentTabIndex == index;
+
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: () {
+              _tabController.animateTo(index);
+            },
+            borderRadius: BorderRadius.circular(12),
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              height: 48,
+              decoration: BoxDecoration(
+                color: isSelected ? _primaryColor : Colors.transparent,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: isSelected ? _primaryColor : _borderColor,
+                  width: isSelected ? 2 : 1,
+                ),
+                boxShadow: isSelected
+                    ? [
+                        BoxShadow(
+                          color: _primaryColor.withOpacity(0.3),
+                          blurRadius: 10,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : [],
+              ),
+              child: Center(
+                child: Text(
+                  label,
+                  style: GoogleFonts.poppins(
+                    fontSize: 12,
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                    color: isSelected ? Colors.white : _textSecondary,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionLoader(String message) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: _backgroundColor,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.1),
+            blurRadius: 15,
+            spreadRadius: 1,
+            offset: const Offset(0, 4),
+          ),
+        ],
+        border: Border.all(color: _borderColor, width: 1),
+      ),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                color: _primaryColor,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              style: GoogleFonts.poppins(fontSize: 12, color: _textSecondary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showFilterDialog(BuildContext context) {
     _tempSelectedLocation = selectedLocation;
     _tempSelectedYear = selectedYear;
     _tempSelectedMonth = selectedMonth;
     _tempSelectedMonthName = selectedMonthName;
 
-    // Create a list of dropdown keys to manage multiple dropdowns
     List<GlobalKey<ImprovedDropdownState>> dropdownKeys = [
       GlobalKey<ImprovedDropdownState>(),
       GlobalKey<ImprovedDropdownState>(),
@@ -856,7 +2287,6 @@ class _ImagingPageState extends State<ImagingPage> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Filter Header with Icon
                       Row(
                         children: [
                           Icon(
@@ -876,11 +2306,6 @@ class _ImagingPageState extends State<ImagingPage> {
                         ],
                       ),
                       const SizedBox(height: 20),
-
-                      // Location Selection
-                    
-
-                      // Month Selection
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -921,10 +2346,7 @@ class _ImagingPageState extends State<ImagingPage> {
                           ),
                         ],
                       ),
-                     
                       const SizedBox(height: 16),
-
-                      // Year Selection
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -947,8 +2369,7 @@ class _ImagingPageState extends State<ImagingPage> {
                           ),
                         ],
                       ),
-                       const SizedBox(height: 16),
-
+                      const SizedBox(height: 16),
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -972,10 +2393,7 @@ class _ImagingPageState extends State<ImagingPage> {
                           ),
                         ],
                       ),
-
                       const SizedBox(height: 24),
-
-                      // Buttons
                       Row(
                         children: [
                           Expanded(
@@ -1021,6 +2439,8 @@ class _ImagingPageState extends State<ImagingPage> {
                                   selectedYear = _tempSelectedYear;
                                   selectedMonth = _tempSelectedMonth;
                                   selectedMonthName = _tempSelectedMonthName;
+                                  _isLoadingGraph = true;
+                                  _chartKey = GlobalKey();
                                 });
 
                                 Navigator.of(context).pop();
@@ -1060,7 +2480,6 @@ class _ImagingPageState extends State<ImagingPage> {
     );
   }
 
-  // Helper method to get month abbreviation from month number
   String _getMonthAbbreviationFromNumber(String monthNumber) {
     try {
       final month = months.firstWhere(
@@ -1073,7 +2492,6 @@ class _ImagingPageState extends State<ImagingPage> {
     }
   }
 
-  // Handle modality cell tap with proper arguments
   void _onModalityTap(String modality, String date, BuildContext context) {
     print('Tapped on $modality for date $date');
 
@@ -1104,6 +2522,10 @@ class _ImagingPageState extends State<ImagingPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_showFullScreenGraph) {
+      return _buildFullScreenGraph();
+    }
+
     return WillPopScope(
       onWillPop: () async {
         if (_sessionExpired || _appTokenExpired) {
@@ -1231,43 +2653,140 @@ class _ImagingPageState extends State<ImagingPage> {
   }
 
   Widget _buildSessionExpiredUI() {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 50),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildReLoginImage(),
-            const SizedBox(height: 12),
-            Text(
-              "Your session has ended. Please sign in again to continue using the app.",
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
-            const SizedBox(height: 20),
-            RichText(
-              text: TextSpan(
-                style: GoogleFonts.poppins(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey,
-                ),
+    return WillPopScope(
+      onWillPop: () async {
+        return false;
+      },
+      child: Scaffold(
+        backgroundColor: _surfaceColor,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 50),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const TextSpan(
-                    text: "Automatically redirecting to login page in ",
-                  ),
-                  TextSpan(
-                    text: "$_countdown seconds..",
-                    style: const TextStyle(color: Colors.red),
+                  _buildReLoginImage(),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    margin: const EdgeInsets.symmetric(horizontal: 24),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.red.withOpacity(0.15),
+                          blurRadius: 15,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                      border: Border.all(
+                        color: Colors.red.withOpacity(0.2),
+                        width: 1,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.error_outline,
+                              size: 28,
+                              color: Colors.red.shade600,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              "Session Expired",
+                              style: GoogleFonts.poppins(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.red,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 15),
+                        Text(
+                          errorMessage,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.poppins(
+                            fontSize: 15,
+                            color: _textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.red.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Colors.red.withOpacity(0.3),
+                              width: 1,
+                            ),
+                          ),
+                          child: RichText(
+                            text: TextSpan(
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.red.shade700,
+                              ),
+                              children: [
+                                const TextSpan(text: "Redirecting in "),
+                                TextSpan(
+                                  text: "$_countdown seconds...",
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 25),
+                        ElevatedButton(
+                          onPressed: _navigateToLogin,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 32,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            elevation: 3,
+                            shadowColor: Colors.red.withOpacity(0.3),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.login, size: 20),
+                              const SizedBox(width: 10),
+                              Text(
+                                "Sign In Now",
+                                style: GoogleFonts.poppins(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1281,43 +2800,84 @@ class _ImagingPageState extends State<ImagingPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             _buildNoInternetImage(),
-            const SizedBox(height: 12),
-            Text(
-              "No internet connection",
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              "Please check your connection and try again",
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
-            ),
             const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: _fetchImagingData,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryColor,
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
-                ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                elevation: 2,
+            Container(
+              padding: const EdgeInsets.all(24),
+              margin: const EdgeInsets.symmetric(horizontal: 24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.grey.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 6),
+                  ),
+                ],
+                border: Border.all(color: _borderColor, width: 1),
               ),
-              child: Text(
-                "Retry",
-                style: GoogleFonts.poppins(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.wifi_off_rounded,
+                        size: 28,
+                        color: Colors.grey.shade600,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        "No Internet Connection",
+                        style: GoogleFonts.poppins(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: _textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+                  Text(
+                    "Please check your connection and try again",
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.poppins(
+                      fontSize: 15,
+                      color: _textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 25),
+                  ElevatedButton(
+                    onPressed: _fetchImagingData,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _primaryColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 32,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      elevation: 3,
+                      shadowColor: _primaryColor.withOpacity(0.3),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.refresh, size: 20),
+                        const SizedBox(width: 10),
+                        Text(
+                          "Retry Connection",
+                          style: GoogleFonts.poppins(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -1353,7 +2913,7 @@ class _ImagingPageState extends State<ImagingPage> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'Loading..',
+                  'Loading...',
                   style: GoogleFonts.poppins(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -1418,39 +2978,41 @@ class _ImagingPageState extends State<ImagingPage> {
 
   Widget _buildEmptyState() {
     return Center(
-      child: Container(
-        padding: const EdgeInsets.all(24),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.grey.withOpacity(0.1),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.inbox_outlined, size: 48, color: Colors.grey.shade400),
-            const SizedBox(height: 16),
-            Text(
-              'No imaging data available for selected period',
-              style: GoogleFonts.poppins(fontSize: 14, color: Colors.grey),
-            ),
-            const SizedBox(height: 20),
-            ElevatedButton(
-              onPressed: _fetchImagingData,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: _primaryColor,
-                foregroundColor: Colors.white,
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.inbox_outlined, size: 64, color: Colors.grey.shade400),
+          const SizedBox(height: 16),
+          Text(
+            'No imaging data available',
+            style: GoogleFonts.poppins(color: _textSecondary, fontSize: 14),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'for ${_getMonthAbbreviationFromNumber(selectedMonth)} $selectedYear',
+            style: GoogleFonts.poppins(color: _textTertiary, fontSize: 12),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 20),
+          ElevatedButton(
+            onPressed: _fetchImagingData,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _primaryColor,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
               ),
-              child: Text('Refresh', style: GoogleFonts.poppins(fontSize: 12)),
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             ),
-          ],
-        ),
+            child: Text(
+              'Refresh Data',
+              style: GoogleFonts.poppins(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1462,7 +3024,6 @@ class _ImagingPageState extends State<ImagingPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Header
             Container(
               padding: const EdgeInsets.all(16),
               margin: const EdgeInsets.all(12),
@@ -1481,7 +3042,6 @@ class _ImagingPageState extends State<ImagingPage> {
                       color: _headerTextColor,
                     ),
                   ),
-                  // Clickable Location Button
                   GestureDetector(
                     onTap: () => _showFilterDialog(context),
                     child: Container(
@@ -1517,8 +3077,6 @@ class _ImagingPageState extends State<ImagingPage> {
                 ],
               ),
             ),
-
-            // Note
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16.0),
               child: Text(
@@ -1532,8 +3090,6 @@ class _ImagingPageState extends State<ImagingPage> {
               ),
             ),
             const SizedBox(height: 8),
-
-            // Table
             Expanded(
               child: Container(
                 margin: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -1557,12 +3113,10 @@ class _ImagingPageState extends State<ImagingPage> {
   Widget _buildHorizontalTable() {
     final double dateColumnWidth = 90.0;
     final double modalityColumnWidth = 160.0;
-    final double totalWidth = dateColumnWidth + (modalityColumnWidth * 6);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Fixed Date Column
         Container(
           width: dateColumnWidth,
           decoration: BoxDecoration(
@@ -1570,11 +3124,9 @@ class _ImagingPageState extends State<ImagingPage> {
           ),
           child: _buildHorizontalDateColumn(dateColumnWidth),
         ),
-        // Scrollable Modality Columns
         Expanded(
           child: Column(
             children: [
-              // Fixed Header Row with horizontal scrolling
               Container(
                 height: 60,
                 decoration: BoxDecoration(
@@ -1587,12 +3139,11 @@ class _ImagingPageState extends State<ImagingPage> {
                   controller: _horizontalHeaderScrollController,
                   scrollDirection: Axis.horizontal,
                   child: SizedBox(
-                    width: totalWidth - dateColumnWidth,
+                    width: modalityColumnWidth * 6,
                     child: _buildHorizontalModalityHeaders(modalityColumnWidth),
                   ),
                 ),
               ),
-              // Scrollable Data Rows
               Expanded(
                 child: SingleChildScrollView(
                   controller: _dataScrollController,
@@ -1600,7 +3151,7 @@ class _ImagingPageState extends State<ImagingPage> {
                     controller: _horizontalDataScrollController,
                     scrollDirection: Axis.horizontal,
                     child: SizedBox(
-                      width: totalWidth - dateColumnWidth,
+                      width: modalityColumnWidth * 6,
                       child: _buildHorizontalModalityContent(
                         modalityColumnWidth,
                       ),
@@ -1618,7 +3169,6 @@ class _ImagingPageState extends State<ImagingPage> {
   Widget _buildHorizontalDateColumn(double dateColumnWidth) {
     return Column(
       children: [
-        // Date Header
         Container(
           height: 60,
           width: dateColumnWidth,
@@ -1639,7 +3189,6 @@ class _ImagingPageState extends State<ImagingPage> {
             ),
           ),
         ),
-        // Date Data Rows
         Expanded(
           child: SingleChildScrollView(
             controller: _dateScrollController,
@@ -1650,8 +3199,6 @@ class _ImagingPageState extends State<ImagingPage> {
                 final isSummaryRow = data.isSummary;
                 final bool isEvenRow = index % 2 == 0;
                 final backgroundColor = isEvenRow ? _rowEven : _rowOdd;
-
-                // Determine text color: day rows -> black, summary rows -> primary color
                 final textColor = isSummaryRow
                     ? _summaryText
                     : (_isDayRow(data.repDate) ? _textPrimary : _textPrimary);
@@ -1692,17 +3239,11 @@ class _ImagingPageState extends State<ImagingPage> {
   Widget _buildHorizontalModalityHeaders(double modalityColumnWidth) {
     return Row(
       children: [
-        // CT Header
         _buildHorizontalModalityHeader('CT', modalityColumnWidth),
-        // USG Header
         _buildHorizontalModalityHeader('USG', modalityColumnWidth),
-        // MRI Header
         _buildHorizontalModalityHeader('MRI', modalityColumnWidth),
-        // X-Ray Header
         _buildHorizontalModalityHeader('X-RAY', modalityColumnWidth),
-        // Others Header
         _buildHorizontalModalityHeader('OTHERS', modalityColumnWidth),
-        // Total Header
         Container(
           width: modalityColumnWidth,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
@@ -1802,8 +3343,6 @@ class _ImagingPageState extends State<ImagingPage> {
         final backgroundColor = isEvenRow ? _rowEven : _rowOdd;
         final bool isClickable =
             !isSummaryRow && data.repDate != "TOT" && data.repDate != "AVG";
-
-        // determine text color for this row's cells
         final cellTextColor = isSummaryRow
             ? _summaryText
             : (_isDayRow(data.repDate) ? _textPrimary : _textPrimary);
@@ -1816,7 +3355,6 @@ class _ImagingPageState extends State<ImagingPage> {
           ),
           child: Row(
             children: [
-              // CT Data
               _buildHorizontalModalityCell(
                 data.ctCount,
                 data.ctAmount,
@@ -1827,7 +3365,6 @@ class _ImagingPageState extends State<ImagingPage> {
                     : null,
                 cellTextColor,
               ),
-              // USG Data
               _buildHorizontalModalityCell(
                 data.usgCount,
                 data.usgAmount,
@@ -1838,7 +3375,6 @@ class _ImagingPageState extends State<ImagingPage> {
                     : null,
                 cellTextColor,
               ),
-              // MRI Data
               _buildHorizontalModalityCell(
                 data.mriCount,
                 data.mriAmount,
@@ -1849,7 +3385,6 @@ class _ImagingPageState extends State<ImagingPage> {
                     : null,
                 cellTextColor,
               ),
-              // X-Ray Data
               _buildHorizontalModalityCell(
                 data.xrayCount,
                 data.xrayAmount,
@@ -1860,7 +3395,6 @@ class _ImagingPageState extends State<ImagingPage> {
                     : null,
                 cellTextColor,
               ),
-              // Others Data
               _buildHorizontalModalityCell(
                 data.othersCount,
                 data.othersAmount,
@@ -1871,7 +3405,6 @@ class _ImagingPageState extends State<ImagingPage> {
                     : null,
                 cellTextColor,
               ),
-              // Total Data
               _buildHorizontalModalityCell(
                 data.totalCount,
                 data.totalAmount,
@@ -1905,7 +3438,6 @@ class _ImagingPageState extends State<ImagingPage> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.spaceAround,
           children: [
-            // CNT column
             GestureDetector(
               onTap: onTap,
               child: Container(
@@ -1926,7 +3458,6 @@ class _ImagingPageState extends State<ImagingPage> {
                 ),
               ),
             ),
-            // AMT column
             Container(
               width: width * 0.6,
               padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1947,150 +3478,151 @@ class _ImagingPageState extends State<ImagingPage> {
   }
 
   Widget _buildModernVerticalView() {
-    return Column(
-      children: [
-        // Header Card
-        Container(
-          margin: const EdgeInsets.all(16),
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: _headerBackground,
-            borderRadius: BorderRadius.circular(12),
-            boxShadow: [
-              BoxShadow(
-                color: _primaryColor.withOpacity(0.15),
-                blurRadius: 12,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                '$selectedMonthName - $selectedYear',
-                style: GoogleFonts.poppins(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w700,
-                  color: Colors.white,
+    return SingleChildScrollView(
+      physics: const BouncingScrollPhysics(),
+      child: Column(
+        children: [
+          Container(
+                margin: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: _headerBackground,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: _primaryColor.withOpacity(0.15),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
                 ),
-              ),
-              // Clickable Location Button
-              GestureDetector(
-                onTap: () => _showFilterDialog(context),
-                child: Container(
-                  constraints: BoxConstraints(
-                    maxWidth: MediaQuery.of(context).size.width * 0.35,
-                  ),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          selectedLocation,
-                          overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.poppins(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.arrow_drop_down,
-                        size: 16,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '$selectedMonthName - $selectedYear',
+                      style: GoogleFonts.poppins(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w700,
                         color: Colors.white,
                       ),
-                    ],
-                  ),
+                    ),
+                    GestureDetector(
+                      onTap: () => _showFilterDialog(context),
+                      child: Container(
+                        constraints: BoxConstraints(
+                          maxWidth: MediaQuery.of(context).size.width * 0.35,
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.15),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                selectedLocation,
+                                overflow: TextOverflow.ellipsis,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.arrow_drop_down,
+                              size: 16,
+                              color: Colors.white,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
+              )
+              .animate(delay: 100.ms)
+              .fadeIn(duration: 300.ms)
+              .slideY(begin: 0.1, duration: 300.ms),
+          _buildGraphSection()
+              .animate(delay: 200.ms)
+              .fadeIn(duration: 400.ms)
+              .slideY(begin: 0.1, duration: 400.ms),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8),
+            child: Text(
+              '*MHC investigations excluded',
+              style: GoogleFonts.poppins(
+                fontSize: 14,
+                color: Colors.red.shade900,
+                fontWeight: FontWeight.w900,
+                fontStyle: FontStyle.italic,
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 8),
-        // Note
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16.0),
-          child: Text(
-            '*MHC investigations excluded',
-            style: GoogleFonts.poppins(
-              fontSize: 14,
-              color: Colors.red.shade900,
-              fontWeight: FontWeight.w900,
-              fontStyle: FontStyle.italic,
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Expanded(
-          child: Container(
-            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            decoration: BoxDecoration(
-              color: _backgroundColor,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
-                  blurRadius: 8,
-                  offset: const Offset(0, 2),
+          Container(
+                margin: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.05),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-            child: ImagingStyleTable(
-              imagingData: imagingData,
-              selectedYear: selectedYear,
-              selectedLocation: selectedLocation,
-              currentMonthName: selectedMonthName,
-              isHorizontalView: false,
-              dateScrollController: _dateScrollController,
-              dataScrollController: _dataScrollController,
-              onModalityTap: _onModalityTap,
-              primaryColor: _primaryColor,
-              borderColor: _borderColor,
-              rowBackgroundEven: _rowEven,
-              rowBackgroundOdd: _rowOdd,
-              summaryBackgroundColor: _summaryBackground,
-              tableHeaderBackground: _tableHeaderBg,
-              clickableCellColor: _clickableCellColor,
-              summaryText: _summaryText,
-              textPrimary: _textPrimary,
-              textSecondary: _textSecondary,
-            ),
-          ),
-        ),
-      ],
+                child: ImagingStyleTable(
+                  imagingData: imagingData,
+                  selectedYear: selectedYear,
+                  selectedLocation: selectedLocation,
+                  currentMonthName: selectedMonthName,
+                  isHorizontalView: false,
+                  dateScrollController: _dateScrollController,
+                  dataScrollController: _dataScrollController,
+                  onModalityTap: _onModalityTap,
+                  primaryColor: _primaryColor,
+                  borderColor: _borderColor,
+                  rowBackgroundEven: _rowEven,
+                  rowBackgroundOdd: _rowOdd,
+                  summaryBackgroundColor: _summaryBackground,
+                  tableHeaderBackground: _tableHeaderBg,
+                  clickableCellColor: _clickableCellColor,
+                  summaryText: _summaryText,
+                  textPrimary: _textPrimary,
+                  textSecondary: _textSecondary,
+                ),
+              )
+              .animate(delay: 300.ms)
+              .fadeIn(duration: 500.ms)
+              .slideY(begin: 0.1, duration: 500.ms),
+          const SizedBox(height: 20),
+        ],
+      ),
     );
   }
 
-  // Image methods
   Widget _buildReLoginImage() {
     return SizedBox(
       height: MediaQuery.of(context).size.height * 0.35,
       width: MediaQuery.of(context).size.width,
-      child: Image.asset("assets/images/re-login.jpg"),
+      child: Image.asset("assets/images/re-login.jpg", fit: BoxFit.contain),
     );
   }
 
   Widget _buildNoInternetImage() {
-    return Center(
-      child: SizedBox(
-        child: Image.asset(
-          "assets/images/no-internet.jpg",
-          height: 200,
-          width: 200,
-          fit: BoxFit.contain,
-        ),
-      ),
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.35,
+      width: MediaQuery.of(context).size.width,
+      child: Image.asset("assets/images/no-internet.jpg", fit: BoxFit.contain),
     );
   }
 }
@@ -2137,7 +3669,6 @@ class ImagingStyleTable extends StatelessWidget {
     this.textSecondary = Colors.grey,
   });
 
-  // local helper: detect day rows like "1", "2", ...
   bool _isDayRow(String repDate) {
     return RegExp(r'^\d{1,2}$').hasMatch(repDate);
   }
@@ -2146,46 +3677,45 @@ class ImagingStyleTable extends StatelessWidget {
   Widget build(BuildContext context) {
     final double dateColumnWidth = 80.0;
     final double modalityColumnWidth = 140.0;
-    final double totalWidth = dateColumnWidth + (modalityColumnWidth * 6);
+    final double tableHeight = imagingData.length * 46.0 + 52.0;
 
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Fixed Date Column
-        Container(
-          decoration: BoxDecoration(
-            border: Border(right: BorderSide(color: borderColor, width: 1)),
+    return SizedBox(
+      height: tableHeight,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              border: Border(right: BorderSide(color: borderColor, width: 1)),
+            ),
+            child: _buildDateColumn(dateColumnWidth),
           ),
-          child: _buildDateColumn(dateColumnWidth),
-        ),
-        // Scrollable Modality Columns
-        Expanded(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            physics: const BouncingScrollPhysics(),
-            child: SizedBox(
-              width: totalWidth - dateColumnWidth,
-              child: Column(
-                children: [
-                  // Header
-                  Container(
-                    height: 52,
-                    decoration: BoxDecoration(
-                      color: tableHeaderBackground,
-                      borderRadius: const BorderRadius.only(
-                        topRight: Radius.circular(12),
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: SizedBox(
+                width: modalityColumnWidth * 6,
+                child: Column(
+                  children: [
+                    Container(
+                      height: 52,
+                      decoration: BoxDecoration(
+                        color: tableHeaderBackground,
+                        borderRadius: const BorderRadius.only(
+                          topRight: Radius.circular(12),
+                        ),
                       ),
+                      child: _buildModalityHeaders(modalityColumnWidth),
                     ),
-                    child: _buildModalityHeaders(modalityColumnWidth),
-                  ),
-                  // Data Rows
-                  _buildModalityDataRows(modalityColumnWidth, context),
-                ],
+                    _buildModalityDataRows(modalityColumnWidth, context),
+                  ],
+                ),
               ),
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -2194,7 +3724,6 @@ class ImagingStyleTable extends StatelessWidget {
       width: dateColumnWidth,
       child: Column(
         children: [
-          // Date Header
           Container(
             width: dateColumnWidth,
             height: 52,
@@ -2218,8 +3747,8 @@ class ImagingStyleTable extends StatelessWidget {
               ),
             ),
           ),
-          // Date Data Rows
-          Expanded(
+          SizedBox(
+            height: imagingData.length * 46.0,
             child: SingleChildScrollView(
               controller: dateScrollController,
               child: Column(
@@ -2231,7 +3760,6 @@ class ImagingStyleTable extends StatelessWidget {
                   final Color backgroundColor = isEvenRow
                       ? rowBackgroundEven
                       : rowBackgroundOdd;
-
                   final Color textColor = isSummary
                       ? summaryText
                       : (_isDayRow(data.repDate) ? textPrimary : textPrimary);
@@ -2362,7 +3890,8 @@ class ImagingStyleTable extends StatelessWidget {
     double modalityColumnWidth,
     BuildContext context,
   ) {
-    return Expanded(
+    return SizedBox(
+      height: imagingData.length * 46.0,
       child: SingleChildScrollView(
         controller: dataScrollController,
         child: Column(
@@ -2376,7 +3905,6 @@ class ImagingStyleTable extends StatelessWidget {
                 : rowBackgroundOdd;
             final bool isClickable =
                 !isSummary && data.repDate != "TOT" && data.repDate != "AVG";
-
             final Color cellTextColor = isSummary
                 ? summaryText
                 : (_isDayRow(data.repDate) ? textPrimary : textPrimary);
@@ -2482,7 +4010,6 @@ class ImagingStyleTable extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceAround,
         children: [
-          // CNT column - clickable
           GestureDetector(
             onTap: onTap,
             child: Container(
@@ -2503,7 +4030,6 @@ class ImagingStyleTable extends StatelessWidget {
               ),
             ),
           ),
-          // AMT column - not clickable
           Container(
             width: width * 0.6,
             padding: const EdgeInsets.symmetric(vertical: 4),
@@ -2523,318 +4049,72 @@ class ImagingStyleTable extends StatelessWidget {
   }
 }
 
-// ====================== ANIMATED FANCY DROPDOWN ======================
-class AnimatedFancyDropdown extends StatefulWidget {
-  final String? selectedValue;
-  final List<String> items;
-  final Function(String) onChanged;
-  final String? errorText;
-  final bool isExpanded;
-  final VoidCallback onExpand;
-  final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
-  final double maxDropdownHeight;
+class ImagingData {
+  final String repDate;
+  final String ctCount;
+  final String ctAmount;
+  final String usgCount;
+  final String usgAmount;
+  final String mriCount;
+  final String mriAmount;
+  final String xrayCount;
+  final String xrayAmount;
+  final String othersCount;
+  final String othersAmount;
+  final String totalCount;
+  final String totalAmount;
+  final bool isSummary;
 
-  const AnimatedFancyDropdown({
-    super.key,
-    required this.selectedValue,
-    required this.items,
-    required this.onChanged,
-    required this.isExpanded,
-    required this.onExpand,
-    this.errorText,
-    this.otherDropdownKeys = const [],
-    this.maxDropdownHeight = 150,
+  const ImagingData({
+    required this.repDate,
+    required this.ctCount,
+    required this.ctAmount,
+    required this.usgCount,
+    required this.usgAmount,
+    required this.mriCount,
+    required this.mriAmount,
+    required this.xrayCount,
+    required this.xrayAmount,
+    required this.othersCount,
+    required this.othersAmount,
+    required this.totalCount,
+    required this.totalAmount,
+    this.isSummary = false,
   });
-
-  @override
-  State<AnimatedFancyDropdown> createState() => _AnimatedFancyDropdownState();
 }
 
-class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _expandAnimation;
-  late Animation<double> _opacityAnimation;
+class ImagingChartData {
+  final int day;
+  final int ctCount;
+  final double ctAmount;
+  final int usgCount;
+  final double usgAmount;
+  final int mriCount;
+  final double mriAmount;
+  final int xrayCount;
+  final double xrayAmount;
+  final int othersCount;
+  final double othersAmount;
+  final int totalCount;
+  final double totalAmount;
 
-  String? _selected;
-  bool _isExpanded = false;
-  OverlayEntry? _overlayEntry;
-  final LayerLink _layerLink = LayerLink();
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = widget.selectedValue;
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 250),
-    );
-
-    _expandAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
-      ),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selectedValue != oldWidget.selectedValue) {
-      _selected = widget.selectedValue;
-    }
-  }
-
-  void _handleTap() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-      if (_isExpanded) {
-        _showOverlay();
-        _controller.forward();
-        widget.onExpand();
-        for (var key in widget.otherDropdownKeys) {
-          key.currentState?.collapse();
-        }
-      } else {
-        _removeOverlay();
-        _controller.reverse();
-      }
-    });
-  }
-
-  void _showOverlay() {
-    final overlay = Overlay.of(context);
-    final renderBox = context.findRenderObject() as RenderBox;
-    final size = renderBox.size;
-    final offset = renderBox.localToGlobal(Offset.zero);
-
-    _overlayEntry = OverlayEntry(
-      builder: (context) => GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () => collapse(),
-        child: Container(
-          color: Colors.transparent,
-          width: MediaQuery.of(context).size.width,
-          height: MediaQuery.of(context).size.height,
-          child: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                child: CompositedTransformFollower(
-                  link: _layerLink,
-                  showWhenUnlinked: false,
-                  offset: Offset(0, size.height + 3),
-                  child: Material(
-                    elevation: 6,
-                    borderRadius: BorderRadius.circular(12),
-                    child: _buildDropdownItems(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    overlay.insert(_overlayEntry!);
-  }
-
-  void _removeOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
-
-  void collapse() {
-    if (_isExpanded) {
-      setState(() {
-        _isExpanded = false;
-        _removeOverlay();
-        _controller.reverse();
-      });
-    }
-  }
-
-  void _select(String val) {
-    setState(() {
-      _selected = val;
-      _isExpanded = false;
-      _removeOverlay();
-      _controller.reverse();
-    });
-    widget.onChanged(val);
-  }
-
-  @override
-  void dispose() {
-    _removeOverlay();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _buildDropdownItems() {
-    final itemHeight = 32.0;
-    final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
-    final visibleItems = widget.items.length > maxVisibleItems
-        ? maxVisibleItems
-        : widget.items.length;
-    final dropdownHeight = visibleItems * itemHeight;
-
-    return GestureDetector(
-      onTap: () {},
-      child: SizeTransition(
-        sizeFactor: _expandAnimation,
-        axisAlignment: -1.0,
-        child: FadeTransition(
-          opacity: _opacityAnimation,
-          child: Container(
-            width: MediaQuery.of(context).size.width * 0.7,
-            height: dropdownHeight,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black12,
-                  blurRadius: 6,
-                  offset: Offset(0, 3),
-                ),
-              ],
-            ),
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: true),
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  children: widget.items.map((item) {
-                    final isSelected = item == _selected;
-                    return Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => _select(item),
-                        child: Container(
-                          height: itemHeight,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item,
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 12,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: isSelected
-                                        ? Colors.deepPurple
-                                        : Colors.black87,
-                                  ),
-                                ),
-                              ),
-                              if (isSelected)
-                                Icon(
-                                  Icons.check,
-                                  size: 14,
-                                  color: Colors.deepPurple,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasValue = _selected != null && _selected!.isNotEmpty;
-
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: _handleTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
-                  width: _isExpanded ? 1.2 : 1,
-                ),
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
-                    blurRadius: 6,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selected ?? 'Select...',
-                      style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: hasValue ? Colors.black : Colors.grey,
-                      ),
-                    ),
-                  ),
-                  AnimatedRotation(
-                    duration: const Duration(milliseconds: 250),
-                    turns: _isExpanded ? 0.5 : 0,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 18,
-                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (widget.errorText != null) ...[
-            const SizedBox(height: 3),
-            Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: Text(
-                widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  const ImagingChartData({
+    required this.day,
+    required this.ctCount,
+    required this.ctAmount,
+    required this.usgCount,
+    required this.usgAmount,
+    required this.mriCount,
+    required this.mriAmount,
+    required this.xrayCount,
+    required this.xrayAmount,
+    required this.othersCount,
+    required this.othersAmount,
+    required this.totalCount,
+    required this.totalAmount,
+  });
 }
 
-// ====================== IMPROVED DROPDOWN WIDGET ======================
 class ImprovedDropdown extends StatefulWidget {
   final String? selectedValue;
   final List<String> items;
@@ -2859,10 +4139,11 @@ class ImprovedDropdownState extends State<ImprovedDropdown> {
   final GlobalKey _buttonKey = GlobalKey();
   final ScrollController _scrollController = ScrollController();
 
+  bool get isExpanded => _isExpanded;
+
   @override
   void initState() {
     super.initState();
-    // Add this dropdown to the list of other dropdowns
     widget.otherDropdownKeys.add(GlobalKey<ImprovedDropdownState>());
   }
 
@@ -2879,9 +4160,10 @@ class ImprovedDropdownState extends State<ImprovedDropdown> {
       _isExpanded = !_isExpanded;
       if (_isExpanded) {
         _showOverlay();
-        // Close all other dropdowns
         for (var key in widget.otherDropdownKeys) {
-          if (key.currentState != null && key != widget.key) {
+          if (key.currentState != null &&
+              key.currentState!.isExpanded &&
+              key != widget.key) {
             key.currentState!._closeDropdown();
           }
         }
@@ -3063,38 +4345,4 @@ class ImprovedDropdownState extends State<ImprovedDropdown> {
       ),
     );
   }
-}
-
-class ImagingData {
-  final String repDate;
-  final String ctCount;
-  final String ctAmount;
-  final String usgCount;
-  final String usgAmount;
-  final String mriCount;
-  final String mriAmount;
-  final String xrayCount;
-  final String xrayAmount;
-  final String othersCount;
-  final String othersAmount;
-  final String totalCount;
-  final String totalAmount;
-  final bool isSummary;
-
-  const ImagingData({
-    required this.repDate,
-    required this.ctCount,
-    required this.ctAmount,
-    required this.usgCount,
-    required this.usgAmount,
-    required this.mriCount,
-    required this.mriAmount,
-    required this.xrayCount,
-    required this.xrayAmount,
-    required this.othersCount,
-    required this.othersAmount,
-    required this.totalCount,
-    required this.totalAmount,
-    this.isSummary = false,
-  });
 }

@@ -91,6 +91,13 @@ class _SchedulePageState extends State<SchedulePage>
     "Siruseri": "900900",
   };
 
+  // Add this to prevent multiple simultaneous API calls
+  bool _isFetching = false;
+
+  // Add this to cache expensive calculations
+  final Map<String, int> _statusCountCache = {};
+  final Map<String, int> _modeCountCache = {};
+
   @override
   void initState() {
     super.initState();
@@ -99,9 +106,6 @@ class _SchedulePageState extends State<SchedulePage>
     _selectedDate = now;
     _dateController.text = _formatDate(_selectedDate!);
     _searchController.addListener(_onSearchChanged);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _searchFocusNode.unfocus();
-    });
 
     // Initialize connectivity check
     _initConnectivity();
@@ -135,6 +139,7 @@ class _SchedulePageState extends State<SchedulePage>
     _dateController.dispose();
     _searchController.dispose();
     _searchFocusNode.dispose();
+    _horizontalController.dispose();
     super.dispose();
   }
 
@@ -192,11 +197,12 @@ class _SchedulePageState extends State<SchedulePage>
     if (!mounted) return;
 
     final query = _searchController.text.toLowerCase();
-    setState(() {
-      // On initial load, filter out Leave and Cancelled consultants
-      List<dynamic> consultantsToFilter = _consultants;
 
-      _filteredConsultants = consultantsToFilter.where((c) {
+    // Debounce filter application to prevent excessive rebuilds
+    Future.microtask(() {
+      if (!mounted) return;
+
+      final filtered = _consultants.where((c) {
         final name = (c['ConsultantName'] ?? '').toString().toLowerCase();
         final speciality = (c['Specializations'] ?? '')
             .toString()
@@ -256,18 +262,26 @@ class _SchedulePageState extends State<SchedulePage>
 
         return matchesSearch && matchesStatus && matchesMode;
       }).toList();
+
+      if (mounted) {
+        setState(() {
+          _filteredConsultants = filtered;
+        });
+      }
     });
   }
 
   // Get filtered consultants based on specific filter criteria
-  List<dynamic> _getFilteredConsultantsForStatus(Set<FilterType> statusFilters, FilterType modeFilter, String searchQuery) {
+  List<dynamic> _getFilteredConsultantsForStatus(
+    Set<FilterType> statusFilters,
+    FilterType modeFilter,
+    String searchQuery,
+  ) {
     final query = searchQuery.toLowerCase();
-    
+
     return _consultants.where((c) {
       final name = (c['ConsultantName'] ?? '').toString().toLowerCase();
-      final speciality = (c['Specializations'] ?? '')
-          .toString()
-          .toLowerCase();
+      final speciality = (c['Specializations'] ?? '').toString().toLowerCase();
       final rawStatus = (c['ConsultationStatus'] ?? '')
           .toString()
           .toLowerCase();
@@ -335,219 +349,139 @@ class _SchedulePageState extends State<SchedulePage>
 
   // -------------------- API --------------------
   Future<void> _fetchData() async {
-    // First, check the current connectivity status
-    final connectivityResult = await _connectivity.checkConnectivity();
-    final currentlyConnected =
-        connectivityResult.isNotEmpty &&
-        connectivityResult.any((result) => result != ConnectivityResult.none);
+    // Prevent multiple simultaneous API calls
+    if (_isFetching) return;
 
-    // Update our connection state with mounted check
-    if (mounted) {
-      setState(() {
-        _isConnected = currentlyConnected;
-      });
-    }
+    _isFetching = true;
 
-    // Don't try to fetch data if there's no internet connection
-    if (!_isConnected && mounted) {
-      setState(() {
-        _isLoading = false;
-        _apiResponse = 'No internet connection.';
-      });
-      return;
-    }
+    try {
+      // First, check the current connectivity status
+      final connectivityResult = await _connectivity.checkConnectivity();
+      final currentlyConnected =
+          connectivityResult.isNotEmpty &&
+          connectivityResult.any((result) => result != ConnectivityResult.none);
 
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('isLoggedIn', true);
-    await prefs.setString('loginId', widget.loginId);
-    await prefs.setInt('firstId', widget.loginDatas['LoginId']);
-    await prefs.setString('loginData', jsonEncode(widget.loginDatas));
+      // Update our connection state with mounted check
+      if (mounted) {
+        setState(() {
+          _isConnected = currentlyConnected;
+        });
+      }
 
-    if (mounted) {
-      setState(() {
-        _isLoading = true;
-        _sessionExpired = false;
-        _appTokenExpired = false; // Reset app token expired state
-      });
-    }
+      // Don't try to fetch data if there's no internet connection
+      if (!_isConnected && mounted) {
+        setState(() {
+          _isLoading = false;
+          _apiResponse = 'No internet connection.';
+        });
+        return;
+      }
 
-    if (_selectedDate != null) {
-      final locationId =
-          branchLocationMap[selectedBranchValue.trim()] ?? "300300";
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('isLoggedIn', true);
+      await prefs.setString('loginId', widget.loginId);
+      await prefs.setInt('firstId', widget.loginDatas['LoginId']);
+      await prefs.setString('loginData', jsonEncode(widget.loginDatas));
 
-      final queryParams = {
-        "fdate": _formatDate(_selectedDate!),
-        "tdate": _formatDate(_selectedDate!),
-        "locationid": locationId,
-      };
-      print("666666666666666666666666666${queryParams}");
+      if (mounted) {
+        setState(() {
+          _isLoading = true;
+          _sessionExpired = false;
+          _appTokenExpired = false; // Reset app token expired state
+        });
+      }
 
-      final apiUrl = Uri(
-        scheme: "http",
-        host: "111.93.118.27",
-        port: 80,
-        path: "KmhInternalsApi/aircare/v1/consultant/schedule/v2",
-        queryParameters: queryParams,
-      );
+      if (_selectedDate != null) {
+        final locationId =
+            branchLocationMap[selectedBranchValue.trim()] ?? "300300";
 
-      try {
-        final AppAuthToken = AppConstants.appAuthToken;
-        final AuthToken = widget.loginDatas['UserAuthToken'] ?? '';
-        final registeredBy = widget.loginDatas['LoginId']?.toString() ?? '';
+        final queryParams = {
+          "fdate": _formatDate(_selectedDate!),
+          "tdate": _formatDate(_selectedDate!),
+          "locationid": locationId,
+        };
 
-        final client = HttpClient();
-        final request = await client.openUrl('GET', apiUrl);
-        request.headers.add(
-          'AppAuthToken',
-          AppAuthToken,
-          preserveHeaderCase: true,
-        );
-        request.headers.add('AuthToken', AuthToken, preserveHeaderCase: true);
-        request.headers.add(
-          'registeredBy',
-          registeredBy,
-          preserveHeaderCase: true,
+        final apiUrl = Uri(
+          scheme: "http",
+          host: "111.93.118.27",
+          port: 80,
+          path: "KmhInternalsApi/aircare/v1/consultant/schedule/v2",
+          queryParameters: queryParams,
         );
 
-        final response = await request.close();
+        try {
+          final AppAuthToken = AppConstants.appAuthToken;
+          final AuthToken = widget.loginDatas['UserAuthToken'] ?? '';
+          final registeredBy = widget.loginDatas['LoginId']?.toString() ?? '';
 
-        if (response.statusCode == 200) {
-          final responseBody = await response.transform(utf8.decoder).join();
-          final jsonData = json.decode(responseBody);
+          final client = HttpClient();
+          final request = await client.openUrl('GET', apiUrl);
+          request.headers.add(
+            'AppAuthToken',
+            AppAuthToken,
+            preserveHeaderCase: true,
+          );
+          request.headers.add('AuthToken', AuthToken, preserveHeaderCase: true);
+          request.headers.add(
+            'registeredBy',
+            registeredBy,
+            preserveHeaderCase: true,
+          );
 
-          if (mounted) {
-            setState(() {
-              _consultants.clear();
-              _filteredConsultants.clear();
-              _sessionExpired = false;
-              _appTokenExpired = false;
+          final response = await request.close();
 
-              if (jsonData is List && jsonData.isNotEmpty) {
-                _consultants = jsonData.map((consultant) {
-                  final opSlotTime = consultant['OPSlotTime']?.toString();
-                  final aopSlotTime = consultant['AOPSlotTime']?.toString();
-
-                  if (opSlotTime != null &&
-                      aopSlotTime != null &&
-                      opSlotTime != aopSlotTime) {
-                    consultant['ConsultationStatus'] = 'Deferred';
-                  }
-                  if (consultant['ConsultationStatusCode'] == 5 &&
-                      opSlotTime != aopSlotTime) {
-                    consultant['ConsultationStatus'] = 'Leave';
-                  }
-                  if (consultant['ConsultationStatusCode'] == -1 &&
-                      opSlotTime != aopSlotTime) {
-                    consultant['ConsultationStatus'] = 'Cancelled';
-                  }
-
-                  return consultant;
-                }).toList();
-
-                _applyFilter();
-                _apiResponse = '';
-                _apiMessageShown = false;
-              } else if (jsonData is Map && jsonData['Message'] != null) {
-                if (!_apiMessageShown) {
-                  _apiResponse = jsonData['Message'].toString();
-                  _apiMessageShown = true;
-                }
-              } else {
-                if (!_apiMessageShown) {
-                  _apiResponse = 'No data available for the selected date.';
-                  _apiMessageShown = true;
-                }
-              }
-            });
-          }
-        } else if (response.statusCode == 204) {
-          if (mounted) {
-            setState(() {
-              _consultants.clear();
-              _filteredConsultants.clear();
-              _sessionExpired = false;
-              _appTokenExpired = false;
-              _apiResponse = 'No consultant slot available for selected date.';
-            });
-          }
-        } else if (response.statusCode == 500) {
-          // Handle server error (500)
-          if (mounted) {
-            setState(() {
-              _consultants.clear();
-              _filteredConsultants.clear();
-              _sessionExpired = false;
-              _appTokenExpired = false;
-              _apiResponse = 'Server error. Please try again later.';
-              _apiMessageShown = false;
-            });
-          }
-        } else {
-          // For 401/403 status codes, check the error message to distinguish between token types
-          final isSessionExpiry =
-              response.statusCode == 401 || response.statusCode == 403;
-
-          if (isSessionExpiry) {
+          if (response.statusCode == 200) {
             final responseBody = await response.transform(utf8.decoder).join();
             final jsonData = json.decode(responseBody);
-            final errorMessage =
-                jsonData['Message']?.toString().toLowerCase() ?? '';
 
-            // Check if it's app token expiration
-            if (errorMessage.contains('invalid application token') ||
-                errorMessage.contains('app token') ||
-                errorMessage.contains('application token')) {
-              if (mounted) {
-                setState(() {
-                  _consultants.clear();
-                  _filteredConsultants.clear();
-                  _appTokenExpired = true;
-                  _sessionExpired = false;
-                  _apiResponse =
-                      'Application token expired. Please update the app.';
-                  _apiMessageShown = false;
-                });
-              }
-            } else {
-              // User token expiration
-              if (mounted) {
-                setState(() {
-                  _consultants.clear();
-                  _filteredConsultants.clear();
-                  _sessionExpired = true;
-                  _appTokenExpired = false;
-                  _apiResponse =
-                      'Your session has ended. Please sign in again to continue using the app.';
-                  _apiMessageShown = false;
-                  _countdown = 10;
-                });
-              }
+            if (mounted) {
+              setState(() {
+                _consultants.clear();
+                _filteredConsultants.clear();
+                _sessionExpired = false;
+                _appTokenExpired = false;
+                _statusCountCache.clear(); // Clear cache on new data
+                _modeCountCache.clear();
 
-              // Start countdown timer for session expiry
-              _countdownTimer?.cancel();
-              _countdownTimer = Timer.periodic(const Duration(seconds: 1), (
-                timer,
-              ) {
-                if (_countdown > 1) {
-                  if (mounted) {
-                    setState(() {
-                      _countdown--;
-                    });
+                if (jsonData is List && jsonData.isNotEmpty) {
+                  _consultants = jsonData.map((consultant) {
+                    final opSlotTime = consultant['OPSlotTime']?.toString();
+                    final aopSlotTime = consultant['AOPSlotTime']?.toString();
+
+                    if (opSlotTime != null &&
+                        aopSlotTime != null &&
+                        opSlotTime != aopSlotTime) {
+                      consultant['ConsultationStatus'] = 'Deferred';
+                    }
+                    if (consultant['ConsultationStatusCode'] == 5 &&
+                        opSlotTime != aopSlotTime) {
+                      consultant['ConsultationStatus'] = 'Leave';
+                    }
+                    if (consultant['ConsultationStatusCode'] == -1 &&
+                        opSlotTime != aopSlotTime) {
+                      consultant['ConsultationStatus'] = 'Cancelled';
+                    }
+
+                    return consultant;
+                  }).toList();
+
+                  _applyFilter();
+                  _apiResponse = '';
+                  _apiMessageShown = false;
+                } else if (jsonData is Map && jsonData['Message'] != null) {
+                  if (!_apiMessageShown) {
+                    _apiResponse = jsonData['Message'].toString();
+                    _apiMessageShown = true;
                   }
                 } else {
-                  timer.cancel();
-                  if (mounted) {
-                    Navigator.pushAndRemoveUntil(
-                      context,
-                      MaterialPageRoute(builder: (context) => LoginPage()),
-                      (route) => false,
-                    );
+                  if (!_apiMessageShown) {
+                    _apiResponse = 'No data available for the selected date.';
+                    _apiMessageShown = true;
                   }
                 }
               });
             }
-          } else {
-            // For other errors (400, 404, etc.)
+          } else if (response.statusCode == 204) {
             if (mounted) {
               setState(() {
                 _consultants.clear();
@@ -555,27 +489,120 @@ class _SchedulePageState extends State<SchedulePage>
                 _sessionExpired = false;
                 _appTokenExpired = false;
                 _apiResponse =
-                    'Error: ${response.statusCode}. Please try again.';
+                    'No consultant slot available for selected date.';
               });
             }
+          } else if (response.statusCode == 500) {
+            // Handle server error (500)
+            if (mounted) {
+              setState(() {
+                _consultants.clear();
+                _filteredConsultants.clear();
+                _sessionExpired = false;
+                _appTokenExpired = false;
+                _apiResponse = 'Server error. Please try again later.';
+                _apiMessageShown = false;
+              });
+            }
+          } else {
+            // For 401/403 status codes, check the error message to distinguish between token types
+            final isSessionExpiry =
+                response.statusCode == 401 || response.statusCode == 403;
+
+            if (isSessionExpiry) {
+              final responseBody = await response
+                  .transform(utf8.decoder)
+                  .join();
+              final jsonData = json.decode(responseBody);
+              final errorMessage =
+                  jsonData['Message']?.toString().toLowerCase() ?? '';
+
+              // Check if it's app token expiration
+              if (errorMessage.contains('invalid application token') ||
+                  errorMessage.contains('app token') ||
+                  errorMessage.contains('application token')) {
+                if (mounted) {
+                  setState(() {
+                    _consultants.clear();
+                    _filteredConsultants.clear();
+                    _appTokenExpired = true;
+                    _sessionExpired = false;
+                    _apiResponse =
+                        'Application token expired. Please update the app.';
+                    _apiMessageShown = false;
+                  });
+                }
+              } else {
+                // User token expiration
+                if (mounted) {
+                  setState(() {
+                    _consultants.clear();
+                    _filteredConsultants.clear();
+                    _sessionExpired = true;
+                    _appTokenExpired = false;
+                    _apiResponse =
+                        'Your session has ended. Please sign in again to continue using the app.';
+                    _apiMessageShown = false;
+                    _countdown = 10;
+                  });
+                }
+
+                // Start countdown timer for session expiry
+                _countdownTimer?.cancel();
+                _countdownTimer = Timer.periodic(const Duration(seconds: 1), (
+                  timer,
+                ) {
+                  if (_countdown > 1) {
+                    if (mounted) {
+                      setState(() {
+                        _countdown--;
+                      });
+                    }
+                  } else {
+                    timer.cancel();
+                    if (mounted) {
+                      Navigator.pushAndRemoveUntil(
+                        context,
+                        MaterialPageRoute(builder: (context) => LoginPage()),
+                        (route) => false,
+                      );
+                    }
+                  }
+                });
+              }
+            } else {
+              // For other errors (400, 404, etc.)
+              if (mounted) {
+                setState(() {
+                  _consultants.clear();
+                  _filteredConsultants.clear();
+                  _sessionExpired = false;
+                  _appTokenExpired = false;
+                  _apiResponse =
+                      'Error: ${response.statusCode}. Please try again.';
+                });
+              }
+            }
+          }
+        } on SocketException catch (_) {
+          if (mounted) {
+            setState(() {
+              _isConnected = false;
+              _apiResponse = 'No internet connection.';
+            });
+          }
+        } catch (e) {
+          if (mounted) {
+            setState(() {
+              _sessionExpired = false;
+              _appTokenExpired = false;
+              _apiResponse = 'An error occurred: ${e.toString()}';
+            });
           }
         }
-      } on SocketException catch (_) {
-        if (mounted) {
-          setState(() {
-            _isConnected = false;
-            _apiResponse = 'No internet connection.';
-          });
-        }
-      } catch (e) {
-        if (mounted) {
-          setState(() {
-            _sessionExpired = false;
-            _appTokenExpired = false;
-            _apiResponse = 'An error occurred: ${e.toString()}';
-          });
-        }
       }
+    } finally {
+      _isFetching = false;
     }
 
     if (mounted) {
@@ -586,78 +613,86 @@ class _SchedulePageState extends State<SchedulePage>
   }
 
   int _getStatusCount(FilterType filter) {
+    final cacheKey = 'status_${filter.toString()}';
+    if (_statusCountCache.containsKey(cacheKey)) {
+      return _statusCountCache[cacheKey]!;
+    }
+
+    int count;
     switch (filter) {
       case FilterType.leave:
-        return _consultants.where((c) {
+        count = _consultants.where((c) {
           final status = (c['ConsultationStatus'] ?? '')
               .toString()
               .toLowerCase();
           return status.contains('leave');
         }).length;
+        break;
       case FilterType.cancelOp:
-        return _consultants.where((c) {
+        count = _consultants.where((c) {
           final status = (c['ConsultationStatus'] ?? '')
               .toString()
               .toLowerCase();
           return status.contains('cancel');
         }).length;
+        break;
       case FilterType.deferred:
-        return _consultants.where((c) {
+        count = _consultants.where((c) {
           final status = (c['ConsultationStatus'] ?? '')
               .toString()
               .toLowerCase();
           return status.contains('deferred');
         }).length;
+        break;
       default:
-        return 0;
+        count = 0;
     }
+
+    _statusCountCache[cacheKey] = count;
+    return count;
   }
 
   int _getModeCount(FilterType filter) {
+    final cacheKey = 'mode_${filter.toString()}';
+    if (_modeCountCache.containsKey(cacheKey)) {
+      return _modeCountCache[cacheKey]!;
+    }
+
+    int count;
     switch (filter) {
       case FilterType.direct:
-        return _consultants.where((c) {
+        count = _consultants.where((c) {
           final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
           return mode.contains('direct');
         }).length;
+        break;
       case FilterType.videoCall:
-        return _consultants.where((c) {
+        count = _consultants.where((c) {
           final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
           return mode.contains('video');
         }).length;
+        break;
       default:
-        return 0;
+        count = 0;
     }
+
+    _modeCountCache[cacheKey] = count;
+    return count;
   }
 
   // -------------------- Filter Dialog --------------------
   void _showFilterDialog() {
     // Calculate status counts from consultants data
     final statusCounts = {
-      FilterType.leave: _consultants.where((c) {
-        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
-        return status.contains('leave');
-      }).length,
-      FilterType.cancelOp: _consultants.where((c) {
-        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
-        return status.contains('cancel');
-      }).length,
-      FilterType.deferred: _consultants.where((c) {
-        final status = (c['ConsultationStatus'] ?? '').toString().toLowerCase();
-        return status.contains('deferred');
-      }).length,
+      FilterType.leave: _getStatusCount(FilterType.leave),
+      FilterType.cancelOp: _getStatusCount(FilterType.cancelOp),
+      FilterType.deferred: _getStatusCount(FilterType.deferred),
     };
 
     // Calculate mode counts from consultants data
     final modeCounts = {
-      FilterType.direct: _consultants.where((c) {
-        final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
-        return mode.contains('direct');
-      }).length,
-      FilterType.videoCall: _consultants.where((c) {
-        final mode = (c['ConsultationMode'] ?? '').toString().toLowerCase();
-        return mode.contains('video');
-      }).length,
+      FilterType.direct: _getModeCount(FilterType.direct),
+      FilterType.videoCall: _getModeCount(FilterType.videoCall),
     };
 
     showDialog(
@@ -843,151 +878,9 @@ class _SchedulePageState extends State<SchedulePage>
                         : !_isConnected
                         ? _buildNoInternetUI()
                         : _isLoading
-                        ? ListView.builder(
-                            itemCount: 5,
-                            itemBuilder: (_, __) => shimmerLoadingCard(size),
-                          )
+                        ? _buildShimmerLoading()
                         : _filteredConsultants.isNotEmpty
-                        ? Scrollbar(
-                            controller: _horizontalController,
-                            thumbVisibility: false,
-                            trackVisibility: false,
-                            interactive: true,
-                            thickness: 4,
-                            radius: const Radius.circular(10),
-                            child: ListView.builder(
-                              controller: _horizontalController,
-                              padding: EdgeInsets.only(
-                                bottom:
-                                    (80 +
-                                    MediaQuery.of(
-                                      context,
-                                    ).padding.bottom), // <-- increase padding
-                              ),
-
-                              itemCount: _filteredConsultants.length,
-                              itemBuilder: (context, index) {
-                                final c = _filteredConsultants[index];
-                                return ConsultantCard(
-                                  consultant: c,
-                                  size: size,
-                                  searchQuery: _searchController.text,
-                                  onTap: () async {
-                                    final status =
-                                        (c['ConsultationStatus'] ?? '')
-                                            .toString()
-                                            .toLowerCase();
-                                    final statusCode =
-                                        (c['ConsultationStatusCode'] ?? '')
-                                            .toString()
-                                            .toLowerCase();
-
-                                    Future<void> refreshData({
-                                      bool resetFilters = true,
-                                    }) async {
-                                      if (mounted) {
-                                        setState(() {
-                                          _isLoading = true;
-                                          _searchController.clear();
-                                          FocusScope.of(context).unfocus();
-                                        });
-                                      }
-
-                                      await _fetchData();
-
-                                      if (mounted) {
-                                        setState(() {
-                                          _filteredConsultants = _consultants;
-                                          _isLoading = false;
-
-                                          if (resetFilters) {
-                                            _selectedStatusFilters = {
-                                              FilterType.all,
-                                            };
-                                            _selectedModeFilter =
-                                                FilterType.all;
-                                          }
-                                        });
-                                      }
-                                    }
-
-                                    if (statusCode.contains('-1')) {
-                                      final shouldRefresh =
-                                          await Navigator.push(
-                                            context,
-                                            MaterialPageRoute(
-                                              builder: (context) =>
-                                                  CancelOpDetailPage(
-                                                    logId: widget.loginId,
-                                                    consultant: c,
-                                                    location:
-                                                        selectedBranchValue,
-                                                    selectedDate:
-                                                        _selectedDate!,
-                                                  ),
-                                            ),
-                                          );
-
-                                      if (shouldRefresh == true) {
-                                        await refreshData();
-                                      }
-                                    } else if (statusCode.contains('5')) {
-                                      final result = await Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => LeaveEditPage(
-                                            logId: widget.loginId,
-                                            consultant: c,
-                                            location: selectedBranchValue,
-                                            selectedDate: _selectedDate!,
-                                          ),
-                                        ),
-                                      );
-
-                                      if (result == true) {
-                                        await refreshData();
-                                      }
-                                    } else if (statusCode.contains('1') ||
-                                        statusCode.contains('2')) {
-                                      final result = await Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) => CheckInOut(
-                                            logId: widget.loginId,
-                                            consultant: c,
-                                            location: selectedBranchValue,
-                                            selectedDate: _selectedDate!,
-                                          ),
-                                        ),
-                                      );
-
-                                      if (result == true) {
-                                        await refreshData();
-                                      }
-                                    } else {
-                                      _searchFocusNode.unfocus();
-                                      final result = await Navigator.push(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (context) => EditPage(
-                                            logId: widget.loginId,
-                                            consultant: c,
-                                            location: selectedBranchValue,
-                                            selectedDate: _selectedDate!,
-                                          ),
-                                        ),
-                                      );
-
-                                      if (result == true) {
-                                        await refreshData();
-                                      }
-                                    }
-                                  },
-                                  selectedDate: _selectedDate!,
-                                );
-                              },
-                            ),
-                          )
+                        ? _buildConsultantList()
                         : RefreshIndicator(
                             onRefresh: _fetchData,
                             child: SingleChildScrollView(
@@ -1033,6 +926,148 @@ class _SchedulePageState extends State<SchedulePage>
     );
   }
 
+  Widget _buildShimmerLoading() {
+    final mq = MediaQuery.of(context);
+    final size = mq.size;
+
+    return ListView.builder(
+      itemCount: 5,
+      physics: const BouncingScrollPhysics(), // Smooth physics
+      itemBuilder: (_, __) => shimmerLoadingCard(size),
+    );
+  }
+
+  Widget _buildConsultantList() {
+    final mq = MediaQuery.of(context);
+    final size = mq.size;
+
+    return Scrollbar(
+      controller: _horizontalController,
+      thumbVisibility: false,
+      trackVisibility: false,
+      interactive: true,
+      thickness: 4,
+      radius: const Radius.circular(10),
+      child: ListView.builder(
+        controller: _horizontalController,
+        padding: EdgeInsets.only(
+          bottom: 80 + MediaQuery.of(context).padding.bottom,
+        ),
+        physics:
+            const BouncingScrollPhysics(), // Smooth physics for Android/iOS
+        itemCount: _filteredConsultants.length,
+        itemBuilder: (context, index) {
+          final c = _filteredConsultants[index];
+          return ConsultantCard(
+            consultant: c,
+            size: size,
+            searchQuery: _searchController.text,
+            onTap: () async {
+              final status = (c['ConsultationStatus'] ?? '')
+                  .toString()
+                  .toLowerCase();
+              final statusCode = (c['ConsultationStatusCode'] ?? '')
+                  .toString()
+                  .toLowerCase();
+
+              Future<void> refreshData({bool resetFilters = true}) async {
+                if (mounted) {
+                  setState(() {
+                    _isLoading = true;
+                    _searchController.clear();
+                    FocusScope.of(context).unfocus();
+                  });
+                }
+
+                await _fetchData();
+
+                if (mounted) {
+                  setState(() {
+                    _filteredConsultants = _consultants;
+                    _isLoading = false;
+
+                    if (resetFilters) {
+                      _selectedStatusFilters = {FilterType.all};
+                      _selectedModeFilter = FilterType.all;
+                    }
+                  });
+                }
+              }
+
+              if (statusCode.contains('-1')) {
+                final shouldRefresh = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => CancelOpDetailPage(
+                      logId: widget.loginId,
+                      consultant: c,
+                      location: selectedBranchValue,
+                      selectedDate: _selectedDate!,
+                    ),
+                  ),
+                );
+
+                if (shouldRefresh == true) {
+                  await refreshData();
+                }
+              } else if (statusCode.contains('5')) {
+                final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => LeaveEditPage(
+                      logId: widget.loginId,
+                      consultant: c,
+                      location: selectedBranchValue,
+                      selectedDate: _selectedDate!,
+                    ),
+                  ),
+                );
+
+                if (result == true) {
+                  await refreshData();
+                }
+              } else if (statusCode.contains('1') || statusCode.contains('2')) {
+                final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => CheckInOut(
+                      logId: widget.loginId,
+                      consultant: c,
+                      location: selectedBranchValue,
+                      selectedDate: _selectedDate!,
+                    ),
+                  ),
+                );
+
+                if (result == true) {
+                  await refreshData();
+                }
+              } else {
+                _searchFocusNode.unfocus();
+                final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => EditPage(
+                      logId: widget.loginId,
+                      consultant: c,
+                      location: selectedBranchValue,
+                      selectedDate: _selectedDate!,
+                    ),
+                  ),
+                );
+
+                if (result == true) {
+                  await refreshData();
+                }
+              }
+            },
+            selectedDate: _selectedDate!,
+          );
+        },
+      ),
+    );
+  }
+
   Widget _buildNoInternetUI() {
     return Center(
       child: Padding(
@@ -1062,8 +1097,8 @@ class _SchedulePageState extends State<SchedulePage>
             ElevatedButton(
               onPressed: _fetchData,
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple, // Primary color
-                foregroundColor: Colors.white, // Text color
+                backgroundColor: Colors.deepPurple,
+                foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
                   vertical: 12,
@@ -1080,7 +1115,7 @@ class _SchedulePageState extends State<SchedulePage>
             ),
           ],
         ),
-      )
+      ),
     );
   }
 
@@ -1149,7 +1184,7 @@ class _SchedulePageState extends State<SchedulePage>
             ),
           ],
         ),
-      )
+      ),
     );
   }
 
@@ -1194,8 +1229,8 @@ class _SchedulePageState extends State<SchedulePage>
       child: SizedBox(
         child: Image.asset(
           "assets/images/no-internet.jpg",
-          height: 200, // fixed height
-          width: 200, // fixed width
+          height: 200,
+          width: 200,
           fit: BoxFit.contain,
         ),
       ),

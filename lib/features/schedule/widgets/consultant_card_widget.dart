@@ -1,6 +1,7 @@
 // consultant_card.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:marquee/marquee.dart';
 
 class ConsultantCard extends StatelessWidget {
@@ -87,14 +88,14 @@ class ConsultantCard extends StatelessWidget {
                 SizedBox(height: size.height * 0.008),
                 Row(
                   children: [
-                    SvgPicture.asset(
-                      'assets/images/stethoscope.svg',
+                    FaIcon(
+                      FontAwesomeIcons.stethoscope,
                       color: Colors.grey,
-                      height: 16,
+                      size: 14,
                     ),
                     const SizedBox(width: 6),
                     Expanded(
-                      child: (c['Specializations'].toString().length > 22)
+                      child: (c['Specializations'].toString().length > 26)
                           ? Container(
                               height: size.height * 0.03,
                               alignment: Alignment.centerLeft,
@@ -135,7 +136,6 @@ class ConsultantCard extends StatelessWidget {
                             'not arrived'))
                       Row(
                         children: [
-
                           // ✅ Show statusCode text only if status is "deferred"
                           if ((c['ConsultationStatus'] ?? '')
                                   .toString()
@@ -156,7 +156,7 @@ class ConsultantCard extends StatelessWidget {
                                 fontWeight: FontWeight.w400,
                               ),
                             ),
-                            SizedBox(width: size.width * 0.01),
+                          SizedBox(width: size.width * 0.01),
 
                           Text(
                             () {
@@ -186,7 +186,6 @@ class ConsultantCard extends StatelessWidget {
                             ),
                             overflow: TextOverflow.ellipsis,
                           ),
-                        
                         ],
                       ),
                   ],

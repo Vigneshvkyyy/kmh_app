@@ -747,39 +747,273 @@ class _PharmacyPageState extends State<PharmacyPage> {
     );
   }
 
+  // ENHANCED: App Token Expired UI with matching AdmissionsDischargePage design
+  Widget _buildAppTokenExpiredUI() {
+    return TokenExpiredScreen(
+      message:
+          'Your application is outdated. For continued access, please contact your administrator to install the latest version.',
+      title: 'App Update Required',
+    );
+  }
+
+  // ENHANCED: Session Expired UI with matching AdmissionsDischargePage design
   Widget _buildSessionExpiredUI() {
+    return WillPopScope(
+      onWillPop: () async {
+        return false;
+      },
+      child: Scaffold(
+        backgroundColor: _surfaceColor,
+        body: SafeArea(
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 50),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildReLoginImage(),
+                  const SizedBox(height: 20),
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    margin: const EdgeInsets.symmetric(horizontal: 24),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.red.withOpacity(0.15),
+                          blurRadius: 15,
+                          offset: const Offset(0, 6),
+                        ),
+                      ],
+                      border: Border.all(
+                        color: Colors.red.withOpacity(0.2),
+                        width: 1,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.error_outline,
+                              size: 28,
+                              color: Colors.red.shade600,
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              "Session Expired",
+                              style: GoogleFonts.poppins(
+                                fontSize: 22,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.red,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 15),
+                        Text(
+                          errorMessage,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.poppins(
+                            fontSize: 15,
+                            color: _textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 20),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 20,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.red.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Colors.red.withOpacity(0.3),
+                              width: 1,
+                            ),
+                          ),
+                          child: RichText(
+                            text: TextSpan(
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.red.shade700,
+                              ),
+                              children: [
+                                const TextSpan(text: "Redirecting in "),
+                                TextSpan(
+                                  text: "$_countdown seconds...",
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 25),
+                        ElevatedButton(
+                          onPressed: () {
+                            _navigateToLogin();
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 32,
+                              vertical: 14,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            elevation: 3,
+                            shadowColor: Colors.red.withOpacity(0.3),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.login, size: 20),
+                              const SizedBox(width: 10),
+                              Text(
+                                "Sign In Now",
+                                style: GoogleFonts.poppins(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _navigateToLogin() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.clear();
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const LoginPage()),
+        (route) => false,
+      );
+    } catch (e) {
+      print("Error during logout: $e");
+    }
+  }
+
+  Widget _buildReLoginImage() {
+    return SizedBox(
+      height: MediaQuery.of(context).size.height * 0.35,
+      width: MediaQuery.of(context).size.width,
+      child: Image.asset("assets/images/re-login.jpg", fit: BoxFit.contain),
+    );
+  }
+
+  // ENHANCED: No Internet UI with matching AdmissionsDischargePage design
+  Widget _buildNoInternetUI() {
     return Center(
       child: Padding(
         padding: const EdgeInsets.only(top: 50),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            _buildReLoginImage(),
-            const SizedBox(height: 12),
-            Text(
-              "Your session has ended. Please sign in again to continue using the app.",
-              textAlign: TextAlign.center,
-              style: GoogleFonts.poppins(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: Colors.black,
+            SizedBox(
+              height: MediaQuery.of(context).size.height * 0.35,
+              width: MediaQuery.of(context).size.width,
+              child: Image.asset(
+                "assets/images/no-internet.jpg",
+                fit: BoxFit.contain,
               ),
             ),
             const SizedBox(height: 20),
-            RichText(
-              text: TextSpan(
-                style: GoogleFonts.poppins(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey,
-                ),
-                children: [
-                  const TextSpan(
-                    text: "Automatically redirecting to login page in ",
+            Container(
+              padding: const EdgeInsets.all(24),
+              margin: const EdgeInsets.symmetric(horizontal: 24),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.grey.withOpacity(0.15),
+                    blurRadius: 15,
+                    offset: const Offset(0, 6),
                   ),
-                  TextSpan(
-                    text: "$_countdown seconds..",
-                    style: const TextStyle(color: Colors.red),
+                ],
+                border: Border.all(color: _borderColor, width: 1),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.wifi_off_rounded,
+                        size: 28,
+                        color: Colors.grey.shade600,
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        "No Internet Connection",
+                        style: GoogleFonts.poppins(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: _textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 15),
+                  Text(
+                    "Please check your connection and try again",
+                    textAlign: TextAlign.center,
+                    style: GoogleFonts.poppins(
+                      fontSize: 15,
+                      color: _textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 25),
+                  ElevatedButton(
+                    onPressed: _fetchPharmacyData,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _primaryColor,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 32,
+                        vertical: 14,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      elevation: 3,
+                      shadowColor: _primaryColor.withOpacity(0.3),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.refresh, size: 20),
+                        const SizedBox(width: 10),
+                        Text(
+                          "Retry Connection",
+                          style: GoogleFonts.poppins(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -787,14 +1021,6 @@ class _PharmacyPageState extends State<PharmacyPage> {
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildReLoginImage() {
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.35,
-      width: MediaQuery.of(context).size.width,
-      child: Image.asset("assets/images/re-login.jpg"),
     );
   }
 
@@ -833,11 +1059,13 @@ class _PharmacyPageState extends State<PharmacyPage> {
               ),
               child: Icon(Icons.arrow_back, color: _primaryColor, size: 18),
             ),
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: _sessionExpired || _appTokenExpired
+                ? null
+                : () => Navigator.of(context).pop(),
           ),
           actions: [
             Container(
-              margin: const EdgeInsets.only(right: 8),
+              margin: const EdgeInsets.only(right: 4),
               child: IconButton(
                 icon: Container(
                   padding: const EdgeInsets.all(6),
@@ -898,196 +1126,260 @@ class _PharmacyPageState extends State<PharmacyPage> {
             ),
           ),
           child: _appTokenExpired
-              ? TokenExpiredScreen(
-                  message:
-                      'Your application is outdated. For continued access, please contact your administrator to install the latest version.',
-                  title: '',
-                )
+              ? _buildAppTokenExpiredUI()
               : _sessionExpired
               ? _buildSessionExpiredUI()
               : isLoading
               ? _buildLoadingState()
-              : errorMessage.isNotEmpty
+              : errorMessage.isNotEmpty && pharmacyData.isEmpty
               ? _buildErrorState()
               : pharmacyData.isEmpty
               ? _buildEmptyState()
               : isHorizontalView
-              ? SizedBox(
-                  key: ValueKey(
-                    "horizontal_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
-                  ),
-                  width: screenSize.width,
-                  height: screenSize.height,
-                  child: RotatedBox(
-                    quarterTurns: 1,
-                    child: SizedBox(
-                      width: screenSize.height,
-                      height: screenSize.width,
-                      child: PharmacyStyleTable(
-                        pharmacyData: pharmacyData,
-                        selectedYear: selectedYear,
-                        selectedLocation: selectedLocation,
-                        currentMonthName: selectedMonthName,
-                        isHorizontalView: true,
-                        screenSize: screenSize,
-                        onLocationCellClicked: _onLocationCellClicked,
-                        headerHorizontalScrollController:
-                            _headerHorizontalScrollController,
-                        dataHorizontalScrollController:
-                            _dataHorizontalScrollController,
-                        locationVerticalScrollController:
-                            _locationVerticalScrollController,
-                        dataVerticalScrollController:
-                            _dataVerticalScrollController,
-                        primaryColor: _primaryColor,
-                        textPrimary: _textPrimary,
-                        textSecondary: _textSecondary,
-                        textTertiary: _textTertiary,
-                        tableHeaderBackground: _tableHeaderBg,
-                        rowBackgroundEven: _rowEven,
-                        rowBackgroundOdd: _rowOdd,
-                        summaryBackgroundColor: _summaryBackground,
-                        borderColor: _borderColor,
-                        clickableLocationColor: _clickableLocationColor,
-                        locationCellColor: _locationCellBg,
-                        summaryTextColor: _summaryText,
-                      ),
-                    ),
-                  ),
-                )
-              : Column(
-                  children: [
-                    // UPDATED: Header Card with clickable location button
-                    Container(
-                      margin: const EdgeInsets.all(16),
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: _primaryColor,
-                        borderRadius: BorderRadius.circular(12),
-                        boxShadow: [
-                          BoxShadow(
-                            color: _primaryColor.withOpacity(0.15),
-                            blurRadius: 12,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                '$selectedMonthName - $selectedYear',
-                                style: GoogleFonts.poppins(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w700,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                          // UPDATED: Clickable Location Button
-                          GestureDetector(
-                            onTap: () => _showFilterDialog(context),
-                            child: Container(
-                              constraints: BoxConstraints(
-                                maxWidth:
-                                    MediaQuery.of(context).size.width * 0.35,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.15),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      selectedLocation,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.poppins(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                        color: Colors.white,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Icon(
-                                    Icons.arrow_drop_down,
-                                    size: 16,
-                                    color: Colors.white,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Expanded(
-                      child: Container(
-                        margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(0.05),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                        ),
-                        child: PharmacyStyleTable(
-                          key: ValueKey(
-                            "vertical_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
-                          ),
-                          pharmacyData: pharmacyData,
-                          selectedYear: selectedYear,
-                          selectedLocation: selectedLocation,
-                          currentMonthName: selectedMonthName,
-                          isHorizontalView: false,
-                          screenSize: screenSize,
-                          onLocationCellClicked: _onLocationCellClicked,
-                          headerHorizontalScrollController:
-                              _headerHorizontalScrollController,
-                          dataHorizontalScrollController:
-                              _dataHorizontalScrollController,
-                          locationVerticalScrollController:
-                              _locationVerticalScrollController,
-                          dataVerticalScrollController:
-                              _dataVerticalScrollController,
-                          primaryColor: _primaryColor,
-                          textPrimary: _textPrimary,
-                          textSecondary: _textSecondary,
-                          textTertiary: _textTertiary,
-                          tableHeaderBackground: _tableHeaderBg,
-                          rowBackgroundEven: _rowEven,
-                          rowBackgroundOdd: _rowOdd,
-                          summaryBackgroundColor: _summaryBackground,
-                          borderColor: _borderColor,
-                          clickableLocationColor: _clickableLocationColor,
-                          locationCellColor: _locationCellBg,
-                          summaryTextColor: _summaryText,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+              ? _buildHorizontalView(screenSize)
+              : _buildModernVerticalView(),
         ),
       ),
     );
   }
+
+  Widget _buildHorizontalView(Size screenSize) {
+    return Scaffold(
+      backgroundColor: _backgroundColor,
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(16),
+              margin: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: _headerBackground,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      '$selectedMonthName - $selectedYear',
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.poppins(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: _headerTextColor,
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () => _showFilterDialog(context),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.2),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              selectedLocation,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.poppins(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: _headerTextColor,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.arrow_drop_down,
+                            size: 18,
+                            color: _headerTextColor,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: _backgroundColor,
+                  border: Border.all(color: _borderColor),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: PharmacyStyleTable(
+                  key: ValueKey(
+                    "horizontal_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
+                  ),
+                  pharmacyData: pharmacyData,
+                  selectedYear: selectedYear,
+                  selectedLocation: selectedLocation,
+                  currentMonthName: selectedMonthName,
+                  isHorizontalView: true,
+                  screenSize: screenSize,
+                  onLocationCellClicked: _onLocationCellClicked,
+                  primaryColor: _primaryColor,
+                  textPrimary: _textPrimary,
+                  textSecondary: _textSecondary,
+                  textTertiary: _textTertiary,
+                  tableHeaderBackground: _tableHeaderBg,
+                  rowBackgroundEven: _rowEven,
+                  rowBackgroundOdd: _rowOdd,
+                  summaryBackgroundColor: _summaryBackground,
+                  borderColor: _borderColor,
+                  clickableLocationColor: _clickableLocationColor,
+                  locationCellColor: _locationCellBg,
+                  summaryTextColor: _summaryText,
+                  headerHorizontalScrollController:
+                      _headerHorizontalScrollController,
+                  dataHorizontalScrollController:
+                      _dataHorizontalScrollController,
+                  locationVerticalScrollController:
+                      _locationVerticalScrollController,
+                  dataVerticalScrollController: _dataVerticalScrollController,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildModernVerticalView() {
+    return Column(
+      children: [
+        Container(
+          margin: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: _headerBackground,
+            borderRadius: BorderRadius.circular(12),
+            boxShadow: [
+              BoxShadow(
+                color: _primaryColor.withOpacity(0.15),
+                blurRadius: 12,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Flexible(
+                child: Text(
+                  '$selectedMonthName - $selectedYear',
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.poppins(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: () => _showFilterDialog(context),
+                child: Container(
+                  constraints: BoxConstraints(
+                    maxWidth: MediaQuery.of(context).size.width * 0.35,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          selectedLocation,
+                          overflow: TextOverflow.ellipsis,
+                          style: GoogleFonts.poppins(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(
+                        Icons.arrow_drop_down,
+                        size: 16,
+                        color: Colors.white,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Container(
+            margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: PharmacyStyleTable(
+              key: ValueKey(
+                "vertical_${selectedLocation}_${selectedYear}_${selectedMonth}_${DateTime.now().millisecondsSinceEpoch}",
+              ),
+              pharmacyData: pharmacyData,
+              selectedYear: selectedYear,
+              selectedLocation: selectedLocation,
+              currentMonthName: selectedMonthName,
+              isHorizontalView: false,
+              screenSize: MediaQuery.of(context).size,
+              onLocationCellClicked: _onLocationCellClicked,
+              primaryColor: _primaryColor,
+              textPrimary: _textPrimary,
+              textSecondary: _textSecondary,
+              textTertiary: _textTertiary,
+              tableHeaderBackground: _tableHeaderBg,
+              rowBackgroundEven: _rowEven,
+              rowBackgroundOdd: _rowOdd,
+              summaryBackgroundColor: _summaryBackground,
+              borderColor: _borderColor,
+              clickableLocationColor: _clickableLocationColor,
+              locationCellColor: _locationCellBg,
+              summaryTextColor: _summaryText,
+              headerHorizontalScrollController:
+                  _headerHorizontalScrollController,
+              dataHorizontalScrollController: _dataHorizontalScrollController,
+              locationVerticalScrollController:
+                  _locationVerticalScrollController,
+              dataVerticalScrollController: _dataVerticalScrollController,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 }
 
-class PharmacyStyleTable extends StatelessWidget {
+class PharmacyStyleTable extends StatefulWidget {
   final List<PharmacyData> pharmacyData;
   final String selectedYear;
   final String selectedLocation;
@@ -1142,259 +1434,82 @@ class PharmacyStyleTable extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Expanded(
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: isHorizontalView
-                  ? BorderRadius.circular(12)
-                  : const BorderRadius.only(
-                      bottomLeft: Radius.circular(12),
-                      bottomRight: Radius.circular(12),
-                    ),
-            ),
-            child: _buildTable(),
-          ),
-        ),
-      ],
-    );
-  }
+  State<PharmacyStyleTable> createState() => _PharmacyStyleTableState();
+}
 
-  Widget _buildTable() {
-    if (isHorizontalView) {
-      return _buildHorizontalTable();
-    } else {
-      return _buildVerticalTable();
-    }
+class _PharmacyStyleTableState extends State<PharmacyStyleTable> {
+  @override
+  Widget build(BuildContext context) {
+    return widget.isHorizontalView
+        ? _buildHorizontalTable()
+        : _buildVerticalTable();
   }
 
   Widget _buildHorizontalTable() {
     final double locationColumnWidth = _calculateMaxLocationWidth() + 20;
     final double amountColumnWidth = _calculateMaxAmountWidth() + 16;
-    final double totalWidth = locationColumnWidth + (amountColumnWidth * 5);
 
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      physics: const BouncingScrollPhysics(),
+    // Calculate total width
+    final double availableWidth = widget.screenSize.width * 0.95;
+    final double calculatedTotalWidth =
+        locationColumnWidth + (amountColumnWidth * 2.1);
+    final double scaleFactor = availableWidth / calculatedTotalWidth;
+
+    final double scaledLocationColumnWidth = locationColumnWidth * scaleFactor;
+    final double scaledAmountColumnWidth = amountColumnWidth * scaleFactor;
+    final double totalWidth =
+        scaledLocationColumnWidth + (scaledAmountColumnWidth * 5);
+
+    return RotatedBox(
+      quarterTurns: 1,
       child: SizedBox(
-        width: totalWidth,
-        child: Column(
-          children: [
-            _buildHorizontalHeader(locationColumnWidth, amountColumnWidth),
-            Expanded(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.vertical,
-                physics: const BouncingScrollPhysics(),
-                child: SizedBox(
-                  width: totalWidth,
-                  child: DataTable(
-                    columns: [
-                      DataColumn(label: Container()),
-                      DataColumn(label: Container()),
-                      DataColumn(label: Container()),
-                      DataColumn(label: Container()),
-                      DataColumn(label: Container()),
-                      DataColumn(label: Container()),
-                    ],
-                    columnSpacing: 0,
-                    horizontalMargin: 0,
-                    dividerThickness: 1.5,
-                    dataRowMaxHeight: 70,
-                    headingRowHeight: 0,
-                    dataTextStyle: GoogleFonts.poppins(
-                      fontSize: 11,
-                      color: textPrimary,
-                      fontWeight: FontWeight.w600,
-                    ),
-                    rows: pharmacyData.asMap().entries.map((entry) {
-                      final index = entry.key;
-                      final data = entry.value;
-                      final isSummary = data.isSummary;
-                      final bool isEvenRow = index % 2 == 0;
-                      final Color rowColor = isEvenRow
-                          ? rowBackgroundEven
-                          : rowBackgroundOdd;
-
-                      return DataRow(
-                        color: WidgetStateProperty.resolveWith<Color?>((
-                          states,
-                        ) {
-                          if (isSummary) {
-                            return summaryBackgroundColor;
-                          }
-                          return rowColor;
-                        }),
-                        cells: [
-                          DataCell(
-                            InkWell(
-                              onTap: () =>
-                                  onLocationCellClicked(data.location, data),
-                              child: Container(
-                                width: locationColumnWidth,
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 8,
-                                  vertical: 12,
-                                ),
-                                child: !isSummary
-                                    ? Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: locationCellColor,
-                                          borderRadius: BorderRadius.circular(
-                                            4,
-                                          ),
-                                          border: Border.all(
-                                            color: primaryColor.withOpacity(
-                                              0.2,
-                                            ),
-                                            width: 1,
-                                          ),
-                                        ),
-                                        child: Text(
-                                          data.location,
-                                          textAlign: TextAlign.center,
-                                          style: GoogleFonts.poppins(
-                                            fontWeight: FontWeight.w600,
-                                            color: clickableLocationColor,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                      )
-                                    : Text(
-                                        data.location,
-                                        textAlign: TextAlign.center,
-                                        style: GoogleFonts.poppins(
-                                          fontWeight: FontWeight.w700,
-                                          color: summaryTextColor,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                              ),
+        width: widget.screenSize.height,
+        height: widget.screenSize.width,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          physics: const BouncingScrollPhysics(),
+          child: SizedBox(
+            width: totalWidth,
+            child: Column(
+              children: [
+                _buildHorizontalHeader(
+                  scaledLocationColumnWidth,
+                  scaledAmountColumnWidth,
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.vertical,
+                    physics: const BouncingScrollPhysics(),
+                    child: SizedBox(
+                      width: totalWidth,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: scaledLocationColumnWidth,
+                            child: _buildHorizontalLocationColumn(
+                              scaledLocationColumnWidth,
                             ),
                           ),
-                          DataCell(
-                            Container(
-                              width: amountColumnWidth,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 12,
-                              ),
-                              child: Text(
-                                data.walkInAmt,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.poppins(
-                                  fontWeight: isSummary
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: isSummary
-                                      ? summaryTextColor
-                                      : textPrimary,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ),
-                          ),
-                          DataCell(
-                            Container(
-                              width: amountColumnWidth,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 12,
-                              ),
-                              child: Text(
-                                data.opAmt,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.poppins(
-                                  fontWeight: isSummary
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: isSummary
-                                      ? summaryTextColor
-                                      : textPrimary,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ),
-                          ),
-                          DataCell(
-                            Container(
-                              width: amountColumnWidth,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 12,
-                              ),
-                              child: Text(
-                                data.ipAmt,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.poppins(
-                                  fontWeight: isSummary
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: isSummary
-                                      ? summaryTextColor
-                                      : textPrimary,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ),
-                          ),
-                          DataCell(
-                            Container(
-                              width: amountColumnWidth,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 12,
-                              ),
-                              child: Text(
-                                data.daycareAmt,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.poppins(
-                                  fontWeight: isSummary
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: isSummary
-                                      ? summaryTextColor
-                                      : textPrimary,
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ),
-                          ),
-                          DataCell(
-                            Container(
-                              width: amountColumnWidth,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 12,
-                              ),
-                              child: Text(
-                                data.totalAmt,
-                                textAlign: TextAlign.center,
-                                style: GoogleFonts.poppins(
-                                  fontWeight: isSummary
-                                      ? FontWeight.w700
-                                      : FontWeight.w600,
-                                  color: isSummary
-                                      ? summaryTextColor
-                                      : textPrimary,
-                                  fontSize: 11,
+                          Expanded(
+                            child: SingleChildScrollView(
+                              scrollDirection: Axis.horizontal,
+                              child: SizedBox(
+                                width: scaledAmountColumnWidth * 5,
+                                child: _buildHorizontalDataColumn(
+                                  scaledAmountColumnWidth,
                                 ),
                               ),
                             ),
                           ),
                         ],
-                      );
-                    }).toList(),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -1411,7 +1526,7 @@ class PharmacyStyleTable extends StatelessWidget {
             width: locationColumnWidth,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: tableHeaderBackground,
+              color: widget.tableHeaderBackground,
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(8),
               ),
@@ -1421,8 +1536,8 @@ class PharmacyStyleTable extends StatelessWidget {
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
                 fontWeight: FontWeight.w700,
-                color: textPrimary,
-                fontSize: 11,
+                color: widget.textPrimary,
+                fontSize: 12,
                 letterSpacing: 0.5,
               ),
             ),
@@ -1435,7 +1550,7 @@ class PharmacyStyleTable extends StatelessWidget {
             width: amountColumnWidth,
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
             decoration: BoxDecoration(
-              color: tableHeaderBackground,
+              color: widget.tableHeaderBackground,
               borderRadius: const BorderRadius.only(
                 topRight: Radius.circular(8),
               ),
@@ -1445,8 +1560,8 @@ class PharmacyStyleTable extends StatelessWidget {
               textAlign: TextAlign.center,
               style: GoogleFonts.poppins(
                 fontWeight: FontWeight.w700,
-                color: textPrimary,
-                fontSize: 11,
+                color: widget.textPrimary,
+                fontSize: 12,
                 letterSpacing: 0.5,
               ),
             ),
@@ -1460,66 +1575,193 @@ class PharmacyStyleTable extends StatelessWidget {
     return Container(
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
-      decoration: BoxDecoration(color: tableHeaderBackground),
+      decoration: BoxDecoration(color: widget.tableHeaderBackground),
       child: Text(
         title,
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
           fontWeight: FontWeight.w700,
-          color: textPrimary,
-          fontSize: 11,
+          color: widget.textPrimary,
+          fontSize: 12,
           letterSpacing: 0.5,
         ),
       ),
     );
   }
 
-  Widget _buildVerticalTable() {
-    final double locationColumnWidth = _calculateMaxLocationWidth() + 20;
-    final double amountColumnWidth = _calculateMaxAmountWidth() + 16;
+  Widget _buildHorizontalLocationColumn(double locationColumnWidth) {
+    return SingleChildScrollView(
+      child: Column(
+        children: widget.pharmacyData.asMap().entries.map((entry) {
+          final index = entry.key;
+          final data = entry.value;
+          final bool isEvenRow = index % 2 == 0;
+          final Color rowColor = isEvenRow
+              ? widget.rowBackgroundEven
+              : widget.rowBackgroundOdd;
+          final isSummary = data.isSummary;
 
-    return Column(
-      children: [
-        Container(
-          height: 52,
-          decoration: BoxDecoration(
-            color: tableHeaderBackground,
-            borderRadius: const BorderRadius.only(
-              topLeft: Radius.circular(12),
-              topRight: Radius.circular(12),
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: locationColumnWidth,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 8,
-                  vertical: 12,
-                ),
-                decoration: BoxDecoration(
-                  border: Border(
-                    right: BorderSide(color: borderColor, width: 1),
-                  ),
-                ),
-                child: Text(
-                  'LOCATION',
-                  textAlign: TextAlign.center,
-                  style: GoogleFonts.poppins(
-                    fontWeight: FontWeight.w700,
-                    color: textPrimary,
-                    fontSize: 11,
-                    letterSpacing: 0.5,
+          return Container(
+            height: 50,
+            width: locationColumnWidth,
+            color: isSummary ? widget.summaryBackgroundColor : rowColor,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: GestureDetector(
+                  onTap: () =>
+                      widget.onLocationCellClicked(data.location, data),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    decoration: BoxDecoration(
+                      color: isSummary
+                          ? widget.summaryBackgroundColor
+                          : widget.locationCellColor,
+                      borderRadius: BorderRadius.circular(6),
+                      border: Border.all(
+                        color: widget.primaryColor.withOpacity(0.2),
+                        width: 1,
+                      ),
+                    ),
+                    child: Text(
+                      data.location,
+                      textAlign: TextAlign.center,
+                      style: GoogleFonts.poppins(
+                        fontWeight: isSummary
+                            ? FontWeight.w700
+                            : FontWeight.w600,
+                        color: isSummary
+                            ? widget.summaryTextColor
+                            : widget.clickableLocationColor,
+                        fontSize: 10,
+                      ),
+                    ),
                   ),
                 ),
               ),
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: headerHorizontalScrollController,
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: SizedBox(
-                    width: amountColumnWidth * 5,
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildHorizontalDataColumn(double amountColumnWidth) {
+    return SingleChildScrollView(
+      child: Column(
+        children: widget.pharmacyData.asMap().entries.map((entry) {
+          final index = entry.key;
+          final data = entry.value;
+          final bool isEvenRow = index % 2 == 0;
+          final Color rowColor = isEvenRow
+              ? widget.rowBackgroundEven
+              : widget.rowBackgroundOdd;
+          final isSummary = data.isSummary;
+
+          return Container(
+            height: 50,
+            color: isSummary ? widget.summaryBackgroundColor : rowColor,
+            child: Row(
+              children: [
+                _buildCountDataCell(
+                  data.walkInAmt,
+                  amountColumnWidth,
+                  false,
+                  isSummary,
+                ),
+                _buildCountDataCell(
+                  data.opAmt,
+                  amountColumnWidth,
+                  false,
+                  isSummary,
+                ),
+                _buildCountDataCell(
+                  data.ipAmt,
+                  amountColumnWidth,
+                  false,
+                  isSummary,
+                ),
+                _buildCountDataCell(
+                  data.daycareAmt,
+                  amountColumnWidth,
+                  false,
+                  isSummary,
+                ),
+                _buildCountDataCell(
+                  data.totalAmt,
+                  amountColumnWidth,
+                  true,
+                  isSummary,
+                ),
+              ],
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildCountDataCell(
+    String value,
+    double width,
+    bool isLastCell,
+    bool isSummary,
+  ) {
+    return Container(
+      width: width,
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+      decoration: BoxDecoration(
+        border: Border(
+          right: isLastCell
+              ? BorderSide.none
+              : BorderSide(color: widget.borderColor, width: 1),
+        ),
+      ),
+      child: Text(
+        value,
+        textAlign: TextAlign.center,
+        style: GoogleFonts.poppins(
+          fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
+          color: isSummary ? widget.summaryTextColor : widget.textPrimary,
+          fontSize: 11,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVerticalTable() {
+    final double locationColumnWidth = _calculateMaxLocationWidth() + 25;
+    final double amountColumnWidth = _calculateMaxAmountWidth() + 20;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: locationColumnWidth,
+          decoration: BoxDecoration(
+            border: Border(
+              right: BorderSide(color: widget.borderColor, width: 1),
+            ),
+          ),
+          child: _buildVerticalLocationColumn(locationColumnWidth),
+        ),
+        Expanded(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: SizedBox(
+              width: amountColumnWidth * 5,
+              child: Column(
+                children: [
+                  Container(
+                    height: 52,
+                    decoration: BoxDecoration(
+                      color: widget.tableHeaderBackground,
+                      borderRadius: const BorderRadius.only(
+                        topRight: Radius.circular(12),
+                      ),
+                    ),
                     child: Row(
                       children: [
                         _buildAmountHeaderCell('WALK-IN', amountColumnWidth),
@@ -1530,36 +1772,68 @@ class PharmacyStyleTable extends StatelessWidget {
                       ],
                     ),
                   ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: locationColumnWidth,
-                decoration: BoxDecoration(
-                  border: Border(
-                    right: BorderSide(color: borderColor, width: 1),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      controller: widget.dataVerticalScrollController,
+                      child: Column(
+                        children: widget.pharmacyData.asMap().entries.map((
+                          entry,
+                        ) {
+                          final index = entry.key;
+                          final data = entry.value;
+                          final bool isEvenRow = index % 2 == 0;
+                          final Color backgroundColor = isEvenRow
+                              ? widget.rowBackgroundEven
+                              : widget.rowBackgroundOdd;
+                          final isSummary = data.isSummary;
+
+                          return Container(
+                            height: 46,
+                            color: isSummary
+                                ? widget.summaryBackgroundColor
+                                : backgroundColor,
+                            child: Row(
+                              children: [
+                                _buildAmountDataCell(
+                                  data.walkInAmt,
+                                  amountColumnWidth,
+                                  false,
+                                  isSummary,
+                                ),
+                                _buildAmountDataCell(
+                                  data.opAmt,
+                                  amountColumnWidth,
+                                  false,
+                                  isSummary,
+                                ),
+                                _buildAmountDataCell(
+                                  data.ipAmt,
+                                  amountColumnWidth,
+                                  false,
+                                  isSummary,
+                                ),
+                                _buildAmountDataCell(
+                                  data.daycareAmt,
+                                  amountColumnWidth,
+                                  false,
+                                  isSummary,
+                                ),
+                                _buildAmountDataCell(
+                                  data.totalAmt,
+                                  amountColumnWidth,
+                                  true,
+                                  isSummary,
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
                   ),
-                ),
-                child: _buildLocationColumn(locationColumnWidth),
+                ],
               ),
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: dataHorizontalScrollController,
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  child: SizedBox(
-                    width: amountColumnWidth * 5,
-                    child: _buildAmountDataColumn(amountColumnWidth),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ],
@@ -1575,7 +1849,7 @@ class PharmacyStyleTable extends StatelessWidget {
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
           fontWeight: FontWeight.w700,
-          color: textPrimary,
+          color: widget.textPrimary,
           fontSize: 11,
           letterSpacing: 0.5,
         ),
@@ -1583,56 +1857,12 @@ class PharmacyStyleTable extends StatelessWidget {
     );
   }
 
-  Widget _buildAmountDataColumn(double amountColumnWidth) {
-    return SingleChildScrollView(
-      controller: dataVerticalScrollController,
-      child: Column(
-        children: pharmacyData.asMap().entries.map((entry) {
-          final index = entry.key;
-          final data = entry.value;
-          final isSummary = data.isSummary;
-          final bool isEvenRow = index % 2 == 0;
-          final Color rowColor = isEvenRow
-              ? rowBackgroundEven
-              : rowBackgroundOdd;
-
-          return Container(
-            height: 46,
-            color: isSummary ? summaryBackgroundColor : rowColor,
-            child: Row(
-              children: [
-                _buildAmountDataCell(
-                  data.walkInAmt,
-                  amountColumnWidth,
-                  isSummary,
-                ),
-                _buildAmountDataCell(data.opAmt, amountColumnWidth, isSummary),
-                _buildAmountDataCell(data.ipAmt, amountColumnWidth, isSummary),
-                _buildAmountDataCell(
-                  data.daycareAmt,
-                  amountColumnWidth,
-                  isSummary,
-                ),
-                _buildAmountDataCell(
-                  data.totalAmt,
-                  amountColumnWidth,
-                  isSummary,
-                  isLastCell: true,
-                ),
-              ],
-            ),
-          );
-        }).toList(),
-      ),
-    );
-  }
-
   Widget _buildAmountDataCell(
     String value,
     double width,
-    bool isSummary, {
-    bool isLastCell = false,
-  }) {
+    bool isLastCell,
+    bool isSummary,
+  ) {
     return Container(
       width: width,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
@@ -1640,7 +1870,7 @@ class PharmacyStyleTable extends StatelessWidget {
         border: Border(
           right: isLastCell
               ? BorderSide.none
-              : BorderSide(color: borderColor, width: 1),
+              : BorderSide(color: widget.borderColor, width: 1),
         ),
       ),
       child: Text(
@@ -1648,101 +1878,127 @@ class PharmacyStyleTable extends StatelessWidget {
         textAlign: TextAlign.center,
         style: GoogleFonts.poppins(
           fontWeight: isSummary ? FontWeight.w700 : FontWeight.w600,
-          color: isSummary ? summaryTextColor : textPrimary,
+          color: isSummary ? widget.summaryTextColor : widget.textPrimary,
           fontSize: 10,
         ),
       ),
     );
   }
 
-  Widget _buildLocationColumn(double locationColumnWidth) {
-    return SingleChildScrollView(
-      controller: locationVerticalScrollController,
+  Widget _buildVerticalLocationColumn(double locationColumnWidth) {
+    return SizedBox(
+      width: locationColumnWidth,
       child: Column(
-        children: pharmacyData.asMap().entries.map((entry) {
-          final index = entry.key;
-          final data = entry.value;
-          final isSummary = data.isSummary;
-          final bool isEvenRow = index % 2 == 0;
-          final Color backgroundColor = isEvenRow
-              ? rowBackgroundEven
-              : rowBackgroundOdd;
-
-          return Container(
-            height: 46,
+        children: [
+          Container(
             width: locationColumnWidth,
-            color: isSummary ? summaryBackgroundColor : backgroundColor,
+            height: 52,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            decoration: BoxDecoration(
+              color: widget.tableHeaderBackground,
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(12),
+              ),
+            ),
             child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 8),
-                child: !isSummary
-                    ? GestureDetector(
-                        onTap: () => onLocationCellClicked(data.location, data),
-                        child: Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          decoration: BoxDecoration(
-                            color: locationCellColor,
-                            borderRadius: BorderRadius.circular(4),
-                            border: Border.all(
-                              color: primaryColor.withOpacity(0.2),
-                              width: 1,
+              child: Text(
+                'LOCATION',
+                style: GoogleFonts.poppins(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 11,
+                  color: widget.textPrimary,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+          ),
+          Expanded(
+            child: SingleChildScrollView(
+              controller: widget.locationVerticalScrollController,
+              child: Column(
+                children: widget.pharmacyData.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final data = entry.value;
+                  final bool isEvenRow = index % 2 == 0;
+                  final Color backgroundColor = isEvenRow
+                      ? widget.rowBackgroundEven
+                      : widget.rowBackgroundOdd;
+                  final isSummary = data.isSummary;
+
+                  return Container(
+                    height: 46,
+                    width: locationColumnWidth,
+                    color: isSummary
+                        ? widget.summaryBackgroundColor
+                        : backgroundColor,
+                    child: Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        child: GestureDetector(
+                          onTap: () =>
+                              widget.onLocationCellClicked(data.location, data),
+                          child: Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            decoration: BoxDecoration(
+                              color: isSummary
+                                  ? widget.summaryBackgroundColor
+                                  : widget.locationCellColor,
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: widget.primaryColor.withOpacity(0.2),
+                                width: 1,
+                              ),
                             ),
-                          ),
-                          child: Tooltip(
-                            message: data.location,
                             child: Text(
                               data.location,
                               textAlign: TextAlign.center,
                               style: GoogleFonts.poppins(
-                                fontWeight: FontWeight.w600,
-                                color: clickableLocationColor,
+                                fontWeight: isSummary
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: isSummary
+                                    ? widget.summaryTextColor
+                                    : widget.clickableLocationColor,
                                 fontSize: 10,
                               ),
                             ),
                           ),
                         ),
-                      )
-                    : Text(
-                        data.location,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.poppins(
-                          fontWeight: FontWeight.w700,
-                          color: summaryTextColor,
-                          fontSize: 10,
-                        ),
                       ),
+                    ),
+                  );
+                }).toList(),
               ),
             ),
-          );
-        }).toList(),
+          ),
+        ],
       ),
     );
   }
 
   double _calculateMaxLocationWidth() {
-    double maxWidth = isHorizontalView ? 120.0 : 100.0;
-    final double charWidth = isHorizontalView
-        ? 8.0
-        : 7.0; // Approximate width per character
+    double maxWidth = widget.isHorizontalView ? 120.0 : 100.0;
 
-    for (var data in pharmacyData) {
+    // Use approximate character width calculation instead of TextPainter
+    final double charWidth = widget.isHorizontalView ? 8.0 : 7.0;
+
+    for (var data in widget.pharmacyData) {
       final textLength = data.location.length;
-      final estimatedWidth = textLength * charWidth + 16; // Add padding
+      final estimatedWidth = textLength * charWidth + 20;
       maxWidth = math.max(maxWidth, estimatedWidth);
     }
 
-    // Ensure minimum and maximum constraints
-    return math.max(math.min(maxWidth, 200.0), 80.0);
+    return maxWidth;
   }
 
   double _calculateMaxAmountWidth() {
-    double maxWidth = isHorizontalView ? 100.0 : 80.0;
-    final double charWidth = isHorizontalView
-        ? 7.5
-        : 6.5; // Approximate width per character for numbers
+    double maxWidth = widget.isHorizontalView ? 90.0 : 80.0;
 
-    for (var data in pharmacyData) {
+    // Use approximate character width calculation instead of TextPainter
+    final double charWidth = widget.isHorizontalView ? 7.5 : 6.5;
+
+    for (var data in widget.pharmacyData) {
       final amounts = [
         data.walkInAmt,
         data.opAmt,
@@ -1753,13 +2009,12 @@ class PharmacyStyleTable extends StatelessWidget {
 
       for (var amount in amounts) {
         final textLength = amount.length;
-        final estimatedWidth = textLength * charWidth + 12; // Add padding
+        final estimatedWidth = textLength * charWidth + 16;
         maxWidth = math.max(maxWidth, estimatedWidth);
       }
     }
 
-    // Ensure minimum and maximum constraints
-    return math.max(math.min(maxWidth, 150.0), 70.0);
+    return maxWidth;
   }
 }
 
@@ -1793,317 +2048,6 @@ class PharmacyData {
   });
 }
 
-// ====================== ANIMATED FANCY DROPDOWN ======================
-class AnimatedFancyDropdown extends StatefulWidget {
-  final String? selectedValue;
-  final List<String> items;
-  final Function(String) onChanged;
-  final String? errorText;
-  final bool isExpanded;
-  final VoidCallback onExpand;
-  final List<GlobalKey<_AnimatedFancyDropdownState>> otherDropdownKeys;
-  final double maxDropdownHeight;
-
-  const AnimatedFancyDropdown({
-    super.key,
-    required this.selectedValue,
-    required this.items,
-    required this.onChanged,
-    required this.isExpanded,
-    required this.onExpand,
-    this.errorText,
-    this.otherDropdownKeys = const [],
-    this.maxDropdownHeight = 150,
-  });
-
-  @override
-  State<AnimatedFancyDropdown> createState() => _AnimatedFancyDropdownState();
-}
-
-class _AnimatedFancyDropdownState extends State<AnimatedFancyDropdown>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _expandAnimation;
-  late Animation<double> _opacityAnimation;
-
-  String? _selected;
-  bool _isExpanded = false;
-  OverlayEntry? _overlayEntry;
-  final LayerLink _layerLink = LayerLink();
-
-  @override
-  void initState() {
-    super.initState();
-    _selected = widget.selectedValue;
-
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 250),
-    );
-
-    _expandAnimation = CurvedAnimation(
-      parent: _controller,
-      curve: Curves.easeOutCubic,
-    );
-    _opacityAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
-      CurvedAnimation(
-        parent: _controller,
-        curve: const Interval(0.3, 1.0, curve: Curves.easeIn),
-      ),
-    );
-  }
-
-  @override
-  void didUpdateWidget(covariant AnimatedFancyDropdown oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selectedValue != oldWidget.selectedValue) {
-      _selected = widget.selectedValue;
-    }
-  }
-
-  void _handleTap() {
-    setState(() {
-      _isExpanded = !_isExpanded;
-      if (_isExpanded) {
-        _showOverlay();
-        _controller.forward();
-        widget.onExpand();
-        for (var key in widget.otherDropdownKeys) {
-          key.currentState?.collapse();
-        }
-      } else {
-        _removeOverlay();
-        _controller.reverse();
-      }
-    });
-  }
-
-  void _showOverlay() {
-    final overlay = Overlay.of(context);
-    final renderBox = context.findRenderObject() as RenderBox;
-    final size = renderBox.size;
-    final offset = renderBox.localToGlobal(Offset.zero);
-
-    _overlayEntry = OverlayEntry(
-      builder: (context) => GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onTap: () => collapse(),
-        child: Container(
-          color: Colors.transparent,
-          width: MediaQuery.of(context).size.width,
-          height: MediaQuery.of(context).size.height,
-          child: Stack(
-            children: [
-              Positioned(
-                left: 0,
-                top: 0,
-                child: CompositedTransformFollower(
-                  link: _layerLink,
-                  showWhenUnlinked: false,
-                  offset: Offset(0, size.height + 3),
-                  child: Material(
-                    elevation: 6,
-                    borderRadius: BorderRadius.circular(12),
-                    child: _buildDropdownItems(),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-
-    overlay.insert(_overlayEntry!);
-  }
-
-  void _removeOverlay() {
-    _overlayEntry?.remove();
-    _overlayEntry = null;
-  }
-
-  void collapse() {
-    if (_isExpanded) {
-      setState(() {
-        _isExpanded = false;
-        _removeOverlay();
-        _controller.reverse();
-      });
-    }
-  }
-
-  void _select(String val) {
-    setState(() {
-      _selected = val;
-      _isExpanded = false;
-      _removeOverlay();
-      _controller.reverse();
-    });
-    widget.onChanged(val);
-  }
-
-  @override
-  void dispose() {
-    _removeOverlay();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  Widget _buildDropdownItems() {
-    final itemHeight = 32.0;
-    final maxVisibleItems = (widget.maxDropdownHeight / itemHeight).floor();
-    final visibleItems = widget.items.length > maxVisibleItems
-        ? maxVisibleItems
-        : widget.items.length;
-    final dropdownHeight = visibleItems * itemHeight;
-
-    return GestureDetector(
-      onTap: () {},
-      child: SizeTransition(
-        sizeFactor: _expandAnimation,
-        axisAlignment: -1.0,
-        child: FadeTransition(
-          opacity: _opacityAnimation,
-          child: Container(
-            width: MediaQuery.of(context).size.width * 0.7,
-            height: dropdownHeight,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              boxShadow: const [
-                BoxShadow(
-                  color: Colors.black12,
-                  blurRadius: 6,
-                  offset: Offset(0, 3),
-                ),
-              ],
-            ),
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: true),
-              child: SingleChildScrollView(
-                physics: const BouncingScrollPhysics(),
-                child: Column(
-                  children: widget.items.map((item) {
-                    final isSelected = item == _selected;
-                    return Material(
-                      color: Colors.transparent,
-                      child: InkWell(
-                        onTap: () => _select(item),
-                        child: Container(
-                          height: itemHeight,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  item,
-                                  style: GoogleFonts.poppins(
-                                    fontSize: 12,
-                                    fontWeight: isSelected
-                                        ? FontWeight.w600
-                                        : FontWeight.w400,
-                                    color: isSelected
-                                        ? Colors.deepPurple
-                                        : Colors.black87,
-                                  ),
-                                ),
-                              ),
-                              if (isSelected)
-                                Icon(
-                                  Icons.check,
-                                  size: 14,
-                                  color: Colors.deepPurple,
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final hasValue = _selected != null && _selected!.isNotEmpty;
-
-    return CompositedTransformTarget(
-      link: _layerLink,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          GestureDetector(
-            onTap: _handleTap,
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: _isExpanded ? Colors.deepPurple : Colors.grey.shade300,
-                  width: _isExpanded ? 1.2 : 1,
-                ),
-                color: Colors.white,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.04),
-                    blurRadius: 6,
-                    offset: const Offset(0, 1),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      _selected ?? 'Select...',
-                      style: GoogleFonts.poppins(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
-                        color: hasValue ? Colors.black : Colors.grey,
-                      ),
-                    ),
-                  ),
-                  AnimatedRotation(
-                    duration: const Duration(milliseconds: 250),
-                    turns: _isExpanded ? 0.5 : 0,
-                    child: Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 18,
-                      color: _isExpanded ? Colors.deepPurple : Colors.grey,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (widget.errorText != null) ...[
-            const SizedBox(height: 3),
-            Padding(
-              padding: const EdgeInsets.only(left: 12),
-              child: Text(
-                widget.errorText!,
-                style: GoogleFonts.poppins(fontSize: 10, color: Colors.red),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 // ====================== IMPROVED DROPDOWN WIDGET ======================
 class ImprovedDropdown extends StatefulWidget {
   final String? selectedValue;
@@ -2129,10 +2073,11 @@ class ImprovedDropdownState extends State<ImprovedDropdown> {
   final GlobalKey _buttonKey = GlobalKey();
   final ScrollController _scrollController = ScrollController();
 
+  bool get isExpanded => _isExpanded;
+
   @override
   void initState() {
     super.initState();
-    // Add this dropdown to the list of other dropdowns
     widget.otherDropdownKeys.add(GlobalKey<ImprovedDropdownState>());
   }
 
@@ -2151,7 +2096,9 @@ class ImprovedDropdownState extends State<ImprovedDropdown> {
         _showOverlay();
         // Close all other dropdowns
         for (var key in widget.otherDropdownKeys) {
-          if (key.currentState != null && key != widget.key) {
+          if (key.currentState != null &&
+              key.currentState!.isExpanded &&
+              key != widget.key) {
             key.currentState!._closeDropdown();
           }
         }
@@ -2333,5 +2280,4 @@ class ImprovedDropdownState extends State<ImprovedDropdown> {
       ),
     );
   }
-  //now also find the data
 }

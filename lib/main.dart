@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'features/auth/pages/splash_page.dart';    
+import 'features/auth/pages/splash_page.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((
     _,
   ) {
     // app starts here
@@ -14,25 +14,26 @@ SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((
 }
 
 class MyApp extends StatelessWidget {
+
   const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(   
+      theme: ThemeData(  
         primaryColor: Colors.deepPurple, //purple theme
         scaffoldBackgroundColor: Colors.white,
-        textTheme: GoogleFonts.poppinsTextTheme(),  
+        textTheme: GoogleFonts.poppinsTextTheme(),
       ),
       home: const SplashScreen(),
     );
   }
 }
-
 //adb pair 192.168.137.140:41551
 //adb tcpip 5555
-//adb devices adb tcpip 5555 
-//adb connect 192.168.137.180:5555          
+//adb devices adb tcpip 5555                       
+//adb connect 192.168.137.180:5555       
 //adb connect 192.168.137.190:5555                                        
 //flutter build apk --target-platform android-arm64
+

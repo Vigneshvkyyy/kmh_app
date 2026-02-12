@@ -4702,7 +4702,7 @@ class _FullScreenIconPainter extends CustomPainter {
     canvas.drawLine(
       Offset(size.width - padding, size.height - padding - cornerLength),
       Offset(size.width - padding, size.height - padding),
-      paint,
+      paint,   
     );
   }
 
