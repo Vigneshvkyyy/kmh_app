@@ -6,7 +6,7 @@ import 'features/auth/pages/splash_page.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((
-    _,
+    _,                           
   ) {
     // app starts here
     runApp(const MyApp());        
@@ -14,6 +14,7 @@ void main() async {
 }
 
 class MyApp extends StatelessWidget {
+
   const MyApp({super.key}); 
 
   @override
@@ -34,5 +35,4 @@ class MyApp extends StatelessWidget {
 //adb devices adb tcpip 5555  
 //adb connect 192.168.137.191:5555  
 //adb connect 192.168.137.102:5555                                      
-//flutter build apk --target-platform android-arm64'
-
+//flutter build apk --target-platform android-arm64

@@ -3,27 +3,20 @@
 import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
-
-//=============================================================================
-// PAGE 1: DOCTORS LIST PAGE - ENHANCED WITH BOTTOM SEARCH BAR (NO FILTER)
-//=============================================================================
-import 'dart:async';
-import 'dart:ui';
-import 'package:flutter/material.dart';
-
-//=============================================================================
-// PAGE 1: DOCTORS LIST PAGE - ENHANCED WITH BOTTOM SEARCH BAR (NO FILTER)
-//=============================================================================
 import 'dart:convert';
 import 'dart:io';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter_svg/svg.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/features/auth/pages/login.dart';
 import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:developer' as developer;
+
+//=============================================================================
+// PAGE 1: DOCTORS LIST PAGE - ENHANCED WITH BOTTOM SEARCH BAR (NO FILTER)
+//=============================================================================
 
 class DoctorsListPage extends StatefulWidget {
   final String loginId;
@@ -44,11 +37,8 @@ class _DoctorsListPageState extends State<DoctorsListPage>
   @override
   bool get wantKeepAlive => true;
 
-  // Animation controllers for bottom scroll animation
-  late final AnimationController _bottomFadeController;
-  late final Animation<double> _bottomFadeAnimation;
-  late final AnimationController _bottomSlideController;
-  late final Animation<Offset> _bottomSlideAnimation;
+  // Simple scroll controller
+  late final ScrollController _scrollController;
 
   // API Integration variables
   bool _isLoading = false;
@@ -60,7 +50,8 @@ class _DoctorsListPageState extends State<DoctorsListPage>
   int _countdown = 5;
   Timer? _countdownTimer;
   bool _isFetching = false;
-  String _fullApiResponse = ''; // Store full API response
+  String _fullApiResponse = '';
+  bool _isRefreshing = false;
 
   // Connectivity
   final Connectivity _connectivity = Connectivity();
@@ -69,15 +60,12 @@ class _DoctorsListPageState extends State<DoctorsListPage>
   // UI controllers
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
-  final ScrollController _scrollController = ScrollController();
 
   // Data
   List<Map<String, dynamic>> doctors = [];
   List<Map<String, dynamic>> filteredDoctors = [];
 
   String _searchQuery = '';
-  bool _isRefreshing = false;
-  bool _showBottomAnimation = false; // Track when to show bottom animation
 
   // Colors
   final Color primaryPurple = const Color(0xFF6C47FF);
@@ -104,6 +92,10 @@ class _DoctorsListPageState extends State<DoctorsListPage>
 
   DateTime? _selectedDate;
 
+  // Animation for doctor cards
+  late AnimationController _cardsAnimationController;
+  List<Animation<double>> _cardAnimations = [];
+
   List<Map<String, dynamic>> get filteredDoctorsList {
     if (_searchQuery.isEmpty) return filteredDoctors;
     return filteredDoctors.where((doctor) {
@@ -115,35 +107,17 @@ class _DoctorsListPageState extends State<DoctorsListPage>
     }).toList();
   }
 
-  String get todayDateFormatted {
-    final now = DateTime.now();
-    return DateFormat('EEE, dd MMM yyyy').format(now);
-  }
-
   @override
   void initState() {
     super.initState();
 
-    // Initialize bottom animation controllers
-    _bottomFadeController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 400),
-    );
-    _bottomFadeAnimation = Tween<double>(begin: 0, end: 1).animate(
-      CurvedAnimation(parent: _bottomFadeController, curve: Curves.easeOut),
-    );
+    // Simple scroll controller - no complex listeners
+    _scrollController = ScrollController();
 
-    _bottomSlideController = AnimationController(
+    _cardsAnimationController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 500),
+      duration: const Duration(milliseconds: 800),
     );
-    _bottomSlideAnimation =
-        Tween<Offset>(begin: const Offset(0, 0.5), end: Offset.zero).animate(
-          CurvedAnimation(
-            parent: _bottomSlideController,
-            curve: Curves.easeOutCubic,
-          ),
-        );
 
     _fetchDoctorsData();
     _isLoading = true;
@@ -160,9 +134,6 @@ class _DoctorsListPageState extends State<DoctorsListPage>
     _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
       _updateConnectionStatus,
     );
-
-    // Add scroll listener for bottom animation
-    _scrollController.addListener(_onScroll);
 
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       doctors.clear();
@@ -181,41 +152,14 @@ class _DoctorsListPageState extends State<DoctorsListPage>
     });
   }
 
-  void _onScroll() {
-    if (!_scrollController.hasClients) return;
-
-    // Check if scrolled to bottom
-    final maxScroll = _scrollController.position.maxScrollExtent;
-    final currentScroll = _scrollController.position.pixels;
-    final threshold = 100.0; // Trigger animation when 100px from bottom
-
-    if (maxScroll - currentScroll <= threshold && !_showBottomAnimation) {
-      // Reached bottom, trigger animation
-      setState(() {
-        _showBottomAnimation = true;
-      });
-      _bottomFadeController.forward();
-      _bottomSlideController.forward();
-    } else if (maxScroll - currentScroll > threshold && _showBottomAnimation) {
-      // Scrolled away from bottom, reset animation
-      setState(() {
-        _showBottomAnimation = false;
-      });
-      _bottomFadeController.reverse();
-      _bottomSlideController.reverse();
-    }
-  }
-
   @override
   void dispose() {
-    _bottomFadeController.dispose();
-    _bottomSlideController.dispose();
     _countdownTimer?.cancel();
     _connectivitySubscription?.cancel();
     _searchController.dispose();
     _searchFocusNode.dispose();
-    _scrollController.removeListener(_onScroll);
     _scrollController.dispose();
+    _cardsAnimationController.dispose();
     super.dispose();
   }
 
@@ -299,21 +243,13 @@ class _DoctorsListPageState extends State<DoctorsListPage>
         final locationId =
             branchLocationMap[selectedBranchValue.trim()] ?? "300300";
 
-        // final queryParams = {
-        //   "fdate": _formatDate(_selectedDate!),
-        //   "tdate": _formatDate(_selectedDate!),
-        //   "locationid": locationId,
-        // };
-
         final apiUrl = Uri(
           scheme: "http",
           host: "drkmh.net",
           port: 80,
           path: "KmhInternalsApi/aircare/v1/physicians/v1",
-          // queryParameters: queryParams,
+          queryParameters: {'locationid': locationId},
         );
-
-        // http: //drkmh.net/KmhInternalsApi/aircare/v1/physicians/v1
 
         developer.log('Fetching doctors from: $apiUrl');
 
@@ -344,23 +280,17 @@ class _DoctorsListPageState extends State<DoctorsListPage>
           if (response.statusCode == 200) {
             final responseBody = await response.transform(utf8.decoder).join();
 
-            // Store full API response
             _fullApiResponse = responseBody;
 
-            // Print FULL API response to console
             print('\n🔵 ========== FULL API RESPONSE START ==========');
             print('🔵 Status Code: ${response.statusCode}');
             print('🔵 Response Body Length: ${responseBody.length} characters');
             print('🔵 Complete Response Body:');
             print('----------------------------------------');
-
-            // Print the entire response
             print(responseBody);
-
             print('----------------------------------------');
             print('🔵 ========== FULL API RESPONSE END ==========\n');
 
-            // Try to parse and show count
             try {
               final jsonData = json.decode(responseBody);
               int doctorCount = 0;
@@ -373,18 +303,6 @@ class _DoctorsListPageState extends State<DoctorsListPage>
                 }
               }
               print('🔵 Total Doctors in Response: $doctorCount');
-
-              // Print first few items as sample
-              if (jsonData is List && jsonData.isNotEmpty) {
-                print('🔵 Sample First 3 Doctors:');
-                for (
-                  int i = 0;
-                  i < (jsonData.length > 3 ? 3 : jsonData.length);
-                  i++
-                ) {
-                  print('   Doctor ${i + 1}: ${jsonData[i]}');
-                }
-              }
             } catch (e) {
               print('🔴 Error parsing JSON for count: $e');
             }
@@ -408,20 +326,6 @@ class _DoctorsListPageState extends State<DoctorsListPage>
                   developer.log(
                     'Parsed ${doctors.length} doctors from List response',
                   );
-
-                  // Print first 3 doctors as sample
-                  if (doctors.isNotEmpty) {
-                    developer.log('Sample Doctors (First 3):');
-                    for (
-                      int i = 0;
-                      i < (doctors.length > 3 ? 3 : doctors.length);
-                      i++
-                    ) {
-                      developer.log(
-                        'Doctor ${i + 1}: ${doctors[i]['name']} - ${doctors[i]['specializations']} - Languages: ${doctors[i]['languages']}',
-                      );
-                    }
-                  }
                 } else if (jsonData is Map && jsonData.containsKey('data')) {
                   final dataList = jsonData['data'];
                   if (dataList is List && dataList.isNotEmpty) {
@@ -434,20 +338,6 @@ class _DoctorsListPageState extends State<DoctorsListPage>
                     developer.log(
                       'Parsed ${doctors.length} doctors from data field',
                     );
-
-                    // Print first 3 doctors as sample
-                    if (doctors.isNotEmpty) {
-                      developer.log('Sample Doctors (First 3):');
-                      for (
-                        int i = 0;
-                        i < (doctors.length > 3 ? 3 : doctors.length);
-                        i++
-                      ) {
-                        developer.log(
-                          'Doctor ${i + 1}: ${doctors[i]['name']} - ${doctors[i]['specializations']} - Languages: ${doctors[i]['languages']}',
-                        );
-                      }
-                    }
                   } else {
                     _apiResponse = 'No doctors data available';
                     developer.log('No doctors in data field');
@@ -462,6 +352,10 @@ class _DoctorsListPageState extends State<DoctorsListPage>
 
                 _apiMessageShown = false;
               });
+
+              // Animate cards after data load
+              _cardsAnimationController.reset();
+              _cardsAnimationController.forward();
             }
           } else if (response.statusCode == 204) {
             developer.log('API Response: 204 - No Content');
@@ -584,44 +478,17 @@ class _DoctorsListPageState extends State<DoctorsListPage>
     }
   }
 
-  int _extractDoctorCount(String responseBody) {
-    try {
-      final jsonData = json.decode(responseBody);
-      if (jsonData is List) {
-        return jsonData.length;
-      } else if (jsonData is Map && jsonData.containsKey('data')) {
-        final dataList = jsonData['data'];
-        if (dataList is List) {
-          return dataList.length;
-        }
-      }
-    } catch (e) {
-      return 0;
-    }
-    return 0;
-  }
-
-  // Helper method to map doctor data consistently using new API data structure
   Map<String, dynamic> _mapDoctorData(dynamic item) {
-    // Extract doctor name - using FirstName from API
     String doctorName = item['FirstName']?.toString() ?? '';
-
-    // If FirstName is empty, try other possible fields
     if (doctorName.isEmpty) {
       doctorName = item['ConsultantName']?.toString() ?? '';
     }
 
-    // Extract qualifications - using Qualification from API
     String qualifications = item['Qualification']?.toString() ?? '';
-
-    // Extract specializations - using Specializations from API
     String specializations = item['Specializations']?.toString() ?? '';
-
-    // Extract consultation days/time - using VisitTimes and ConsultationDay from API
     String visitTimes = item['VisitTimes']?.toString() ?? '';
     String consultationDay = item['ConsultationDay']?.toString() ?? '';
 
-    // Combine VisitTimes and ConsultationDay for available time display
     String availableTime = '';
     if (consultationDay.isNotEmpty && visitTimes.isNotEmpty) {
       availableTime = '$consultationDay $visitTimes';
@@ -633,10 +500,7 @@ class _DoctorsListPageState extends State<DoctorsListPage>
       availableTime = item['AOPSlotTime']?.toString() ?? 'Not specified';
     }
 
-    // Extract gender - using Gender from API
     String gender = item['Gender']?.toString()?.toLowerCase() ?? '';
-
-    // Map gender to our expected format
     if (gender == 'm' || gender == 'male') {
       gender = 'male';
     } else if (gender == 'f' || gender == 'female') {
@@ -645,10 +509,8 @@ class _DoctorsListPageState extends State<DoctorsListPage>
       gender = 'unknown';
     }
 
-    // Extract languages - using Languagesknown from API
     String languages = item['Languagesknown']?.toString() ?? '';
 
-    // Extract consultation fee - using OpConsultationFee or ODCConsultationFee from API
     double consultationFee = 0.0;
     if (item['OpConsultationFee'] != null) {
       consultationFee = item['OpConsultationFee'] is double
@@ -662,47 +524,20 @@ class _DoctorsListPageState extends State<DoctorsListPage>
       consultationFee = item['ConsultationFee'] ?? 0.0;
     }
 
-    // Extract doctor ID - using DoctorId from API
     String doctorId = item['DoctorId']?.toString() ?? '';
-
-    // Extract medical register number - using MedicalRegisterNo from API
     String medicalRegisterNo = item['MedicalRegisterNo']?.toString() ?? '';
-
-    // Extract mobile number - using MobileNo from API
     String mobileNo = item['MobileNo']?.toString() ?? '';
-
-    // Extract experience - using Experience from API
     int experience = item['Experience'] ?? 0;
-
-    // Extract designation - using Designation from API
     String designation = item['Designation']?.toString() ?? '';
-
-    // Extract consultant type - using ConsultantTypeDesc from API
     String consultantType = item['ConsultantTypeDesc']?.toString() ?? '';
-
-    // Extract HMS ID - using HMSId from API
     int hmsId = item['HMSId'] ?? 0;
-
-    // Extract image URI - using ConsultantImageUri from API
     String imageUri = item['ConsultantImageUri']?.toString() ?? '';
-
-    // Extract visit days - using VisitDays from API
     String visitDays = item['VisitDays']?.toString() ?? '';
-
-    // Extract current availability - using CurrentAvailability from API
     String currentAvailability = item['CurrentAvailability']?.toString() ?? '';
-
-    // Extract fellow ship - using FellowShip from API
     String fellowShip = item['FellowShip']?.toString() ?? '';
-
-    // Extract professional highlights - using ProfessionalHighlights from API
     String professionalHighlights =
         item['ProfessionalHighlights']?.toString() ?? '';
-
-    // Extract awards - using AwardsAccoladates from API
     String awards = item['AwardsAccoladates']?.toString() ?? '';
-
-    // Extract meta information
     String metaTitle = item['MetaTitle']?.toString() ?? '';
     String metaDescription = item['MetaDescription']?.toString() ?? '';
 
@@ -802,7 +637,6 @@ class _DoctorsListPageState extends State<DoctorsListPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    final size = MediaQuery.of(context).size;
 
     return WillPopScope(
       onWillPop: () async {
@@ -824,7 +658,6 @@ class _DoctorsListPageState extends State<DoctorsListPage>
           centerTitle: false,
           toolbarHeight: 56,
           actions: [
-            // Branch selector
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 4),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
@@ -879,43 +712,40 @@ class _DoctorsListPageState extends State<DoctorsListPage>
                 ],
               ),
             ),
-            // Refresh button
-            Container(
-              margin: const EdgeInsets.only(right: 8),
-              decoration: BoxDecoration(
-                color: accentPurple,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              height: 36,
-              width: 36,
-              child: IconButton(
-                icon: _isRefreshing
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            primaryPurple,
-                          ),
-                        ),
-                      )
-                    : Icon(
-                        Icons.refresh_rounded,
+
+            if (filteredDoctorsList.isNotEmpty)
+              Container(
+                margin: const EdgeInsets.only(right: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: accentPurple,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: primaryPurple.withOpacity(0.2)),
+                ),
+                height: 36,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.people_alt_rounded,
+                      size: 14,
+                      color: primaryPurple,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${filteredDoctorsList.length}',
+                      style: TextStyle(
                         color: primaryPurple,
-                        size: 18,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
                       ),
-                onPressed:
-                    _isRefreshing ||
-                        _sessionExpired ||
-                        _appTokenExpired ||
-                        !_isConnected
-                    ? null
-                    : _refreshDoctors,
-                splashRadius: 18,
-                padding: EdgeInsets.zero,
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
         body: _appTokenExpired
@@ -929,327 +759,88 @@ class _DoctorsListPageState extends State<DoctorsListPage>
             : !_isConnected
             ? _buildNoInternetUI()
             : _isLoading
-            ? _buildShimmerLoading()
+            ? Center(child: CircularProgressIndicator(color: primaryPurple))
             : RefreshIndicator(
                 onRefresh: _refreshDoctors,
                 color: primaryPurple,
                 displacement: 10,
                 strokeWidth: 2,
-                child: CustomScrollView(
+                // SIMPLE: Use Scrollbar widget - Flutter's native scrollbar
+                child: Scrollbar(
                   controller: _scrollController,
-                  physics: const BouncingScrollPhysics(
-                    parent: AlwaysScrollableScrollPhysics(),
-                  ),
-                  slivers: [
-                    // Animated Header with Doctor Count and Date
-                    SliverToBoxAdapter(
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        curve: Curves.easeInOut,
-                        height: 60,
-                        child: AnimatedOpacity(
-                          duration: const Duration(milliseconds: 300),
-                          opacity: 1.0,
-                          child: Container(
-                            width: double.infinity,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white,
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.05),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ],
-                              borderRadius: const BorderRadius.only(
-                                bottomLeft: Radius.circular(20),
-                                bottomRight: Radius.circular(20),
-                              ),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                // Doctor count with animation
-                                TweenAnimationBuilder(
-                                  duration: const Duration(milliseconds: 500),
-                                  tween: Tween<double>(begin: 0, end: 1),
-                                  curve: Curves.elasticOut,
-                                  builder: (context, double value, child) {
-                                    return Transform.scale(
-                                      scale: value,
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          gradient: LinearGradient(
-                                            colors: [
-                                              primaryPurple.withOpacity(0.1),
-                                              secondaryPurple.withOpacity(0.05),
-                                            ],
-                                          ),
-                                          borderRadius: BorderRadius.circular(
-                                            30,
-                                          ),
-                                          border: Border.all(
-                                            color: primaryPurple.withOpacity(
-                                              0.2,
-                                            ),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.people_alt_rounded,
-                                              size: 16,
-                                              color: primaryPurple,
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Text(
-                                              '${filteredDoctorsList.length} ${filteredDoctorsList.length == 1 ? 'Doctor' : 'Doctors'}',
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w600,
-                                                color: primaryPurple,
-                                              ),
-                                            ),
-                                            if (_searchQuery.isNotEmpty)
-                                              Padding(
-                                                padding: const EdgeInsets.only(
-                                                  left: 6,
-                                                ),
-                                                child: Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 6,
-                                                        vertical: 2,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color: primaryPurple,
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          12,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    '${filteredDoctorsList.length}',
-                                                    style: const TextStyle(
-                                                      fontSize: 10,
-                                                      fontWeight:
-                                                          FontWeight.bold,
-                                                      color: Colors.white,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-
-                                // Today's date
-                                TweenAnimationBuilder(
-                                  duration: const Duration(milliseconds: 500),
-                                  tween: Tween<double>(begin: 0, end: 1),
-                                  curve: Curves.elasticOut,
-                                  builder: (context, double value, child) {
-                                    return Transform.translate(
-                                      offset: Offset(0, 10 * (1 - value)),
-                                      child: Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 12,
-                                          vertical: 6,
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: accentPurple,
-                                          borderRadius: BorderRadius.circular(
-                                            30,
-                                          ),
-                                          border: Border.all(
-                                            color: primaryPurple.withOpacity(
-                                              0.3,
-                                            ),
-                                          ),
-                                        ),
-                                        child: Row(
-                                          mainAxisSize: MainAxisSize.min,
-                                          children: [
-                                            Icon(
-                                              Icons.calendar_today_rounded,
-                                              size: 12,
-                                              color: primaryPurple,
-                                            ),
-                                            const SizedBox(width: 4),
-                                            Text(
-                                              todayDateFormatted,
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                fontWeight: FontWeight.w500,
-                                                color: primaryPurple,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
+                  thumbVisibility: true, // Always show thumb when scrolling
+                  thickness: 6,
+                  radius: const Radius.circular(10),
+                  child: CustomScrollView(
+                    controller: _scrollController,
+                    physics: const BouncingScrollPhysics(
+                      parent: AlwaysScrollableScrollPhysics(),
                     ),
-
-                    // Doctors List
-                    if (filteredDoctorsList.isEmpty && _apiResponse.isNotEmpty)
-                      SliverFillRemaining(
-                        child: Center(child: _buildMessageUI(_apiResponse)),
-                      )
-                    else if (filteredDoctorsList.isEmpty)
-                      SliverFillRemaining(
-                        child: Center(
-                          child: _buildMessageUI(
-                            doctors.isEmpty ? "No doctors available" : "",
+                    slivers: [
+                      if (filteredDoctorsList.isEmpty &&
+                          _apiResponse.isNotEmpty)
+                        SliverFillRemaining(
+                          child: Center(child: _buildMessageUI(_apiResponse)),
+                        )
+                      else if (filteredDoctorsList.isEmpty)
+                        SliverFillRemaining(
+                          child: Center(
+                            child: _buildMessageUI(
+                              doctors.isEmpty ? "No doctors available" : "",
+                            ),
                           ),
-                        ),
-                      )
-                    else
-                      SliverPadding(
-                        padding: EdgeInsets.only(
-                          bottom: 100 + MediaQuery.of(context).padding.bottom,
-                          top: 12,
-                          left: 12,
-                          right: 20,
-                        ),
-                        sliver: SliverList(
-                          delegate: SliverChildBuilderDelegate((
-                            context,
-                            index,
-                          ) {
-                            return TweenAnimationBuilder(
-                              duration: Duration(
-                                milliseconds: 400 + (index * 30),
-                              ),
-                              tween: Tween<double>(begin: 0, end: 1),
-                              curve: Curves.easeOutCubic,
-                              builder: (context, double value, child) {
-                                return Opacity(
-                                  opacity: value,
-                                  child: Transform.translate(
-                                    offset: Offset(0, 20 * (1 - value)),
-                                    child: child,
-                                  ),
-                                );
-                              },
-                              child: Container(
-                                margin: const EdgeInsets.only(bottom: 8),
-                                child: _buildDoctorCard(
-                                  filteredDoctorsList[index],
-                                  index,
+                        )
+                      else
+                        SliverPadding(
+                          padding: EdgeInsets.only(
+                            bottom: 100 + MediaQuery.of(context).padding.bottom,
+                            top: 12,
+                            left: 12,
+                            right: 20,
+                          ),
+                          sliver: SliverList(
+                            delegate: SliverChildBuilderDelegate((
+                              context,
+                              index,
+                            ) {
+                              // Calculate animation for each card
+                              final animation = CurvedAnimation(
+                                parent: _cardsAnimationController,
+                                curve: Interval(
+                                  (index / filteredDoctorsList.length) * 0.5,
+                                  ((index + 1) / filteredDoctorsList.length) *
+                                          0.5 +
+                                      0.5,
+                                  curve: Curves.easeOutCubic,
                                 ),
-                              ),
-                            );
-                          }, childCount: filteredDoctorsList.length),
-                        ),
-                      ),
+                              );
 
-                    // Bottom Animation when scrolling to end
-                    if (filteredDoctorsList.isNotEmpty)
-                      SliverToBoxAdapter(
-                        child: FadeTransition(
-                          opacity: _bottomFadeAnimation,
-                          child: SlideTransition(
-                            position: _bottomSlideAnimation,
-                            child: Container(
-                              margin: EdgeInsets.only(
-                                bottom: 20,
-                                top: 10,
-                                left: 20,
-                                right: 20,
-                              ),
-                              padding: const EdgeInsets.all(16),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    primaryPurple.withOpacity(0.1),
-                                    secondaryPurple.withOpacity(0.05),
-                                  ],
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                ),
-                                borderRadius: BorderRadius.circular(16),
-                                border: Border.all(
-                                  color: primaryPurple.withOpacity(0.2),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(
-                                    Icons.arrow_upward_rounded,
-                                    size: 20,
-                                    color: primaryPurple,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    'You\'ve reached the end',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w600,
-                                      color: primaryPurple,
+                              return FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: const Offset(0, 0.1),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: Container(
+                                    margin: const EdgeInsets.only(bottom: 8),
+                                    child: _buildDoctorCard(
+                                      filteredDoctorsList[index],
+                                      index,
                                     ),
                                   ),
-                                  const SizedBox(width: 8),
-                                  Icon(
-                                    Icons.arrow_upward_rounded,
-                                    size: 20,
-                                    color: primaryPurple,
-                                  ),
-                                ],
-                              ),
-                            ),
+                                ),
+                              );
+                            }, childCount: filteredDoctorsList.length),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
         bottomSheet: _sessionExpired || _appTokenExpired || !_isConnected
             ? null
             : _buildBottomSearchBar(),
-      ),
-    );
-  }
-
-  Widget _buildShimmerLoading() {
-    return ListView.builder(
-      padding: const EdgeInsets.only(top: 8, left: 12, right: 12),
-      itemCount: 5,
-      physics: const BouncingScrollPhysics(),
-      itemBuilder: (_, __) => Container(
-        margin: const EdgeInsets.only(bottom: 6),
-        height: 165,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          boxShadow: [
-            BoxShadow(
-              color: primaryPurple.withOpacity(0.08),
-              blurRadius: 15,
-              offset: const Offset(0, 5),
-            ),
-          ],
-        ),
-        child: const Center(child: CircularProgressIndicator()),
       ),
     );
   }
@@ -1324,6 +915,7 @@ class _DoctorsListPageState extends State<DoctorsListPage>
                         _searchFocusNode.unfocus();
                       },
                       child: Container(
+                        margin: const EdgeInsets.only(left: 4),
                         padding: const EdgeInsets.all(4),
                         decoration: BoxDecoration(
                           color: accentPurple,
@@ -1347,15 +939,12 @@ class _DoctorsListPageState extends State<DoctorsListPage>
 
   String getDoctorImage(String? gender) {
     if (gender == null || gender.isEmpty) {
-      return 'assets/doctor-male.svg'; // default
+      return 'assets/doctor-male.svg';
     }
-
     gender = gender.toLowerCase();
-
     if (gender.startsWith('f')) {
       return 'assets/images/doctor-female.svg';
     }
-
     return 'assets/images/doctor-male.svg';
   }
 
@@ -1371,31 +960,19 @@ class _DoctorsListPageState extends State<DoctorsListPage>
       imageAsset = 'assets/images/doctor-male.svg';
     }
 
-    // Get available time from API data (combination of ConsultationDay and VisitTimes)
     String availableTime = doctor['availableTime'] ?? 'Not specified';
-
-    // Format time display
     String timeOnly = availableTime;
     if (availableTime.contains(' ')) {
       timeOnly = availableTime;
     }
 
-    // Get languages from API data
     String languages = doctor['languages'] ?? 'Not specified';
-
-    // Get consultation fee from API data
     double consultationFee = doctor['consultationFee'] ?? 0.0;
-
-    // Format fee display
     String feeDisplay = consultationFee > 0
         ? '₹${consultationFee.toStringAsFixed(0)}'
         : 'Contact for fee';
-
-    // Get experience from API data
     int experience = doctor['experience'] ?? 0;
     String expDisplay = experience > 0 ? '$experience+ years' : '';
-
-    // Get designation from API data
     String designation = doctor['designation'] ?? '';
 
     return GestureDetector(
@@ -1419,7 +996,6 @@ class _DoctorsListPageState extends State<DoctorsListPage>
         ),
         child: Stack(
           children: [
-            // Decorative gradient
             Positioned(
               top: 0,
               right: 0,
@@ -1448,33 +1024,31 @@ class _DoctorsListPageState extends State<DoctorsListPage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Doctor header
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
-                      // Doctor image with gradient border
-                      Container(
-                        padding: const EdgeInsets.all(2),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: [primaryPurple, secondaryPurple],
-                          ),
-                        ),
-                        child: CircleAvatar(
-                          radius: 22,
-                          backgroundColor: Colors.white,
-                          child: Padding(
-                            padding: const EdgeInsets.all(6), // adjust size
-                            child: SvgPicture.asset(
-                              getDoctorImage(doctor['gender']),
-                              fit: BoxFit.contain,
-                            ),
-                          ),
-                        ),
+                      CircleAvatar(
+                        radius: 22,
+                        backgroundColor: Colors.blue.shade50,
+                        backgroundImage:
+                            (doctor['imageUri'] != null &&
+                                doctor['imageUri'].toString().isNotEmpty)
+                            ? NetworkImage(doctor['imageUri'])
+                            : null,
+                        child:
+                            (doctor['imageUri'] == null ||
+                                doctor['imageUri'].toString().isEmpty)
+                            ? Text(
+                                (doctor['name'] ?? 'U').trim()[0].toUpperCase(),
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: Colors.blue.shade700,
+                                ),
+                              )
+                            : null,
                       ),
                       const SizedBox(width: 12),
-                      // Doctor name and qualifications - SINGLE LINE WITH ELLIPSIS
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1524,7 +1098,6 @@ class _DoctorsListPageState extends State<DoctorsListPage>
 
                   const SizedBox(height: 10),
 
-                  // Info grid
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
@@ -1534,7 +1107,6 @@ class _DoctorsListPageState extends State<DoctorsListPage>
                     ),
                     child: Column(
                       children: [
-                        // Row 1: Specializations - SINGLE LINE WITH ELLIPSIS
                         Row(
                           children: [
                             Expanded(
@@ -1551,7 +1123,6 @@ class _DoctorsListPageState extends State<DoctorsListPage>
                           ],
                         ),
                         const SizedBox(height: 8),
-                        // Row 2: Available Time - Using ConsultationDay and VisitTimes from API
                         Row(
                           children: [
                             Expanded(
@@ -1563,29 +1134,12 @@ class _DoctorsListPageState extends State<DoctorsListPage>
                             ),
                           ],
                         ),
-                        // if (languages.isNotEmpty &&
-                        //     languages != 'Not specified') ...[
-                        //   const SizedBox(height: 8),
-                        //   // Row 3: Languages
-                        //   Row(
-                        //     children: [
-                        //       Expanded(
-                        //         child: _buildInfoChip(
-                        //           icon: Icons.language_rounded,
-                        //           label: 'Languages',
-                        //           value: languages,
-                        //         ),
-                        //       ),
-                        //     ],
-                        //   ),
-                        // ],
                       ],
                     ),
                   ),
 
                   const SizedBox(height: 10),
 
-                  // Schedule button
                   Container(
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
@@ -1621,9 +1175,9 @@ class _DoctorsListPageState extends State<DoctorsListPage>
                           ),
                           const SizedBox(width: 4),
                           const Text(
-                            "Book Appointment",
+                            "View slots",
                             style: TextStyle(
-                              fontSize: 10,
+                              fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: Colors.white,
                             ),
@@ -1697,7 +1251,6 @@ class _DoctorsListPageState extends State<DoctorsListPage>
     );
   }
 
-  // Error UI Builders
   Widget _buildSessionExpiredUI() {
     return Center(
       child: Padding(
@@ -1847,13 +1400,14 @@ class _DoctorsListPageState extends State<DoctorsListPage>
     );
   }
 }
-//=============================================================================
-// PAGE 2: DOCTOR APPOINTMENT PAGE - ENHANCED
-//=============================================================================
-// ONLY SPACING REDUCED — EVERYTHING ELSE SAME
 
-// Import the PatientListPage (you'll need to create this)
-// import 'patient_list_page.dart';
+//=============================================================================
+// PAGE 2: DOCTOR APPOINTMENT PAGE - ENHANCED WITH UPDATED DATE HANDLING
+//=============================================================================
+
+// Add this import for PatientListPage at the top
+// import 'patient_list_page.dart'; // Adjust the import path as needed
+
 class DoctorAppointmentPage extends StatefulWidget {
   final Map<dynamic, dynamic> doctor;
   final String loginId;
@@ -1907,15 +1461,22 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
   List<Map<String, dynamic>> ongoingPatients = [];
   List<Map<String, dynamic>> upcomingSlotPatients = [];
 
-  final Color primaryPurple = const Color(0xFF6C47FF);
-  final Color primaryDarkPurple = const Color(0xFF5A2DFF);
-  final Color successGreen = const Color(0xFF2E7D32);
-  final Color warningOrange = const Color(0xFFED6C02);
-  final Color errorRed = const Color(0xFFD32F2F);
-  final Color pauseYellow = const Color(0xFFFFA000);
-  final Color textPrimary = const Color(0xFF1E293B);
-  final Color textSecondary = const Color(0xFF64748B);
-  final Color glassWhite = const Color(0xFFF8FAFC).withOpacity(0.7);
+  // Modern color palette
+  final Color primaryColor = const Color(0xFF6366F1); // Indigo
+  final Color primaryLight = const Color(0xFF818CF8);
+  final Color primaryDark = const Color(0xFF4F46E5);
+  final Color secondaryColor = const Color(0xFF10B981); // Emerald
+  final Color accentColor = const Color(0xFFF59E0B); // Amber
+  final Color successColor = const Color(0xFF22C55E); // Green
+  final Color warningColor = const Color(0xFFF97316); // Orange
+  final Color errorColor = const Color(0xFFEF4444); // Red
+  final Color pauseColor = const Color(0xFFEAB308); // Yellow
+  final Color surfaceColor = const Color(0xFFF9FAFB); // Light gray
+  final Color cardColor = Colors.white;
+  final Color textPrimary = const Color(0xFF111827); // Almost black
+  final Color textSecondary = const Color(0xFF6B7280); // Gray
+  final Color textTertiary = const Color(0xFF9CA3AF); // Light gray
+  final Color borderColor = const Color(0xFFE5E7EB);
 
   final Map<String, String> branchLocationMap = {
     "Pallikaranai": "300300",
@@ -1926,6 +1487,9 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
 
   DateTime? _selectedDate;
   String selectedBranchValue = 'Pallikaranai';
+
+  // Default date set to 17-03-2025
+  final DateTime defaultDate = DateTime(2025, 3, 17);
 
   @override
   void initState() {
@@ -1952,8 +1516,17 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
     _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
       _updateConnectionStatus,
     );
-    final now = DateTime.now();
-    _selectedDate = now;
+
+    // Set selectedDate to default date
+    _selectedDate = defaultDate;
+
+    // Set default from and to dates for previous tab
+    _selectedFromDate = defaultDate.subtract(
+      const Duration(days: 7),
+    ); // 10-03-2025
+    _selectedToDate = defaultDate.subtract(
+      const Duration(days: 1),
+    ); // 16-03-2025
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_isConnected) {
@@ -1970,6 +1543,11 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
   void _handleTabSelection() {
     _tabAnimationController.reset();
     _tabAnimationController.forward();
+
+    // When tab changes, fetch data with appropriate date parameters
+    if (_isConnected && mounted) {
+      _fetchAppointmentsData();
+    }
   }
 
   @override
@@ -2020,6 +1598,55 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
     }
   }
 
+  // Get date parameters based on selected tab
+  Map<String, String> _getTabDateParams() {
+    switch (_tabController.index) {
+      case 0: // TODAY tab - 17-03-2025 only
+        return {
+          'fromDate': _formatDate(defaultDate),
+          'toDate': _formatDate(defaultDate),
+        };
+
+      case 1: // UPCOMING tab - 18-03-2025 to 23-03-2025 (6 days from tomorrow)
+        final upcomingFromDate = defaultDate.add(
+          const Duration(days: 1),
+        ); // 18-03-2025
+        final upcomingToDate = defaultDate.add(
+          const Duration(days: 6),
+        ); // 23-03-2025
+        return {
+          'fromDate': _formatDate(upcomingFromDate),
+          'toDate': _formatDate(upcomingToDate),
+        };
+
+      case 2: // PREVIOUS tab - Use selected dates, default to 10-03-2025 to 16-03-2025
+        if (_selectedFromDate != null && _selectedToDate != null) {
+          return {
+            'fromDate': _formatDate(_selectedFromDate!),
+            'toDate': _formatDate(_selectedToDate!),
+          };
+        } else {
+          // Default to 10-03-2025 to 16-03-2025 (6 days before default date)
+          final previousFromDate = defaultDate.subtract(
+            const Duration(days: 7),
+          ); // 10-03-2025
+          final previousToDate = defaultDate.subtract(
+            const Duration(days: 1),
+          ); // 16-03-2025
+          return {
+            'fromDate': _formatDate(previousFromDate),
+            'toDate': _formatDate(previousToDate),
+          };
+        }
+
+      default:
+        return {
+          'fromDate': _formatDate(defaultDate),
+          'toDate': _formatDate(defaultDate),
+        };
+    }
+  }
+
   Future<void> _fetchAppointmentsData() async {
     if (_isFetching) return;
     _isFetching = true;
@@ -2062,23 +1689,25 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
         final locationId =
             branchLocationMap[selectedBranchValue.trim()] ?? "300300";
 
-        // Get the DoctorId from the doctor map passed from the first page
+        // Get the DoctorId from the doctor map passed from first page
         String consultantId = widget.doctor['doctorId']?.toString() ?? '';
 
-        // If doctorId is empty, try other possible fields
+        // If doctorId is empty, try other possible field names
+        if (consultantId.isEmpty) {
+          consultantId = widget.doctor['DoctorId']?.toString() ?? '';
+        }
         if (consultantId.isEmpty) {
           consultantId = widget.doctor['id']?.toString() ?? '';
         }
-        if (consultantId.isEmpty) {
-          consultantId = widget.doctor['ConsultantId']?.toString() ?? '';
-        }
+
+        // Get date parameters based on current tab
+        final dateParams = _getTabDateParams();
 
         final queryParams = {
-          "fdate": _formatDate(_selectedDate!),
-          "tdate": _formatDate(_selectedDate!),
+          "fdate": dateParams['fromDate']!,
+          "tdate": dateParams['toDate']!,
           "locationid": locationId,
-          "Consultantid":
-              consultantId, // Pass the DoctorId from first page as Consultantid
+          "Consultantid": consultantId,
         };
 
         final apiUrl = Uri(
@@ -2087,6 +1716,12 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
           port: 80,
           path: "KmhInternalsApi/aircare/v1/consultant/schedule/v2",
           queryParameters: queryParams,
+        );
+
+        developer.log('Fetching appointments for ConsultantId: $consultantId');
+        developer.log('Tab: ${_tabController.index}');
+        developer.log(
+          'Date range: ${dateParams['fromDate']} to ${dateParams['toDate']}',
         );
 
         try {
@@ -2129,9 +1764,16 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
 
             if (mounted) {
               setState(() {
-                todayAppointments.clear();
-                upcomingAppointments.clear();
-                previousAppointments.clear();
+                // Clear appropriate lists based on current tab
+                if (_tabController.index == 0) {
+                  todayAppointments.clear();
+                } else if (_tabController.index == 1) {
+                  upcomingAppointments.clear();
+                } else if (_tabController.index == 2) {
+                  previousAppointments.clear();
+                }
+
+                // Clear other lists as needed
                 onPausePatients.clear();
                 ongoingPatients.clear();
                 upcomingSlotPatients.clear();
@@ -2160,10 +1802,22 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
 
                 _apiMessageShown = false;
 
-                if (todayAppointments.isEmpty &&
-                    upcomingAppointments.isEmpty &&
+                // Set appropriate message based on current tab
+                if (_tabController.index == 0 && todayAppointments.isEmpty) {
+                  _apiResponse = 'No appointments for 17-03-2025';
+                } else if (_tabController.index == 1 &&
+                    upcomingAppointments.isEmpty) {
+                  _apiResponse =
+                      'No upcoming appointments from 18-03-2025 to 23-03-2025';
+                } else if (_tabController.index == 2 &&
                     previousAppointments.isEmpty) {
-                  _apiResponse = 'No appointments available for this doctor';
+                  if (_selectedFromDate != null && _selectedToDate != null) {
+                    _apiResponse =
+                        'No previous appointments for selected date range';
+                  } else {
+                    _apiResponse =
+                        'Select date range and click Filter to view previous appointments';
+                  }
                 }
               });
             }
@@ -2171,21 +1825,77 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
             developer.log('API Response: 204 - No Content');
             if (mounted) {
               setState(() {
-                todayAppointments.clear();
-                upcomingAppointments.clear();
-                previousAppointments.clear();
+                if (_tabController.index == 0) {
+                  todayAppointments.clear();
+                } else if (_tabController.index == 1) {
+                  upcomingAppointments.clear();
+                } else if (_tabController.index == 2) {
+                  previousAppointments.clear();
+                }
                 _sessionExpired = false;
                 _appTokenExpired = false;
-                _apiResponse = 'No appointments available.';
+
+                if (_tabController.index == 2 &&
+                    _selectedFromDate != null &&
+                    _selectedToDate != null) {
+                  _apiResponse =
+                      'No appointments found for selected date range.';
+                } else if (_tabController.index == 0) {
+                  _apiResponse = 'No appointments for 17-03-2025';
+                } else if (_tabController.index == 1) {
+                  _apiResponse =
+                      'No upcoming appointments from 18-03-2025 to 23-03-2025';
+                } else if (_tabController.index == 2) {
+                  _apiResponse =
+                      'Select date range and click Filter to view previous appointments';
+                } else {
+                  _apiResponse = 'No appointments available.';
+                }
+              });
+            }
+          } else if (response.statusCode == 400) {
+            // Handle 400 error specifically
+            final responseBody = await response.transform(utf8.decoder).join();
+            developer.log('API Response: 400 - Bad Request');
+            developer.log('Error Body: $responseBody');
+
+            if (mounted) {
+              setState(() {
+                if (_tabController.index == 0) {
+                  todayAppointments.clear();
+                } else if (_tabController.index == 1) {
+                  upcomingAppointments.clear();
+                } else if (_tabController.index == 2) {
+                  previousAppointments.clear();
+                }
+                _sessionExpired = false;
+                _appTokenExpired = false;
+
+                if (_tabController.index == 2) {
+                  if (_selectedFromDate != null && _selectedToDate != null) {
+                    _apiResponse =
+                        'No appointments found for selected date range.';
+                  } else {
+                    _apiResponse =
+                        'Select date range and click Filter to view previous appointments';
+                  }
+                } else {
+                  _apiResponse =
+                      'Unable to fetch appointments. Please try again.';
+                }
               });
             }
           } else if (response.statusCode == 500) {
             developer.log('API Response: 500 - Server Error');
             if (mounted) {
               setState(() {
-                todayAppointments.clear();
-                upcomingAppointments.clear();
-                previousAppointments.clear();
+                if (_tabController.index == 0) {
+                  todayAppointments.clear();
+                } else if (_tabController.index == 1) {
+                  upcomingAppointments.clear();
+                } else if (_tabController.index == 2) {
+                  previousAppointments.clear();
+                }
                 _sessionExpired = false;
                 _appTokenExpired = false;
                 _apiResponse = 'Server error. Please try again later.';
@@ -2211,9 +1921,13 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
                   errorMessage.contains('application token')) {
                 if (mounted) {
                   setState(() {
-                    todayAppointments.clear();
-                    upcomingAppointments.clear();
-                    previousAppointments.clear();
+                    if (_tabController.index == 0) {
+                      todayAppointments.clear();
+                    } else if (_tabController.index == 1) {
+                      upcomingAppointments.clear();
+                    } else if (_tabController.index == 2) {
+                      previousAppointments.clear();
+                    }
                     _appTokenExpired = true;
                     _sessionExpired = false;
                     _apiResponse =
@@ -2223,9 +1937,13 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
               } else {
                 if (mounted) {
                   setState(() {
-                    todayAppointments.clear();
-                    upcomingAppointments.clear();
-                    previousAppointments.clear();
+                    if (_tabController.index == 0) {
+                      todayAppointments.clear();
+                    } else if (_tabController.index == 1) {
+                      upcomingAppointments.clear();
+                    } else if (_tabController.index == 2) {
+                      previousAppointments.clear();
+                    }
                     _sessionExpired = true;
                     _appTokenExpired = false;
                     _apiResponse =
@@ -2239,9 +1957,13 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
             } else {
               if (mounted) {
                 setState(() {
-                  todayAppointments.clear();
-                  upcomingAppointments.clear();
-                  previousAppointments.clear();
+                  if (_tabController.index == 0) {
+                    todayAppointments.clear();
+                  } else if (_tabController.index == 1) {
+                    upcomingAppointments.clear();
+                  } else if (_tabController.index == 2) {
+                    previousAppointments.clear();
+                  }
                   _sessionExpired = false;
                   _appTokenExpired = false;
                   _apiResponse =
@@ -2306,136 +2028,34 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
       }
     });
 
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-
-    DateTime? appointmentDate;
-
-    if (appointment['ConsultationStartTime'] != null) {
-      try {
-        final dateStr = appointment['ConsultationStartTime'].toString();
-        if (dateStr.contains('T')) {
-          final datePart = dateStr.split('T')[0];
-          final parts = datePart.split('-');
-          if (parts.length == 3) {
-            final year = int.parse(parts[0]);
-            final month = int.parse(parts[1]);
-            final day = int.parse(parts[2]);
-            appointmentDate = DateTime(year, month, day);
-          }
-        }
-      } catch (e) {
-        print('Error parsing ConsultationStartTime: $e');
-      }
-    }
-
-    if (appointmentDate != null) {
-      if (appointmentDate.year == today.year &&
-          appointmentDate.month == today.month &&
-          appointmentDate.day == today.day) {
-        todayAppointments.add(appointment);
-        print('✅ Added to today appointments');
-      } else if (appointmentDate.isAfter(today)) {
-        upcomingAppointments.add(appointment);
-        print('✅ Added to upcoming appointments');
-      } else {
-        previousAppointments.add(appointment);
-        print('✅ Added to previous appointments');
-      }
-    } else {
-      upcomingAppointments.add(appointment);
-      print('✅ Added to upcoming appointments (default)');
-    }
+    _categorizeAppointment(appointment);
   }
 
   void _parseAppointmentsList(List<dynamic> appointmentsList) {
-    final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day);
-
     print('🔵 Parsing ${appointmentsList.length} appointments from API');
 
     for (var item in appointmentsList) {
       Map<String, dynamic> appointment = {};
 
+      // Fix: Properly extract data from the item which is already a Map
       if (item is Map) {
+        // Convert all keys to String and keep values
         item.forEach((key, value) {
-          if (key != null && value != null) {
+          if (key != null) {
             appointment[key.toString()] = value;
           }
         });
       }
 
-      DateTime? appointmentDate;
-
-      String? dateStr;
-
-      if (item['ConsultationStartTime'] != null) {
-        dateStr = item['ConsultationStartTime'].toString();
-      } else if (item['ScheduleDate'] != null) {
-        dateStr = item['ScheduleDate'].toString();
-      } else if (item['AppointmentDate'] != null) {
-        dateStr = item['AppointmentDate'].toString();
-      } else if (item['Date'] != null) {
-        dateStr = item['Date'].toString();
-      } else if (item['date'] != null) {
-        dateStr = item['date'].toString();
+      // If appointment is empty, try to parse differently
+      if (appointment.isEmpty && item is Map) {
+        appointment = Map<String, dynamic>.from(item);
       }
 
-      if (dateStr != null && dateStr.isNotEmpty) {
-        try {
-          if (dateStr.contains('T')) {
-            final datePart = dateStr.split('T')[0];
-            final parts = datePart.split('-');
-            if (parts.length == 3) {
-              final year = int.parse(parts[0]);
-              final month = int.parse(parts[1]);
-              final day = int.parse(parts[2]);
-              appointmentDate = DateTime(year, month, day);
-            }
-          } else if (dateStr.contains('-')) {
-            final parts = dateStr.split('-');
-            if (parts.length == 3) {
-              if (parts[0].length == 4) {
-                final year = int.parse(parts[0]);
-                final month = int.parse(parts[1]);
-                final day = int.parse(parts[2]);
-                appointmentDate = DateTime(year, month, day);
-              } else {
-                final day = int.parse(parts[0]);
-                final month = int.parse(parts[1]);
-                final year = int.parse(parts[2]);
-                appointmentDate = DateTime(year, month, day);
-              }
-            }
-          } else if (dateStr.contains('/')) {
-            final parts = dateStr.split('/');
-            if (parts.length == 3) {
-              final day = int.parse(parts[0]);
-              final month = int.parse(parts[1]);
-              final year = int.parse(parts[2]);
-              appointmentDate = DateTime(year, month, day);
-            }
-          }
-        } catch (e) {
-          developer.log('Error parsing date: $e');
-        }
-      }
-
-      if (appointmentDate != null) {
-        if (appointmentDate.year == today.year &&
-            appointmentDate.month == today.month &&
-            appointmentDate.day == today.day) {
-          todayAppointments.add(appointment);
-        } else if (appointmentDate.isAfter(today)) {
-          upcomingAppointments.add(appointment);
-        } else {
-          previousAppointments.add(appointment);
-        }
-      } else {
-        upcomingAppointments.add(appointment);
-      }
+      _categorizeAppointment(appointment);
     }
 
+    // Sort appointments
     todayAppointments.sort((a, b) {
       final aTime =
           a['AOPSlotTime']?.toString() ?? a['OPSlotTime']?.toString() ?? '';
@@ -2472,13 +2092,218 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
       return bDate.compareTo(aDate);
     });
 
-    developer.log('Parsed ${todayAppointments.length} today appointments');
-    developer.log(
-      'Parsed ${upcomingAppointments.length} upcoming appointments',
+    print('📊 FINAL COUNTS:');
+    print('📊 Today: ${todayAppointments.length}');
+    print('📊 Upcoming: ${upcomingAppointments.length}');
+    print('📊 Previous: ${previousAppointments.length}');
+  }
+
+  void _categorizeAppointment(Map<String, dynamic> appointment) {
+    // Use the default date (17-03-2025) for comparison
+    final defaultDateTime = DateTime(
+      defaultDate.year,
+      defaultDate.month,
+      defaultDate.day,
     );
-    developer.log(
-      'Parsed ${previousAppointments.length} previous appointments',
-    );
+
+    DateTime? appointmentDate;
+
+    // Try to get date from ConsultationStartTime (primary source)
+    if (appointment.containsKey('ConsultationStartTime') &&
+        appointment['ConsultationStartTime'] != null) {
+      try {
+        final dateStr = appointment['ConsultationStartTime'].toString();
+        print('🔍 Processing ConsultationStartTime: $dateStr');
+
+        if (dateStr.contains('T')) {
+          final datePart = dateStr.split('T')[0];
+          final parts = datePart.split('-');
+          if (parts.length == 3) {
+            final year = int.parse(parts[0]);
+            final month = int.parse(parts[1]);
+            final day = int.parse(parts[2]);
+            appointmentDate = DateTime(year, month, day);
+            print(
+              '✅ Parsed date from ConsultationStartTime: $year-$month-$day',
+            );
+          }
+        }
+      } catch (e) {
+        print('❌ Error parsing ConsultationStartTime: $e');
+      }
+    }
+
+    // If no date found, try AOPSlotTime or OPSlotTime
+    if (appointmentDate == null) {
+      String? slotTime =
+          appointment['AOPSlotTime']?.toString() ??
+          appointment['OPSlotTime']?.toString();
+
+      if (slotTime != null && slotTime.isNotEmpty) {
+        try {
+          // Format like "09-Mar 10:30AM- 2:00PM"
+          final parts = slotTime.split(' ');
+          if (parts.isNotEmpty) {
+            final datePart = parts[0]; // "09-Mar"
+            final dateParts = datePart.split('-');
+            if (dateParts.length == 2) {
+              final day = int.parse(dateParts[0]);
+              final monthStr = dateParts[1];
+
+              // Convert month abbreviation to number
+              int month = _getMonthNumber(monthStr);
+
+              if (month > 0) {
+                // Use year from default date (2025)
+                final year = defaultDate.year;
+                appointmentDate = DateTime(year, month, day);
+                print('✅ Parsed date from slot time: $year-$month-$day');
+              }
+            }
+          }
+        } catch (e) {
+          print('❌ Error parsing slot time: $e');
+        }
+      }
+    }
+
+    if (appointmentDate != null) {
+      print(
+        '📅 Appointment date: ${appointmentDate.year}-${appointmentDate.month}-${appointmentDate.day}',
+      );
+      print(
+        '📅 Default date: ${defaultDateTime.year}-${defaultDateTime.month}-${defaultDateTime.day}',
+      );
+
+      if (appointmentDate.year == defaultDateTime.year &&
+          appointmentDate.month == defaultDateTime.month &&
+          appointmentDate.day == defaultDateTime.day) {
+        todayAppointments.add(appointment);
+        print(
+          '✅ Added to TODAY appointments: ${appointment['ConsultantName']}',
+        );
+      } else if (appointmentDate.isAfter(defaultDateTime)) {
+        upcomingAppointments.add(appointment);
+        print(
+          '✅ Added to UPCOMING appointments: ${appointment['ConsultantName']}',
+        );
+      } else {
+        previousAppointments.add(appointment);
+        print(
+          '✅ Added to PREVIOUS appointments: ${appointment['ConsultantName']} (Date: ${appointmentDate.year}-${appointmentDate.month}-${appointmentDate.day})',
+        );
+      }
+    } else {
+      print(
+        '⚠️ Could not parse date for appointment: ${appointment['ConsultantName']}',
+      );
+      // If we can't parse date, don't add to any list
+    }
+  }
+
+  int _getMonthNumber(String monthAbbr) {
+    switch (monthAbbr.toLowerCase()) {
+      case 'jan':
+        return 1;
+      case 'feb':
+        return 2;
+      case 'mar':
+        return 3;
+      case 'apr':
+        return 4;
+      case 'may':
+        return 5;
+      case 'jun':
+        return 6;
+      case 'jul':
+        return 7;
+      case 'aug':
+        return 8;
+      case 'sep':
+        return 9;
+      case 'oct':
+        return 10;
+      case 'nov':
+        return 11;
+      case 'dec':
+        return 12;
+      default:
+        return 0;
+    }
+  }
+
+  String _getFormattedTimeRange(Map<String, dynamic> appointment) {
+    String startTime = '';
+    String endTime = '';
+
+    if (appointment.containsKey('ConsultationStartTime') &&
+        appointment['ConsultationStartTime'] != null) {
+      try {
+        final dateStr = appointment['ConsultationStartTime'].toString();
+        if (dateStr.contains('T')) {
+          final timePart = dateStr.split('T')[1];
+          if (timePart.length >= 5) {
+            // Convert 24-hour format to 12-hour format with AM/PM
+            final hourMin = timePart.substring(0, 5).split(':');
+            int hour = int.parse(hourMin[0]);
+            final minute = hourMin[1];
+            final period = hour >= 12 ? 'PM' : 'AM';
+            if (hour > 12) hour -= 12;
+            if (hour == 0) hour = 12;
+            startTime = '$hour:$minute $period';
+          }
+        }
+      } catch (e) {
+        print('Error parsing start time: $e');
+      }
+    }
+
+    if (appointment.containsKey('ConsultationEndTime') &&
+        appointment['ConsultationEndTime'] != null) {
+      try {
+        final dateStr = appointment['ConsultationEndTime'].toString();
+        if (dateStr.contains('T')) {
+          final timePart = dateStr.split('T')[1];
+          if (timePart.length >= 5) {
+            // Convert 24-hour format to 12-hour format with AM/PM
+            final hourMin = timePart.substring(0, 5).split(':');
+            int hour = int.parse(hourMin[0]);
+            final minute = hourMin[1];
+            final period = hour >= 12 ? 'PM' : 'AM';
+            if (hour > 12) hour -= 12;
+            if (hour == 0) hour = 12;
+            endTime = '$hour:$minute $period';
+          }
+        }
+      } catch (e) {
+        print('Error parsing end time: $e');
+      }
+    }
+
+    if (startTime.isNotEmpty && endTime.isNotEmpty) {
+      return '$startTime - $endTime';
+    } else {
+      return appointment['AOPSlotTime']?.toString() ??
+          appointment['OPSlotTime']?.toString() ??
+          'Time not available';
+    }
+  }
+
+  String _getFormattedDate(String? dateTimeStr) {
+    if (dateTimeStr == null || dateTimeStr.isEmpty) return '';
+
+    try {
+      if (dateTimeStr.contains('T')) {
+        final datePart = dateTimeStr.split('T')[0];
+        final parts = datePart.split('-');
+        if (parts.length == 3) {
+          return '${parts[2]}-${parts[1]}-${parts[0]}';
+        }
+      }
+    } catch (e) {
+      print('Error formatting date: $e');
+    }
+    return dateTimeStr;
   }
 
   String _getStatusCode(String status) {
@@ -2505,17 +2330,17 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
   Color _getStatusColor(String statusCode) {
     switch (statusCode) {
       case 'ongoing':
-        return successGreen;
+        return successColor;
       case 'not_arrived':
-        return warningOrange;
+        return warningColor;
       case 'cancelled':
-        return errorRed;
+        return errorColor;
       case 'on_pause':
-        return pauseYellow;
+        return pauseColor;
       case 'completed':
-        return Colors.grey;
+        return textTertiary;
       case 'scheduled':
-        return primaryPurple;
+        return primaryColor;
       default:
         return textSecondary;
     }
@@ -2597,7 +2422,7 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
         return true;
       },
       child: Scaffold(
-        backgroundColor: const Color(0xFFF8FAFC),
+        backgroundColor: surfaceColor,
         appBar: _buildAppBar(isTablet),
         body: _appTokenExpired
             ? TokenExpiredScreen(
@@ -2618,7 +2443,7 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
-                        vertical: 6,
+                        vertical: 8,
                       ),
                       child: _buildTabBar(),
                     ),
@@ -2646,17 +2471,76 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
 
   Widget _buildShimmerLoading() {
     return ListView.builder(
-      padding: const EdgeInsets.all(8),
-      itemCount: 4,
-      itemBuilder: (_, __) => Container(
-        margin: const EdgeInsets.only(bottom: 8),
-        height: 280,
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: const Center(child: CircularProgressIndicator()),
-      ),
+      padding: const EdgeInsets.all(12),
+      itemCount: 5,
+      itemBuilder: (context, index) {
+        return Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.02),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 32,
+                    height: 32,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade200,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Container(
+                          width: 80,
+                          height: 10,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade200,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -2672,21 +2556,20 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
           return Transform.scale(
             scale: value,
             child: Container(
-              margin: const EdgeInsets.only(left: 12),
+              margin: const EdgeInsets.only(left: 8),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: surfaceColor,
+              ),
               child: IconButton(
-                icon: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.grey.shade50,
-                  ),
-                  child: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    color: textPrimary,
-                    size: 18,
-                  ),
+                icon: Icon(
+                  Icons.arrow_back_ios_new_rounded,
+                  color: textPrimary,
+                  size: 16,
                 ),
                 onPressed: () => Navigator.pop(context),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
               ),
             ),
           );
@@ -2704,24 +2587,30 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    widget.doctor['name']?.toString() ?? 'Doctor',
-                    style: TextStyle(
-                      color: textPrimary,
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.2,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          widget.doctor['name']?.toString() ?? 'Doctor',
+                          style: TextStyle(
+                            color: textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: -0.2,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 1),
                   Text(
                     widget.doctor['specializations']?.toString() ??
                         'Specialist',
                     style: TextStyle(
                       color: textSecondary,
-                      fontSize: 12,
+                      fontSize: 11,
                       fontWeight: FontWeight.w400,
                     ),
                     maxLines: 1,
@@ -2734,6 +2623,40 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
         },
       ),
       actions: [
+        // Location text at bottom right of app bar
+        Padding(
+          padding: const EdgeInsets.only(right: 8, bottom: 8),
+          child: Align(
+            alignment: Alignment.bottomRight,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: primaryColor.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.location_on_rounded,
+                    size: 10,
+                    color: primaryColor,
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    selectedBranchValue,
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.w600,
+                      color: primaryColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        // Refresh button at far right
         TweenAnimationBuilder<double>(
           duration: const Duration(milliseconds: 700),
           tween: Tween(begin: 0.0, end: 1.0),
@@ -2742,24 +2665,28 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
             return Transform.scale(
               scale: value,
               child: Container(
-                margin: const EdgeInsets.only(right: 16),
+                margin: const EdgeInsets.only(right: 12),
                 decoration: BoxDecoration(
-                  color: Colors.grey.shade50,
-                  borderRadius: BorderRadius.circular(12),
+                  color: surfaceColor,
+                  borderRadius: BorderRadius.circular(10),
                 ),
                 child: IconButton(
                   icon: _isRefreshing
                       ? SizedBox(
-                          width: 20,
-                          height: 20,
+                          width: 16,
+                          height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
                             valueColor: AlwaysStoppedAnimation<Color>(
-                              primaryPurple,
+                              primaryColor,
                             ),
                           ),
                         )
-                      : Icon(Icons.refresh, color: textPrimary),
+                      : Icon(
+                          Icons.refresh_rounded,
+                          color: textPrimary,
+                          size: 16,
+                        ),
                   onPressed:
                       _isRefreshing ||
                           _sessionExpired ||
@@ -2767,6 +2694,8 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
                           !_isConnected
                       ? null
                       : _refreshData,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
                 ),
               ),
             );
@@ -2778,11 +2707,17 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
 
   Widget _buildTabBar() {
     return Container(
-      height: 40,
+      height: 36,
       decoration: BoxDecoration(
-        color: Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade300, width: 1),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: Stack(
         children: [
@@ -2799,18 +2734,18 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
                       3,
                 ),
                 width: (MediaQuery.of(context).size.width - 32) / 3,
-                height: 40,
+                height: 36,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [primaryPurple, primaryDarkPurple],
+                    colors: [primaryColor, primaryLight],
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
                   ),
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(10),
                   boxShadow: [
                     BoxShadow(
-                      color: primaryPurple.withOpacity(0.3),
-                      blurRadius: 4,
+                      color: primaryColor.withOpacity(0.3),
+                      blurRadius: 6,
                       offset: const Offset(0, 2),
                     ),
                   ],
@@ -2826,11 +2761,11 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
             labelColor: Colors.white,
             unselectedLabelColor: textSecondary,
             labelStyle: const TextStyle(
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: FontWeight.w600,
             ),
             unselectedLabelStyle: const TextStyle(
-              fontSize: 13,
+              fontSize: 12,
               fontWeight: FontWeight.w500,
             ),
             tabs: const [
@@ -2846,25 +2781,30 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
 
   Widget _buildTodayAppointments() {
     if (todayAppointments.isEmpty && _apiResponse.isNotEmpty) {
-      return Center(child: _buildMessageUI(_apiResponse));
+      return Center(child: _buildEmptyState(_apiResponse, Icons.today_rounded));
     }
 
     if (todayAppointments.isEmpty) {
-      return Center(child: _buildMessageUI("No appointments for today"));
+      return Center(
+        child: _buildEmptyState(
+          "No appointments for 17-03-2025",
+          Icons.today_rounded,
+        ),
+      );
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(12),
       itemCount: todayAppointments.length,
       itemBuilder: (context, index) {
         final appointment = todayAppointments[index];
         return TweenAnimationBuilder<double>(
-          duration: Duration(milliseconds: 400 + (index * 100)),
+          duration: Duration(milliseconds: 300 + (index * 50)),
           curve: Curves.easeOutCubic,
           tween: Tween(begin: 0.0, end: 1.0),
           builder: (context, value, child) {
             return Transform.translate(
-              offset: Offset(0, 30 * (1 - value)),
+              offset: Offset(0, 20 * (1 - value)),
               child: Opacity(opacity: value, child: child),
             );
           },
@@ -2875,17 +2815,8 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
   }
 
   Widget _buildTodayAppointmentCard(Map<String, dynamic> appointment) {
-    final String doctorName =
-        appointment['ConsultantName']?.toString() ?? 'DR.PILLAI C.V.';
-    final String specializations =
-        appointment['Specializations']?.toString() ?? 'Diabetology';
-    final String qualification =
-        appointment['Qualification']?.toString() ??
-        'MBBS MD (GENERAL MEDICINE) DIPLOMATE IN DIABETOLOGY';
-    final String timeSlot =
-        appointment['AOPSlotTime']?.toString() ??
-        appointment['OPSlotTime']?.toString() ??
-        '05-Mar 8:00AM-10:00AM';
+    final String timeRange = _getFormattedTimeRange(appointment);
+
     final String status =
         appointment['ConsultationStatus']?.toString() ?? 'Check-Out';
     final String statusCode = _getStatusCode(status);
@@ -2907,20 +2838,16 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
                     550.0)
         : 550.0;
 
-    String displayTime = timeSlot;
-    if (timeSlot.isNotEmpty && timeSlot.contains(' ')) {
-      final parts = timeSlot.split(' ');
-      if (parts.length > 1) {
-        displayTime = parts.sublist(1).join(' ');
-      }
-    }
+    final String scheduleDate = _getFormattedDate(
+      appointment['ConsultationStartTime']?.toString(),
+    );
 
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: statusColor.withOpacity(0.3), width: 1),
+        border: Border.all(color: borderColor, width: 0.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.02),
@@ -2929,367 +2856,213 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
           ),
         ],
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(8),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: statusColor.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Icon(Icons.person, size: 12, color: statusColor),
-                    ),
-                    const SizedBox(width: 6),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          doctorName,
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: textPrimary,
-                          ),
-                        ),
-                        Text(
-                          specializations,
-                          style: TextStyle(fontSize: 10, color: textSecondary),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [
-                        statusColor.withOpacity(0.2),
-                        statusColor.withOpacity(0.1),
-                      ],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: statusColor.withOpacity(0.3),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.people_rounded, size: 12, color: statusColor),
-                      const SizedBox(width: 4),
-                      Text(
-                        '$patientCount Patients',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w700,
-                          color: statusColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-
+            // Status bar with gradient
             Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
+              height: 3,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withOpacity(0.9),
-                    Colors.grey.shade50.withOpacity(0.8),
-                  ],
+                  colors: [statusColor, statusColor.withOpacity(0.5)],
+                  begin: Alignment.centerLeft,
+                  end: Alignment.centerRight,
                 ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: Colors.white.withOpacity(0.5),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.03),
-                    blurRadius: 12,
-                    spreadRadius: 1,
-                    offset: const Offset(0, 4),
-                  ),
-                  BoxShadow(
-                    color: statusColor.withOpacity(0.1),
-                    blurRadius: 8,
-                    spreadRadius: 0,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            ),
+
+            Padding(
+              padding: const EdgeInsets.all(10),
+              child: Column(
                 children: [
+                  // Patient count header
                   Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       Container(
-                        padding: const EdgeInsets.all(6),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
                         decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              statusColor.withOpacity(0.15),
-                              statusColor.withOpacity(0.05),
-                            ],
-                          ),
-                          shape: BoxShape.circle,
+                          color: statusColor.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(12),
                         ),
-                        child: Icon(
-                          Icons.access_time_rounded,
-                          size: 14,
-                          color: statusColor,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        'Available Time',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: textSecondary.withOpacity(0.9),
-                          letterSpacing: 0.2,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.people_rounded,
+                              size: 10,
+                              color: statusColor,
+                            ),
+                            const SizedBox(width: 2),
+                            Text(
+                              '$patientCount patients',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w600,
+                                color: statusColor,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
                   ),
+
+                  const SizedBox(height: 8),
+
+                  // Time card
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
+                      horizontal: 8,
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: statusColor.withOpacity(0.1),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: statusColor.withOpacity(0.2),
-                        width: 1,
-                      ),
+                      color: surfaceColor,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: borderColor),
                     ),
-                    child: Text(
-                      displayTime,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: statusColor,
-                        letterSpacing: -0.2,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 6),
-
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withOpacity(0.9),
-                    Colors.grey.shade50.withOpacity(0.8),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: Colors.white.withOpacity(0.5),
-                  width: 1.5,
-                ),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withOpacity(0.03),
-                    blurRadius: 12,
-                    spreadRadius: 1,
-                    offset: const Offset(0, 4),
-                  ),
-                  BoxShadow(
-                    color: statusColor.withOpacity(0.1),
-                    blurRadius: 8,
-                    spreadRadius: 0,
-                    offset: const Offset(0, 2),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          statusColor.withOpacity(0.15),
-                          statusColor.withOpacity(0.05),
-                        ],
-                      ),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      Icons.school_rounded,
-                      size: 14,
-                      color: statusColor,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    child: Row(
                       children: [
-                        Text(
-                          'Qualifications',
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w500,
-                            color: textSecondary.withOpacity(0.8),
-                            letterSpacing: 0.3,
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            color: statusColor.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            Icons.access_time_rounded,
+                            color: statusColor,
+                            size: 12,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          qualification,
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: textPrimary,
-                            letterSpacing: -0.2,
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Consultation',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  color: textSecondary,
+                                ),
+                              ),
+                              Text(
+                                timeRange,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: textPrimary,
+                                ),
+                              ),
+                            ],
                           ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
                     ),
                   ),
-                ],
-              ),
-            ),
 
-            const SizedBox(height: 6),
+                  const SizedBox(height: 8),
 
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Colors.white.withOpacity(0.9),
-                    Colors.grey.shade50.withOpacity(0.8),
-                  ],
-                ),
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: Colors.white.withOpacity(0.5),
-                  width: 1.5,
-                ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Icon(Icons.people_rounded, size: 14, color: statusColor),
-                      const SizedBox(width: 4),
-                      Text(
-                        gender == 'M' ? 'Male' : 'Female',
-                        style: TextStyle(fontSize: 11, color: textPrimary),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.language_rounded,
-                        size: 14,
-                        color: statusColor,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        languages,
-                        style: TextStyle(fontSize: 11, color: textPrimary),
-                      ),
-                    ],
-                  ),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.currency_rupee_rounded,
-                        size: 14,
-                        color: statusColor,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        consultationFee.toStringAsFixed(0),
-                        style: TextStyle(fontSize: 11, color: textPrimary),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 8),
-
-            InkWell(
-              onTap: patientCount > 0
-                  ? () => _navigateToPatientList(appointment)
-                  : null,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                decoration: BoxDecoration(
-                  color: statusColor.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: statusColor.withOpacity(0.3)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(
-                      _getStatusIcon(statusCode),
-                      size: 14,
-                      color: statusColor,
+                  // Patient details row
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
                     ),
-                    const SizedBox(width: 4),
-                    Text(
-                      status,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: statusColor,
+                    decoration: BoxDecoration(
+                      color: surfaceColor,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        _buildInfoChip(
+                          Icons.people_rounded,
+                          gender == 'M' ? 'Male' : 'Female',
+                          statusColor,
+                        ),
+                        _buildInfoChip(
+                          Icons.language_rounded,
+                          languages.split(',').first,
+                          statusColor,
+                        ),
+                        _buildInfoChip(
+                          Icons.currency_rupee_rounded,
+                          '₹${consultationFee.toStringAsFixed(0)}',
+                          statusColor,
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
+
+                  // Action button
+                  InkWell(
+                    onTap: patientCount > 0
+                        ? () => _navigateToPatientList(
+                            appointment,
+                            widget.doctor['name']?.toString() ?? 'Doctor',
+                            widget.doctor['specializations']?.toString() ?? '',
+                            scheduleDate,
+                            timeRange,
+                          )
+                        : null,
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [statusColor, statusColor.withOpacity(0.8)],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        boxShadow: [
+                          BoxShadow(
+                            color: statusColor.withOpacity(0.2),
+                            blurRadius: 8,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            _getStatusIcon(statusCode),
+                            color: Colors.white,
+                            size: 12,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            status.toUpperCase(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.3,
+                            ),
+                          ),
+                          if (patientCount > 0) ...[
+                            const SizedBox(width: 4),
+                            const Icon(
+                              Icons.arrow_forward_rounded,
+                              color: Colors.white,
+                              size: 12,
+                            ),
+                          ],
+                        ],
                       ),
                     ),
-                    if (patientCount > 0) ...[
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.arrow_forward_rounded,
-                        size: 12,
-                        color: statusColor,
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ],
@@ -3298,27 +3071,51 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
     );
   }
 
+  Widget _buildInfoChip(IconData icon, String label, Color color) {
+    return Row(
+      children: [
+        Icon(icon, size: 12, color: color),
+        const SizedBox(width: 2),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w500,
+            color: textPrimary,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildUpcomingAppointments() {
     if (upcomingAppointments.isEmpty && _apiResponse.isNotEmpty) {
-      return Center(child: _buildMessageUI(_apiResponse));
+      return Center(
+        child: _buildEmptyState(_apiResponse, Icons.upcoming_rounded),
+      );
     }
 
     if (upcomingAppointments.isEmpty) {
-      return Center(child: _buildMessageUI("No upcoming appointments"));
+      return Center(
+        child: _buildEmptyState(
+          "No upcoming appointments from 18-03-2025 to 23-03-2025",
+          Icons.upcoming_rounded,
+        ),
+      );
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.all(8),
+      padding: const EdgeInsets.all(12),
       itemCount: upcomingAppointments.length,
       itemBuilder: (context, index) {
         final appointment = upcomingAppointments[index];
         return TweenAnimationBuilder<double>(
-          duration: Duration(milliseconds: 400 + (index * 100)),
+          duration: Duration(milliseconds: 300 + (index * 50)),
           curve: Curves.easeOutCubic,
           tween: Tween(begin: 0.0, end: 1.0),
           builder: (context, value, child) {
             return Transform.translate(
-              offset: Offset(0, 30 * (1 - value)),
+              offset: Offset(0, 20 * (1 - value)),
               child: Opacity(opacity: value, child: child),
             );
           },
@@ -3329,31 +3126,11 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
   }
 
   Widget _buildUpcomingAppointmentCard(Map<String, dynamic> appointment) {
-    final String doctorName =
-        appointment['ConsultantName']?.toString() ?? 'DR.PILLAI C.V.';
-    final String specializations =
-        appointment['Specializations']?.toString() ?? 'Diabetology';
-    final String timeSlot =
-        appointment['AOPSlotTime']?.toString() ??
-        appointment['OPSlotTime']?.toString() ??
-        '05-Mar 8:00AM-10:00AM';
+    final String timeRange = _getFormattedTimeRange(appointment);
 
-    String scheduleDate = '';
-    if (appointment['ConsultationStartTime'] != null) {
-      try {
-        final dateStr = appointment['ConsultationStartTime'].toString();
-        if (dateStr.contains('T')) {
-          final parts = dateStr.split('T')[0].split('-');
-          if (parts.length == 3) {
-            scheduleDate = '${parts[2]}-${parts[1]}-${parts[0]}';
-          }
-        }
-      } catch (e) {
-        scheduleDate = '05-03-2026';
-      }
-    } else {
-      scheduleDate = '05-03-2026';
-    }
+    String scheduleDate = _getFormattedDate(
+      appointment['ConsultationStartTime']?.toString(),
+    );
 
     final int patientCount = appointment['PatientCount'] != null
         ? (appointment['PatientCount'] is int
@@ -3361,16 +3138,12 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
               : int.tryParse(appointment['PatientCount'].toString()) ?? 3)
         : 3;
 
-    List<Map<String, dynamic>> slots = [];
-    if (timeSlot.isNotEmpty) {
-      slots.add({'time': timeSlot, 'patientCount': patientCount});
-    }
-
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor, width: 0.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.02),
@@ -3380,134 +3153,109 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(10),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Header with date
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: primaryColor.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
                     children: [
-                      Text(
-                        doctorName,
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w700,
-                          color: textPrimary,
-                        ),
+                      Icon(
+                        Icons.calendar_today_rounded,
+                        size: 8,
+                        color: primaryColor,
                       ),
-                      const SizedBox(height: 2),
+                      const SizedBox(width: 2),
                       Text(
-                        specializations,
+                        scheduleDate,
                         style: TextStyle(
-                          fontSize: 12,
-                          color: textSecondary,
-                          fontWeight: FontWeight.w500,
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color: primaryColor,
                         ),
                       ),
                     ],
                   ),
                 ),
-                if (scheduleDate.isNotEmpty)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          primaryPurple.withOpacity(0.2),
-                          primaryPurple.withOpacity(0.1),
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: primaryPurple.withOpacity(0.3),
-                        width: 1,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.calendar_today_rounded,
-                          size: 10,
-                          color: primaryPurple,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          scheduleDate,
-                          style: TextStyle(
-                            fontSize: 9,
-                            fontWeight: FontWeight.w600,
-                            color: primaryPurple,
-                          ),
-                        ),
-                      ],
-                    ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 2,
                   ),
+                  decoration: BoxDecoration(
+                    color: patientCount > 0
+                        ? primaryColor.withOpacity(0.1)
+                        : surfaceColor,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.people_rounded,
+                        size: 8,
+                        color: patientCount > 0 ? primaryColor : textTertiary,
+                      ),
+                      const SizedBox(width: 2),
+                      Text(
+                        '$patientCount',
+                        style: TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.w600,
+                          color: patientCount > 0 ? primaryColor : textTertiary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
+
             const SizedBox(height: 8),
 
-            ...slots.map<Widget>((slot) {
-              return Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [
-                      Colors.white.withOpacity(0.9),
-                      Colors.grey.shade50.withOpacity(0.8),
-                    ],
-                  ),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: Colors.white.withOpacity(0.5),
-                    width: 1.2,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.02),
-                      blurRadius: 8,
-                      spreadRadius: 0,
-                      offset: const Offset(0, 2),
+            // Time card
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              decoration: BoxDecoration(
+                color: surfaceColor,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: borderColor),
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: primaryColor.withOpacity(0.1),
+                      borderRadius: BorderRadius.circular(8),
                     ),
-                  ],
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
+                    child: Icon(
+                      Icons.access_time_rounded,
+                      color: primaryColor,
+                      size: 12,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(5),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                primaryPurple.withOpacity(0.15),
-                                primaryPurple.withOpacity(0.05),
-                              ],
-                            ),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.access_time_rounded,
-                            size: 12,
-                            color: primaryPurple,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
                         Text(
-                          slot['time']?.toString() ?? '',
+                          'Consultation',
+                          style: TextStyle(fontSize: 9, color: textSecondary),
+                        ),
+                        Text(
+                          timeRange,
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -3516,58 +3264,38 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
                         ),
                       ],
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: slot['patientCount'] > 0
-                            ? primaryPurple.withOpacity(0.1)
-                            : Colors.grey.shade200,
-                        borderRadius: BorderRadius.circular(16),
-                        border: slot['patientCount'] > 0
-                            ? Border.all(
-                                color: primaryPurple.withOpacity(0.3),
-                                width: 1,
-                              )
-                            : null,
-                      ),
-                      child: Text(
-                        '${slot['patientCount'] ?? 0} patients',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                          color: slot['patientCount'] > 0
-                              ? primaryPurple
-                              : textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }).toList(),
+                  ),
+                ],
+              ),
+            ),
 
             const SizedBox(height: 8),
+
+            // Action button
             if (patientCount > 0)
               InkWell(
-                onTap: () => _navigateToPatientList(appointment),
+                onTap: () => _navigateToPatientList(
+                  appointment,
+                  widget.doctor['name']?.toString() ?? 'Doctor',
+                  widget.doctor['specializations']?.toString() ?? '',
+                  scheduleDate,
+                  timeRange,
+                ),
                 child: Container(
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [primaryPurple, primaryDarkPurple],
+                      colors: [primaryColor, primaryLight],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                     borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
-                        color: primaryPurple.withOpacity(0.25),
+                        color: primaryColor.withOpacity(0.2),
                         blurRadius: 8,
-                        offset: const Offset(0, 4),
+                        offset: const Offset(0, 2),
                       ),
                     ],
                   ),
@@ -3580,7 +3308,7 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
                           color: Colors.white,
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          letterSpacing: 0.5,
+                          letterSpacing: 0.3,
                         ),
                       ),
                       SizedBox(width: 4),
@@ -3601,56 +3329,259 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
 
   Widget _buildPreviousAppointments() {
     if (previousAppointments.isEmpty && _apiResponse.isNotEmpty) {
-      return Center(child: _buildMessageUI(_apiResponse));
+      return Center(
+        child: _buildEmptyState(_apiResponse, Icons.history_rounded),
+      );
     }
 
     if (previousAppointments.isEmpty) {
-      return Center(child: _buildMessageUI("No previous appointments"));
+      return Center(
+        child: _buildEmptyState(
+          _selectedFromDate != null && _selectedToDate != null
+              ? "No previous appointments"
+              : "Select date range",
+          Icons.history_rounded,
+        ),
+      );
     }
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(8),
-      itemCount: previousAppointments.length,
-      itemBuilder: (context, index) {
-        final appointment = previousAppointments[index];
-        return TweenAnimationBuilder<double>(
-          duration: Duration(milliseconds: 400 + (index * 100)),
-          curve: Curves.easeOutCubic,
-          tween: Tween(begin: 0.0, end: 1.0),
-          builder: (context, value, child) {
-            return Transform.translate(
-              offset: Offset(0, 30 * (1 - value)),
-              child: Opacity(opacity: value, child: child),
-            );
-          },
-          child: _buildPreviousAppointmentCard(appointment),
-        );
-      },
+    return Column(
+      children: [
+        // Date range filter for previous appointments
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: borderColor),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.02),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => _selectPreviousFromDate(context),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: surfaceColor,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: borderColor),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'From',
+                                    style: TextStyle(
+                                      fontSize: 8,
+                                      color: textSecondary,
+                                    ),
+                                  ),
+                                  Text(
+                                    _selectedFromDate != null
+                                        ? "${_selectedFromDate!.day.toString().padLeft(2, '0')}-${_selectedFromDate!.month.toString().padLeft(2, '0')}-${_selectedFromDate!.year}"
+                                        : 'Select',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Icon(
+                                Icons.calendar_today_rounded,
+                                size: 12,
+                                color: primaryColor,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => _selectPreviousToDate(context),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: surfaceColor,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: borderColor),
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    'To',
+                                    style: TextStyle(
+                                      fontSize: 8,
+                                      color: textSecondary,
+                                    ),
+                                  ),
+                                  Text(
+                                    _selectedToDate != null
+                                        ? "${_selectedToDate!.day.toString().padLeft(2, '0')}-${_selectedToDate!.month.toString().padLeft(2, '0')}-${_selectedToDate!.year}"
+                                        : 'Select',
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w600,
+                                      color: textPrimary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              Icon(
+                                Icons.calendar_today_rounded,
+                                size: 12,
+                                color: primaryColor,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          if (_selectedFromDate != null &&
+                              _selectedToDate != null) {
+                            _fetchPreviousAppointments();
+                          } else {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: const Text(
+                                  'Select both dates',
+                                  style: TextStyle(fontSize: 11),
+                                ),
+                                backgroundColor: warningColor,
+                                behavior: SnackBarBehavior.floating,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
+                                ),
+                                duration: const Duration(seconds: 2),
+                              ),
+                            );
+                          }
+                        },
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: primaryColor,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          elevation: 0,
+                        ),
+                        child: const Text(
+                          'FILTER',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          setState(() {
+                            // Reset to default previous range: 10-03-2025 to 16-03-2025
+                            _selectedFromDate = defaultDate.subtract(
+                              const Duration(days: 7),
+                            );
+                            _selectedToDate = defaultDate.subtract(
+                              const Duration(days: 1),
+                            );
+                            _fetchPreviousAppointments();
+                          });
+                        },
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          side: BorderSide(color: borderColor),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Text(
+                          'RESET',
+                          style: TextStyle(
+                            color: textSecondary,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 11,
+                            letterSpacing: 0.3,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.all(12),
+            itemCount: previousAppointments.length,
+            itemBuilder: (context, index) {
+              final appointment = previousAppointments[index];
+              return TweenAnimationBuilder<double>(
+                duration: Duration(milliseconds: 300 + (index * 50)),
+                curve: Curves.easeOutCubic,
+                tween: Tween(begin: 0.0, end: 1.0),
+                builder: (context, value, child) {
+                  return Transform.translate(
+                    offset: Offset(0, 20 * (1 - value)),
+                    child: Opacity(opacity: value, child: child),
+                  );
+                },
+                child: _buildPreviousAppointmentCard(appointment),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 
   Widget _buildPreviousAppointmentCard(Map<String, dynamic> appointment) {
-    final String doctorName =
-        appointment['ConsultantName']?.toString() ?? 'DR.PILLAI C.V.';
-    final String specializations =
-        appointment['Specializations']?.toString() ?? 'Diabetology';
+    String scheduleDate = _getFormattedDate(
+      appointment['ConsultationStartTime']?.toString(),
+    );
 
-    String scheduleDate = '';
-    if (appointment['ConsultationStartTime'] != null) {
-      try {
-        final dateStr = appointment['ConsultationStartTime'].toString();
-        if (dateStr.contains('T')) {
-          final parts = dateStr.split('T')[0].split('-');
-          if (parts.length == 3) {
-            scheduleDate = '${parts[2]}-${parts[1]}-${parts[0]}';
-          }
-        }
-      } catch (e) {
-        scheduleDate = '05-03-2026';
-      }
-    } else {
-      scheduleDate = '05-03-2026';
-    }
+    final String timeRange = _getFormattedTimeRange(appointment);
 
     final String status =
         appointment['ConsultationStatus']?.toString() ?? 'Check-Out';
@@ -3660,6 +3591,7 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor, width: 0.5),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.02),
@@ -3669,214 +3601,101 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(8),
+        padding: const EdgeInsets.all(10),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // Details
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.grey.shade50,
+                color: surfaceColor,
                 borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                doctorName,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: textPrimary,
-                ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: InkWell(
-                    onTap: () => _selectFromDate(context),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.grey.shade200),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'From',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  color: textSecondary,
-                                ),
-                              ),
-                              Text(
-                                _selectedFromDate != null
-                                    ? "${_selectedFromDate!.day.toString().padLeft(2, '0')}-${_selectedFromDate!.month.toString().padLeft(2, '0')}-${_selectedFromDate!.year}"
-                                    : scheduleDate,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Icon(
-                            Icons.calendar_today_rounded,
-                            size: 12,
-                            color: primaryPurple,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: InkWell(
-                    onTap: () => _selectToDate(context),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade50,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: Colors.grey.shade200),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'To',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  color: textSecondary,
-                                ),
-                              ),
-                              Text(
-                                _selectedToDate != null
-                                    ? "${_selectedToDate!.day.toString().padLeft(2, '0')}-${_selectedToDate!.month.toString().padLeft(2, '0')}-${_selectedToDate!.year}"
-                                    : scheduleDate,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600,
-                                  color: textPrimary,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Icon(
-                            Icons.calendar_today_rounded,
-                            size: 12,
-                            color: primaryPurple,
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: () {
-                      if (_selectedFromDate != null &&
-                          _selectedToDate != null) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              'Filtering from ${_selectedFromDate!.day}-${_selectedFromDate!.month}-${_selectedFromDate!.year} to ${_selectedToDate!.day}-${_selectedToDate!.month}-${_selectedToDate!.year}',
-                            ),
-                            backgroundColor: primaryPurple,
-                          ),
-                        );
-                      }
-                    },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: primaryPurple,
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text('Filter', style: TextStyle(fontSize: 12)),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () {
-                      setState(() {
-                        _selectedFromDate = null;
-                        _selectedToDate = null;
-                      });
-                    },
-                    style: OutlinedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      side: BorderSide(color: Colors.grey.shade300),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: Text(
-                      'Reset',
-                      style: TextStyle(
-                        color: textSecondary,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(12),
-              decoration: BoxDecoration(
-                color: Colors.grey.shade50,
-                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: borderColor),
               ),
               child: Column(
                 children: [
-                  Icon(
-                    Icons.event_busy_rounded,
-                    size: 36,
-                    color: Colors.grey.shade400,
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.calendar_today_rounded,
+                        size: 12,
+                        color: textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Date',
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: textSecondary,
+                              ),
+                            ),
+                            Text(
+                              scheduleDate,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  Text(
-                    status,
-                    style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: Colors.grey.shade700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    'Appointment on $scheduleDate',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: textSecondary),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.access_time_rounded,
+                        size: 12,
+                        color: textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Time',
+                              style: TextStyle(
+                                fontSize: 9,
+                                color: textSecondary,
+                              ),
+                            ),
+                            Text(
+                              timeRange,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: textPrimary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: textTertiary.withOpacity(0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          status,
+                          style: TextStyle(
+                            fontSize: 9,
+                            fontWeight: FontWeight.w500,
+                            color: textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -3887,17 +3706,19 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
     );
   }
 
-  Future<void> _selectFromDate(BuildContext context) async {
+  // Date picker methods for previous tab
+  Future<void> _selectPreviousFromDate(BuildContext context) async {
     DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: _selectedFromDate ?? DateTime.now(),
+      initialDate:
+          _selectedFromDate ?? defaultDate.subtract(const Duration(days: 7)),
       firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
+      lastDate: DateTime(2026),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: ColorScheme.light(
-              primary: primaryPurple,
+              primary: primaryColor,
               onPrimary: Colors.white,
               surface: Colors.white,
               onSurface: textPrimary,
@@ -3915,17 +3736,18 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
     }
   }
 
-  Future<void> _selectToDate(BuildContext context) async {
+  Future<void> _selectPreviousToDate(BuildContext context) async {
     DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: _selectedToDate ?? DateTime.now(),
+      initialDate:
+          _selectedToDate ?? defaultDate.subtract(const Duration(days: 1)),
       firstDate: DateTime(2020),
-      lastDate: DateTime(2030),
+      lastDate: DateTime(2026),
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
             colorScheme: ColorScheme.light(
-              primary: primaryPurple,
+              primary: primaryColor,
               onPrimary: Colors.white,
               surface: Colors.white,
               onSurface: textPrimary,
@@ -3943,16 +3765,136 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
     }
   }
 
-  void _navigateToPatientList(Map<String, dynamic> appointment) {
+  Future<void> _fetchPreviousAppointments() async {
+    if (_selectedFromDate == null || _selectedToDate == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Please select both dates'),
+          backgroundColor: warningColor,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    if (_selectedFromDate!.isAfter(_selectedToDate!)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('From date must be before To date'),
+          backgroundColor: errorColor,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10),
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      return;
+    }
+
+    await _fetchAppointmentsData();
+  }
+
+  // UPDATED METHOD: Now passes physicianVisitId to PatientListPage
+  void _navigateToPatientList(
+    Map<String, dynamic> appointment,
+    String doctorName,
+    String specialization,
+    String date,
+    String time,
+  ) {
+    // Extract physicianVisitId from appointment - this is the key change
+    String physicianVisitId =
+        appointment['PhysicianVisitId']?.toString() ??
+        appointment['physicianVisitId']?.toString() ??
+        appointment['VisitId']?.toString() ??
+        appointment['visitId']?.toString() ??
+        appointment['ScheduleId']?.toString() ??
+        appointment['AppointmentId']?.toString() ??
+        '';
+
+    print(
+      '📍 Navigating to PatientListPage with physicianVisitId: $physicianVisitId',
+    );
+
+    List<Map<String, dynamic>> samplePatients = [
+      {
+        'slNo': 1,
+        'name': 'John Doe',
+        'uhid': 'UHID001',
+        'age': 45,
+        'gender': 'M',
+        'genderFull': 'Male',
+        'mobile': '9876543210',
+        'lastVisit': '12 Mar 2024',
+        'slot': '10:30 AM',
+        'bill': 'INV001',
+        'mode': 'A',
+        'modeFull': 'Appointment',
+        'type': 'C',
+        'typeFull': 'Consultation',
+        'consultationFee': '₹500',
+        'status': 'Checked In',
+      },
+      {
+        'slNo': 2,
+        'name': 'Jane Smith',
+        'uhid': 'UHID002',
+        'age': 32,
+        'gender': 'F',
+        'genderFull': 'Female',
+        'mobile': '9876543211',
+        'lastVisit': '15 Mar 2024',
+        'slot': '11:00 AM',
+        'bill': 'INV002',
+        'mode': 'A',
+        'modeFull': 'Appointment',
+        'type': 'F',
+        'typeFull': 'Follow-up',
+        'consultationFee': '₹400',
+        'status': 'Waiting',
+      },
+      {
+        'slNo': 3,
+        'name': 'Robert Johnson',
+        'uhid': 'UHID003',
+        'age': 58,
+        'gender': 'M',
+        'genderFull': 'Male',
+        'mobile': '9876543212',
+        'lastVisit': '10 Mar 2024',
+        'slot': '11:30 AM',
+        'bill': 'INV003',
+        'mode': 'W',
+        'modeFull': 'Walk-in',
+        'type': 'C',
+        'typeFull': 'Consultation',
+        'consultationFee': '₹600',
+        'status': 'In Consultation',
+      },
+    ];
+
     Navigator.push(
       context,
       PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) => Scaffold(
-          appBar: AppBar(
-            title: Text('Patient List - ${appointment['ScheduleId'] ?? ''}'),
-          ),
-          body: Center(child: Text('Patient List Page (To be implemented)')),
-        ),
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            PatientListPage(
+              doctorName: doctorName,
+              specialization: specialization,
+              date: date,
+              time: time,
+              patients: samplePatients,
+              appointmentId:
+                  appointment['ScheduleId']?.toString() ??
+                  appointment['AppointmentId']?.toString() ??
+                  '',
+              physicianVisitId:
+                  physicianVisitId, // Pass the extracted physicianVisitId
+            ),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           const begin = Offset(1.0, 0.0);
           const end = Offset.zero;
@@ -3970,41 +3912,90 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
     );
   }
 
+  Widget _buildEmptyState(String message, IconData icon) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Container(
+          width: 80,
+          height: 80,
+          decoration: BoxDecoration(
+            color: primaryColor.withOpacity(0.1),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 32, color: primaryColor.withOpacity(0.5)),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          message,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w500,
+            color: textSecondary,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildSessionExpiredUI() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.only(top: 50),
+        padding: const EdgeInsets.all(20),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _buildReLoginImage(),
-            const SizedBox(height: 12),
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: errorColor.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.lock_clock_rounded,
+                size: 32,
+                color: errorColor,
+              ),
+            ),
+            const SizedBox(height: 16),
             const Text(
-              "Your session has ended. Please sign in again to continue using the app.",
-              textAlign: TextAlign.center,
+              "Session Expired",
               style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
                 color: Colors.black,
               ),
             ),
-            const SizedBox(height: 20),
-            RichText(
-              text: TextSpan(
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.grey,
+            const SizedBox(height: 8),
+            const Text(
+              "Please sign in again",
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              decoration: BoxDecoration(
+                color: errorColor.withOpacity(0.1),
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: RichText(
+                text: TextSpan(
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: Colors.grey,
+                  ),
+                  children: [
+                    const TextSpan(text: "Redirecting in "),
+                    TextSpan(
+                      text: "$_countdown s",
+                      style: TextStyle(color: errorColor),
+                    ),
+                  ],
                 ),
-                children: [
-                  const TextSpan(
-                    text: "Automatically redirecting to login page in ",
-                  ),
-                  TextSpan(
-                    text: "$_countdown seconds..",
-                    style: const TextStyle(color: Colors.red),
-                  ),
-                ],
               ),
             ),
           ],
@@ -4016,45 +4007,60 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
   Widget _buildNoInternetUI() {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.only(top: 50),
+        padding: const EdgeInsets.all(20),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _buildNoInternetImage(),
-            const SizedBox(height: 12),
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: warningColor.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.wifi_off_rounded,
+                size: 32,
+                color: warningColor,
+              ),
+            ),
+            const SizedBox(height: 16),
             const Text(
-              "No internet connection",
-              textAlign: TextAlign.center,
+              "No Internet",
               style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
                 color: Colors.black,
               ),
             ),
             const SizedBox(height: 8),
             const Text(
-              "Please check your connection and try again",
+              "Check your connection",
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 14, color: Colors.grey),
+              style: TextStyle(fontSize: 13, color: Colors.grey),
             ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 16),
             ElevatedButton(
               onPressed: _fetchAppointmentsData,
               style: ElevatedButton.styleFrom(
-                backgroundColor: primaryPurple,
+                backgroundColor: primaryColor,
                 foregroundColor: Colors.white,
                 padding: const EdgeInsets.symmetric(
                   horizontal: 24,
-                  vertical: 12,
+                  vertical: 8,
                 ),
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                elevation: 2,
+                elevation: 0,
               ),
               child: const Text(
-                "Retry",
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                "RETRY",
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.3,
+                ),
               ),
             ),
           ],
@@ -4062,67 +4068,10 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
       ),
     );
   }
-
-  Widget _buildMessageUI(String message) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        _buildVectorImage(),
-        const SizedBox(height: 12),
-        Text(
-          message,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: Colors.red,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildVectorImage() {
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.35,
-      width: MediaQuery.of(context).size.width,
-      child: Image.asset(
-        "assets/images/vector.jpg",
-        errorBuilder: (_, __, ___) => const SizedBox(),
-      ),
-    );
-  }
-
-  Widget _buildReLoginImage() {
-    return SizedBox(
-      height: MediaQuery.of(context).size.height * 0.35,
-      width: MediaQuery.of(context).size.width,
-      child: Image.asset(
-        "assets/images/re-login.jpg",
-        errorBuilder: (_, __, ___) => const SizedBox(),
-      ),
-    );
-  }
-
-  Widget _buildNoInternetImage() {
-    return Center(
-      child: SizedBox(
-        child: Image.asset(
-          "assets/images/no-internet.jpg",
-          height: 200,
-          width: 200,
-          fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => const SizedBox(),
-        ),
-      ),
-    );
-  }
 }
 
-// //=============================================================================
-// // PAGE 3: PATIENT LIST PAGE - ENHANCED WITH ACTION BUTTONS
-
+//=============================================================================
+// PAGE 3: PATIENT LIST PAGE - ENHANCED WITH ACTION BUTTONS
 
 class PatientListPage extends StatefulWidget {
   final String doctorName;
@@ -4131,6 +4080,7 @@ class PatientListPage extends StatefulWidget {
   final String time;
   final List<Map<String, dynamic>> patients;
   final String appointmentId;
+  final String physicianVisitId;
 
   const PatientListPage({
     super.key,
@@ -4140,6 +4090,7 @@ class PatientListPage extends StatefulWidget {
     required this.time,
     required this.patients,
     required this.appointmentId,
+    required this.physicianVisitId,
   });
 
   @override
@@ -4148,16 +4099,13 @@ class PatientListPage extends StatefulWidget {
 
 class _PatientListPageState extends State<PatientListPage>
     with TickerProviderStateMixin {
+  // Simple scroll controller
+  late final ScrollController _scrollController;
+
   late AnimationController _animationController;
   late AnimationController _headerAnimationController;
   late Animation<double> _headerScaleAnimation;
   late Animation<Offset> _headerSlideAnimation;
-
-  // Scroll controller for custom scrollbar
-  late ScrollController _scrollController;
-  late AnimationController _scrollbarFadeController;
-  bool _isScrollbarVisible = false;
-  Timer? _scrollbarTimer;
 
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
@@ -4165,6 +4113,27 @@ class _PatientListPageState extends State<PatientListPage>
   String _selectedFilter = 'All';
   bool _showFilters = false;
   bool _isRefreshing = false;
+
+  // API Integration variables
+  bool _isLoading = true;
+  bool _isConnected = true;
+  String _apiResponse = '';
+  String _fullApiResponse = '';
+  bool _isFetching = false;
+
+  // Token management variables
+  bool _isRefreshingToken = false;
+  String? _currentAccessToken;
+  String? _currentRefreshToken;
+  int _retryCount = 0;
+  static const int maxRetries = 2;
+
+  // Connectivity
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+
+  // Data lists from API
+  List<Map<String, dynamic>> _apiPatients = [];
 
   final Color primaryPurple = const Color(0xFF6C47FF);
   final Color primaryDarkPurple = const Color(0xFF5A2DFF);
@@ -4177,19 +4146,26 @@ class _PatientListPageState extends State<PatientListPage>
   final Color cardBackground = Colors.white;
 
   List<Map<String, dynamic>> get filteredPatients {
-    if (_searchQuery.isEmpty && _selectedFilter == 'All')
-      return widget.patients;
+    if (_apiPatients.isEmpty) return [];
 
-    return widget.patients.where((patient) {
+    if (_searchQuery.isEmpty && _selectedFilter == 'All') return _apiPatients;
+
+    return _apiPatients.where((patient) {
+      String name = patient['name']?.toString() ?? '';
+      String uhid = patient['uhid']?.toString() ?? '';
+      String mobile = patient['mobile']?.toString() ?? '';
+
       bool matchesSearch =
           _searchQuery.isEmpty ||
-          patient['name'].toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          patient['uhid'].toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          patient['mobile'].contains(_searchQuery);
+          name.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          uhid.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          mobile.contains(_searchQuery);
 
       bool matchesFilter =
           _selectedFilter == 'All' ||
-          (_selectedFilter == 'New' && patient['isNew']) ||
+          (_selectedFilter == 'New' &&
+              (patient['uhid'] == null ||
+                  patient['uhid'].toString().isEmpty)) ||
           (_selectedFilter == 'Appointment' && patient['mode'] == 'A') ||
           (_selectedFilter == 'Walk-in' && patient['mode'] == 'W') ||
           (_selectedFilter == 'Visited' && patient['status'] == 'Visited') ||
@@ -4200,15 +4176,14 @@ class _PatientListPageState extends State<PatientListPage>
     }).toList();
   }
 
-  int get totalPatients => widget.patients.length;
+  int get totalPatients => _apiPatients.length;
   int get appointmentPatients =>
-      widget.patients.where((p) => p['mode'] == 'A').length;
-  int get walkinPatients =>
-      widget.patients.where((p) => p['mode'] == 'W').length;
+      _apiPatients.where((p) => p['mode'] == 'A').length;
+  int get walkinPatients => _apiPatients.where((p) => p['mode'] == 'W').length;
   int get consultationPatients =>
-      widget.patients.where((p) => p['type'] == 'C').length;
+      _apiPatients.where((p) => p['type'] == 'C').length;
   int get followupPatients =>
-      widget.patients.where((p) => p['type'] == 'F').length;
+      _apiPatients.where((p) => p['type'] == 'F').length;
 
   int get activeFilterCount {
     int count = 0;
@@ -4219,6 +4194,9 @@ class _PatientListPageState extends State<PatientListPage>
   @override
   void initState() {
     super.initState();
+
+    // Initialize simple scroll controller
+    _scrollController = ScrollController();
 
     _animationController = AnimationController(
       vsync: this,
@@ -4245,53 +4223,24 @@ class _PatientListPageState extends State<PatientListPage>
           ),
         );
 
-    // Initialize scroll controller and scrollbar animation
-    _scrollController = ScrollController();
-    _scrollbarFadeController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 300),
-    );
-
-    _scrollController.addListener(_onScroll);
-
     _animationController.forward();
     _headerAnimationController.forward();
 
     _searchController.addListener(_onSearchChanged);
+    _searchFocusNode.addListener(() {});
 
-    // Add listener to handle focus changes
-    _searchFocusNode.addListener(() {
-      if (!_searchFocusNode.hasFocus) {
-        // Optional: Add behavior when focus is lost
-      }
-    });
-  }
+    _initConnectivity();
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      _updateConnectionStatus,
+    );
 
-  void _onScroll() {
-    if (_scrollController.hasClients) {
-      if (_scrollController.position.isScrollingNotifier.value) {
-        _showScrollbar();
-      }
-    }
-  }
-
-  void _showScrollbar() {
-    if (!_isScrollbarVisible) {
-      setState(() {
-        _isScrollbarVisible = true;
-      });
-      _scrollbarFadeController.forward();
-    }
-
-    _scrollbarTimer?.cancel();
-    _scrollbarTimer = Timer(const Duration(seconds: 2), () {
-      if (mounted) {
-        _scrollbarFadeController.reverse().then((_) {
-          if (mounted) {
-            setState(() {
-              _isScrollbarVisible = false;
-            });
-          }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_isConnected) {
+        _fetchPatients();
+      } else {
+        setState(() {
+          _isLoading = false;
+          _apiResponse = 'No internet connection.';
         });
       }
     });
@@ -4305,13 +4254,12 @@ class _PatientListPageState extends State<PatientListPage>
 
   @override
   void dispose() {
+    _scrollController.dispose(); // Dispose scroll controller
     _animationController.dispose();
     _headerAnimationController.dispose();
-    _scrollController.dispose();
-    _scrollbarFadeController.dispose();
-    _scrollbarTimer?.cancel();
     _searchController.dispose();
     _searchFocusNode.dispose();
+    _connectivitySubscription?.cancel();
     super.dispose();
   }
 
@@ -4321,22 +4269,475 @@ class _PatientListPageState extends State<PatientListPage>
     });
   }
 
+  Future<void> _initConnectivity() async {
+    try {
+      final List<ConnectivityResult> result = await _connectivity
+          .checkConnectivity();
+      await _updateConnectionStatus(result);
+    } catch (e) {
+      developer.log("Couldn't check connectivity status: $e");
+    }
+  }
+
+  Future<void> _updateConnectionStatus(List<ConnectivityResult> results) async {
+    final previouslyConnected = _isConnected;
+    final isConnected =
+        results.isNotEmpty &&
+        results.any((result) => result != ConnectivityResult.none);
+
+    if (mounted) {
+      setState(() {
+        _isConnected = isConnected;
+      });
+    }
+
+    if (!previouslyConnected && _isConnected && mounted) {
+      setState(() {
+        _apiResponse = '';
+        _isLoading = true;
+      });
+      await _fetchPatients();
+    } else if (previouslyConnected && !_isConnected && mounted) {
+      setState(() {
+        _apiResponse = 'No internet connection.';
+        _isLoading = false;
+      });
+    }
+  }
+
+  // Method: Refresh Token API
+  Future<bool> _refreshAccessToken() async {
+    if (_isRefreshingToken) return false;
+    _isRefreshingToken = true;
+
+    try {
+      final url = Uri.parse('https://drkmh.net/OneApiTest/api/v2/auth/refresh');
+
+      developer.log('🔄 Refreshing token...');
+
+      final client = HttpClient();
+      client.badCertificateCallback =
+          (X509Certificate cert, String host, int port) => true;
+      client.connectionTimeout = const Duration(seconds: 30);
+
+      try {
+        final request = await client.postUrl(url);
+
+        request.headers.set('Content-Type', 'application/json');
+        request.headers.set('Accept', 'application/json');
+
+        final Map<String, dynamic> refreshBody = {
+          "refreshToken": "NTI4NzIzNDc3MUBJUEFFTk9ITUs4MDcy",
+          "userId": "2708",
+          "roles": "Development",
+        };
+
+        final String body = json.encode(refreshBody);
+        request.write(body);
+
+        developer.log('📤 Refresh Token Request Body: $body');
+
+        final response = await request.close();
+
+        if (response.statusCode == 200) {
+          final responseBody = await response.transform(utf8.decoder).join();
+
+          developer.log('📥 Refresh Token Response: $responseBody');
+
+          final jsonData = json.decode(responseBody);
+
+          if (jsonData['success'] == true) {
+            final data = jsonData['data'];
+            if (data != null) {
+              setState(() {
+                _currentAccessToken = data['accessToken'];
+                _currentRefreshToken = data['refreshToken'];
+              });
+              developer.log('✅ Token refreshed successfully');
+              return true;
+            }
+          }
+        } else {
+          developer.log(
+            '❌ Refresh Token failed - Status: ${response.statusCode}',
+          );
+          final errorBody = await response.transform(utf8.decoder).join();
+          developer.log('Error Body: $errorBody');
+        }
+
+        client.close();
+      } catch (e) {
+        developer.log('❌ Error refreshing token: $e');
+      } finally {
+        client.close();
+      }
+    } finally {
+      _isRefreshingToken = false;
+    }
+
+    return false;
+  }
+
+  Future<void> _fetchPatients() async {
+    if (_isFetching) return;
+    _isFetching = true;
+    _retryCount = 0;
+
+    try {
+      final connectivityResult = await _connectivity.checkConnectivity();
+      final currentlyConnected =
+          connectivityResult.isNotEmpty &&
+          connectivityResult.any((result) => result != ConnectivityResult.none);
+
+      if (mounted) {
+        setState(() {
+          _isConnected = currentlyConnected;
+        });
+      }
+
+      if (!_isConnected && mounted) {
+        setState(() {
+          _isLoading = false;
+          _apiResponse = 'No internet connection.';
+        });
+        return;
+      }
+
+      if (mounted) {
+        setState(() {
+          _isLoading = true;
+          _apiResponse = '';
+        });
+      }
+
+      await _makeApiRequest();
+    } finally {
+      _isFetching = false;
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _makeApiRequest() async {
+    final location = '300300';
+    final PhysicianVisitId = widget.physicianVisitId;
+    final showWalkIn = 'true';
+
+    print('\n🔵 ========== API REQUEST DEBUG ==========');
+    print('📍 Location: $location');
+    print('📍 PhysicianVisitId: $PhysicianVisitId');
+    print('📍 showWalkIn: $showWalkIn');
+
+    if (PhysicianVisitId.isEmpty) {
+      print('❌ ERROR: physicianVisitId is empty!');
+      if (mounted) {
+        setState(() {
+          _apiResponse = 'Invalid appointment data. Please try again.';
+          _apiPatients.clear();
+        });
+      }
+      return;
+    }
+
+    // FIXED: Correct URL construction - removed duplicate location parameter
+    final url = Uri.parse(
+      'https://drkmh.net/OneApiTest/api/v2/opdp/get/OpPatientListByVisitId/$location?location=$location&PhysicianVisitId=$PhysicianVisitId&showWalkIn=$showWalkIn',
+    );
+
+    print('🌐 Full URL: $url');
+    print('🌐 URL Path: ${url.path}');
+    print('🌐 URL Query: ${url.query}');
+
+    final token =
+        _currentAccessToken ??
+        'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIyNzA4IiwiUm9sZSI6IkRldmVsb3BtZW50IiwianRpIjoiZDU1YmNlZWQtZWUzYy00NDdmLTgwZjgtYTBlNjVjZWQxZTViIiwiZXhwIjoxNzczNzQzNTk1LCJpc3MiOiJLbWhPbmVBUEkiLCJhdWQiOiJLbWhPbmVVc2VyIn0.I1JfOuYn11VxRGQ3cL5LB2bmmLVLaCcvZnj_2pA0BQYUoZbcbfgPguIaQk5d57ggVn83mQD3RLgasyzRQyYf3SyxvRRiHqIlMkYi0Syeuq62I8q9I53Pq0D2ED9APH_JfGCIX1e8h-kmcJmz8gtd-TSMP8hu1qg64ReeouFsirwjlECoqasf9tEq4CqqABY1997T_Lcqliop_yecnVpsi3Llbx0bOglyFrTsJIPh7yvh6xPhnNRLniK8uhMtKM4dthT_9mVzSBdRUBXuvsO13NVFoh-2--ryNPdq9MrGeQopD-AKCrKlqNPKeVmtj_PoHdZnRQsIrsUyx1vbFlkuIvF8ClxKMI2eC_8Ac2r7L8o68GiopkfCNf46jWugekBkC6bC5sdQYq5eYVSyDr933-RXovPdXUYsu3MPKtXuVoJsGEzeyuzFaSHkZk6KJKiQbyKhfJJkxqT5ysZEYUPYu6NsjpEh8tgfQsBbQVwHwWkd6EmmcsKthPyeShRcAx_5aFSZdBzzVrHNqjr_SQjM9SzJibV6TraeganNn1OfUDG5za0LCy4pRI-X_tY9uKEUdQvNFrkOBzoLzLKBcdWHD1Ii0Doq4bTPv3Sf1i1jmU7lOLm2CunsX3tcmH1Q-DA2522Wtqvwh_LVdilkuk5I96-AaBO4F_hKvCdShBi6wLQ';
+
+    print('🔑 Token first 20 chars: ${token.substring(0, 20)}...');
+
+    final client = HttpClient();
+    client.badCertificateCallback =
+        (X509Certificate cert, String host, int port) => true;
+    client.connectionTimeout = const Duration(seconds: 30);
+
+    try {
+      final request = await client.getUrl(url);
+      request.headers.set('Authorization', 'Bearer $token');
+      request.headers.set('Content-Type', 'application/json');
+      request.headers.set('Accept', 'application/json');
+
+      print('📤 Sending request to server...');
+      final response = await request.close();
+      print('📥 Response Status Code: ${response.statusCode}');
+
+      if (response.statusCode == 401) {
+        print('⚠️ Token expired (401). Attempting to refresh token...');
+
+        if (_retryCount < maxRetries) {
+          _retryCount++;
+          bool tokenRefreshed = await _refreshAccessToken();
+
+          if (tokenRefreshed && mounted) {
+            print(
+              '✅ Token refreshed. Retrying API call (Attempt $_retryCount)...',
+            );
+            await _makeApiRequest();
+            return;
+          } else {
+            print('❌ Failed to refresh token');
+            if (mounted) {
+              setState(() {
+                _apiResponse = 'Session expired. Please pull down to refresh.';
+                _apiPatients.clear();
+              });
+            }
+          }
+        } else {
+          print('❌ Max retries reached');
+          if (mounted) {
+            setState(() {
+              _apiResponse = 'Unable to authenticate. Please try again later.';
+              _apiPatients.clear();
+            });
+          }
+        }
+      } else if (response.statusCode == 200) {
+        _retryCount = 0;
+        final responseBody = await response.transform(utf8.decoder).join();
+        _fullApiResponse = responseBody;
+
+        print('\n✅ ========== API RESPONSE RECEIVED ==========');
+        print('Response Body Length: ${responseBody.length}');
+        print('First 500 chars of response:');
+        print(
+          responseBody.substring(
+            0,
+            responseBody.length > 500 ? 500 : responseBody.length,
+          ),
+        );
+        print('\nFull Response:');
+        print(_fullApiResponse);
+        print('==========================================\n');
+
+        try {
+          final jsonData = json.decode(responseBody);
+          print('📊 Parsed JSON Data Type: ${jsonData.runtimeType}');
+
+          if (mounted) {
+            setState(() {
+              if (jsonData is Map) {
+                print(
+                  '📦 Response is Map with keys: ${jsonData.keys.toList()}',
+                );
+
+                if (jsonData['success'] == true) {
+                  print('✅ API success flag is true');
+                  final data = jsonData['data'];
+
+                  if (data is List) {
+                    print('📋 Data is List with ${data.length} items');
+                    _parsePatientsList(data);
+                  } else {
+                    print('❌ Data is not a List: ${data.runtimeType}');
+                    _apiResponse = 'Invalid data format from server';
+                  }
+                } else {
+                  final message = jsonData['message'] ?? 'Unknown error';
+                  print('❌ API returned success false. Message: $message');
+                  _apiResponse = message;
+                }
+              } else {
+                print('❌ Response is not a Map: ${jsonData.runtimeType}');
+                _apiResponse = 'Invalid response from server';
+              }
+            });
+          }
+        } catch (e) {
+          print('❌ Error parsing JSON: $e');
+          if (mounted) {
+            setState(() {
+              _apiResponse = 'Error parsing server response';
+            });
+          }
+        }
+      } else if (response.statusCode == 204) {
+        print('ℹ️ No Content (204) - No patients found');
+        if (mounted) {
+          setState(() {
+            _apiPatients.clear();
+            _apiResponse = 'No patients found.';
+          });
+        }
+      } else if (response.statusCode == 400) {
+        final responseBody = await response.transform(utf8.decoder).join();
+        print('❌ Bad Request (400) - Response: $responseBody');
+        if (mounted) {
+          setState(() {
+            _apiPatients.clear();
+            _apiResponse = 'Invalid request. Please try again.';
+          });
+        }
+      } else if (response.statusCode == 500) {
+        final responseBody = await response.transform(utf8.decoder).join();
+        print('❌ Server Error (500) - Response: $responseBody');
+
+        // Try to parse error message
+        try {
+          final errorData = json.decode(responseBody);
+          final errorMsg = errorData['message'] ?? 'Server error';
+          print('Server Error Message: $errorMsg');
+          if (mounted) {
+            setState(() {
+              _apiResponse = 'Server error: $errorMsg';
+            });
+          }
+        } catch (e) {
+          if (mounted) {
+            setState(() {
+              _apiResponse = 'Server error. Please try again later.';
+            });
+          }
+        }
+      } else {
+        final responseBody = await response.transform(utf8.decoder).join();
+        print(
+          '❌ Unexpected Status ${response.statusCode} - Response: $responseBody',
+        );
+        if (mounted) {
+          setState(() {
+            _apiPatients.clear();
+            _apiResponse = 'Error: ${response.statusCode}. Please try again.';
+          });
+        }
+      }
+
+      client.close();
+    } on SocketException catch (e) {
+      print('❌ SocketException: $e');
+      if (mounted) {
+        setState(() {
+          _isConnected = false;
+          _apiResponse = 'No internet connection.';
+        });
+      }
+    } on HttpException catch (e) {
+      print('❌ HttpException: $e');
+      if (mounted) {
+        setState(() {
+          _apiResponse = 'Server error: ${e.message}';
+        });
+      }
+    } on TimeoutException catch (e) {
+      print('❌ TimeoutException: $e');
+      if (mounted) {
+        setState(() {
+          _apiResponse = 'Connection timeout. Please try again.';
+        });
+      }
+    } catch (e) {
+      print('❌ Unexpected error: $e');
+      if (mounted) {
+        setState(() {
+          _apiResponse = 'An error occurred: ${e.toString()}';
+        });
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  void _parsePatientsList(List<dynamic> patientsList) {
+    print('\n🔵 ========== PARSING PATIENTS ==========');
+    print('📋 Total patients to parse: ${patientsList.length}');
+
+    List<Map<String, dynamic>> transformedPatients = [];
+
+    for (var i = 0; i < patientsList.length; i++) {
+      var item = patientsList[i];
+      print('\n--- Patient ${i + 1} ---');
+
+      Map<String, dynamic> patient = {};
+
+      if (item is Map) {
+        print('Patient raw data keys: ${item.keys.toList()}');
+
+        item.forEach((key, value) {
+          if (key != null) {
+            patient[key.toString()] = value;
+            print('  Key: $key, Value: $value (${value.runtimeType})');
+          }
+        });
+      }
+
+      // Map API fields to UI fields
+      Map<String, dynamic> mappedPatient = {
+        'opAppointmentID': patient['opAppointmentID'] ?? 0,
+        'opAssessmentID': patient['opAssessmentID'] ?? 0,
+        'opAssessmentStatus': patient['opAssessmentStatus'] ?? 0,
+        'physicianVisitId': patient['physicianVisitId'] ?? 0,
+        'scheduledId': patient['scheduledId'] ?? 0,
+        'patientId': patient['patientId'] ?? 0,
+        'name': patient['patientName'] ?? 'Unknown Patient',
+        'uhid': patient['uhid']?.toString() ?? '',
+        'age': patient['age']?.toString() ?? '0',
+        'gender': patient['gender'] ?? 'M',
+        'genderFull': patient['gender'] == 'M' ? 'Male' : 'Female',
+        'mobile': patient['mobileNo']?.toString() ?? '',
+        'lastVisit': patient['lastVisitDate']?.toString() ?? 'N/A',
+        'slot': patient['slotTime']?.toString() ?? '00:00',
+        'bill': patient['billNo']?.toString() ?? '',
+        'mode': patient['appointmentType'] ?? 'A',
+        'modeFull': patient['appointmentType'] == 'A'
+            ? 'Appointment'
+            : 'Walk-in',
+        'type': patient['visitType'] ?? 'C',
+        'typeFull': patient['visitType'] == 'C' ? 'Consultation' : 'Follow-up',
+        'consultationFee': patient['consultationFee']?.toString() ?? '₹0',
+        'slNo': patient['serialNo'] ?? 0,
+        'status': patient['status'] ?? 'Waiting',
+      };
+
+      transformedPatients.add(mappedPatient);
+      print(
+        '✅ Mapped patient: ${mappedPatient['name']} - UHID: ${mappedPatient['uhid']}',
+      );
+    }
+
+    print('\n📊 FINAL COUNTS:');
+    print('📊 Total Patients Transformed: ${transformedPatients.length}');
+    print('========================================\n');
+
+    if (mounted) {
+      setState(() {
+        _apiPatients = transformedPatients;
+        if (transformedPatients.isEmpty) {
+          _apiResponse = 'No patients found.';
+        } else {
+          _apiResponse = '';
+        }
+      });
+    }
+  }
+
   Future<void> _refreshPatients() async {
     setState(() {
       _isRefreshing = true;
     });
 
-    await Future.delayed(const Duration(seconds: 1));
+    if (_isConnected) {
+      await _fetchPatients();
+    } else {
+      await Future.delayed(const Duration(seconds: 1));
+    }
 
     setState(() {
       _isRefreshing = false;
     });
 
-    // Reset and forward animations
     _animationController.reset();
     _animationController.forward();
-
-    // Also reset header animation to fix glitch
     _headerAnimationController.reset();
     _headerAnimationController.forward();
   }
@@ -4349,34 +4750,249 @@ class _PatientListPageState extends State<PatientListPage>
     return Scaffold(
       backgroundColor: backgroundLight,
       appBar: _buildAppBar(isTablet),
-      body: SafeArea(
-        child: RefreshIndicator(
-          onRefresh: _refreshPatients,
-          color: primaryPurple,
-          backgroundColor: Colors.white,
-          child: GestureDetector(
-            onTap: () {
-              // Dismiss keyboard when tapping outside
-              FocusScope.of(context).unfocus();
-            },
-            child: FadeTransition(
-              opacity: _animationController,
-              child: Column(
-                children: [
-                  _buildHeaderCard(),
-                  Expanded(child: _buildPatientList()),
-                ],
+      body: !_isConnected
+          ? _buildNoInternetUI()
+          : SafeArea(
+              child: RefreshIndicator(
+                onRefresh: _refreshPatients,
+                color: primaryPurple,
+                backgroundColor: Colors.white,
+                child: GestureDetector(
+                  onTap: () {
+                    FocusScope.of(context).unfocus();
+                  },
+                  child: FadeTransition(
+                    opacity: _animationController,
+                    child: Column(
+                      children: [
+                        _buildHeaderCard(),
+                        Expanded(
+                          child: _isLoading
+                              ? _buildShimmerLoading()
+                              : _apiResponse.isNotEmpty && _apiPatients.isEmpty
+                              ? _buildEmptyState(
+                                  _apiResponse,
+                                  Icons.info_outline_rounded,
+                                )
+                              : Scrollbar(
+                                  controller: _scrollController,
+                                  thumbVisibility: true,
+                                  thickness: 6,
+                                  radius: const Radius.circular(10),
+                                  child: CustomScrollView(
+                                    controller: _scrollController,
+                                    physics: const BouncingScrollPhysics(
+                                      parent: AlwaysScrollableScrollPhysics(),
+                                    ),
+                                    slivers: [
+                                      SliverPadding(
+                                        padding: const EdgeInsets.fromLTRB(
+                                          16,
+                                          0,
+                                          16,
+                                          100,
+                                        ),
+                                        sliver: SliverList(
+                                          delegate: SliverChildBuilderDelegate(
+                                            (context, index) {
+                                              final patient =
+                                                  filteredPatients[index];
+                                              return _buildAnimatedPatientCard(
+                                                patient,
+                                                index,
+                                              );
+                                            },
+                                            childCount: filteredPatients.length,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
-        ),
-      ),
-      // Same bottomSheet style as DoctorsListPage
       bottomSheet: _buildBottomSearchBar(size),
     );
   }
 
-  // Exact same search bar style as DoctorsListPage
+  Widget _buildShimmerLoading() {
+    return ListView.builder(
+      padding: const EdgeInsets.all(12),
+      itemCount: 5,
+      itemBuilder: (context, index) {
+        return Container(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.02),
+                blurRadius: 8,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 45,
+                    height: 45,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade200,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Container(
+                          width: double.infinity,
+                          height: 14,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Container(
+                          width: 80,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: Colors.grey.shade200,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade200,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade200,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade200,
+                        borderRadius: BorderRadius.circular(25),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Container(
+                      height: 36,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade200,
+                        borderRadius: BorderRadius.circular(25),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildNoInternetUI() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 80,
+              height: 80,
+              decoration: BoxDecoration(
+                color: warningOrange.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.wifi_off_rounded,
+                size: 32,
+                color: warningOrange,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              "No Internet",
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: Colors.black,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              "Check your connection",
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 13, color: Colors.grey),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton(
+              onPressed: _fetchPatients,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryPurple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 8,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                elevation: 0,
+              ),
+              child: const Text(
+                "RETRY",
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.3,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildBottomSearchBar(Size size) {
     return Container(
       padding: EdgeInsets.only(
@@ -4419,7 +5035,6 @@ class _PatientListPageState extends State<PatientListPage>
               ),
               child: Row(
                 children: [
-                  // 🔍 Search Icon
                   AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
                     child: Icon(
@@ -4430,10 +5045,7 @@ class _PatientListPageState extends State<PatientListPage>
                       size: 20,
                     ),
                   ),
-
                   const SizedBox(width: 8),
-
-                  // ✍️ Input
                   Expanded(
                     child: TextField(
                       controller: _searchController,
@@ -4457,8 +5069,6 @@ class _PatientListPageState extends State<PatientListPage>
                       ),
                     ),
                   ),
-
-                  // ❌ Clear Button (Animated)
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 250),
                     transitionBuilder: (child, animation) {
@@ -4586,7 +5196,9 @@ class _PatientListPageState extends State<PatientListPage>
                           ),
                         )
                       : Icon(Icons.refresh, color: textPrimary),
-                  onPressed: _isRefreshing ? null : _refreshPatients,
+                  onPressed: _isRefreshing || !_isConnected
+                      ? null
+                      : _refreshPatients,
                 ),
               ),
             );
@@ -4641,7 +5253,9 @@ class _PatientListPageState extends State<PatientListPage>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        widget.date,
+                        widget.date.isNotEmpty
+                            ? widget.date
+                            : 'Date not available',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 18,
@@ -4659,7 +5273,9 @@ class _PatientListPageState extends State<PatientListPage>
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            widget.time,
+                            widget.time.isNotEmpty
+                                ? widget.time
+                                : 'Time not available',
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 13,
@@ -4732,109 +5348,6 @@ class _PatientListPageState extends State<PatientListPage>
     );
   }
 
-  Widget _buildPatientList() {
-    if (filteredPatients.isEmpty) {
-      return _buildEmptyState();
-    }
-
-    return Stack(
-      children: [
-        // Main ListView
-        ListView.builder(
-          controller: _scrollController,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          itemCount: filteredPatients.length,
-          itemBuilder: (context, index) {
-            final patient = filteredPatients[index];
-            return _buildAnimatedPatientCard(patient, index);
-          },
-        ),
-
-        // Custom Animated Scrollbar
-        if (_isScrollbarVisible)
-          Positioned(
-            right: 4,
-            top: 8,
-            bottom: 8,
-            child: FadeTransition(
-              opacity: _scrollbarFadeController,
-              child: SlideTransition(
-                position:
-                    Tween<Offset>(
-                      begin: const Offset(0.2, 0),
-                      end: Offset.zero,
-                    ).animate(
-                      CurvedAnimation(
-                        parent: _scrollbarFadeController,
-                        curve: Curves.easeOutCubic,
-                      ),
-                    ),
-                child: Container(
-                  width: 6,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(10),
-                    color: Colors.transparent,
-                  ),
-                  child: AnimatedBuilder(
-                    animation: _scrollController,
-                    builder: (context, child) {
-                      if (!_scrollController.hasClients) {
-                        return const SizedBox();
-                      }
-
-                      final double maxScrollExtent =
-                          _scrollController.position.maxScrollExtent;
-                      final double minScrollExtent =
-                          _scrollController.position.minScrollExtent;
-                      final double currentOffset = _scrollController.offset;
-                      final double viewportHeight =
-                          _scrollController.position.viewportDimension;
-
-                      // Calculate thumb height and position
-                      final double contentHeight =
-                          maxScrollExtent - minScrollExtent + viewportHeight;
-                      final double thumbHeight =
-                          (viewportHeight / contentHeight) * viewportHeight;
-                      final double thumbPosition =
-                          (currentOffset / contentHeight) * viewportHeight;
-
-                      return Container(
-                        margin: EdgeInsets.only(
-                          top: thumbPosition.clamp(
-                            0,
-                            viewportHeight - thumbHeight,
-                          ),
-                        ),
-                        height: thumbHeight.clamp(40, viewportHeight),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(10),
-                          gradient: LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            colors: [
-                              primaryPurple.withOpacity(0.5),
-                              primaryDarkPurple.withOpacity(0.8),
-                            ],
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: primaryPurple.withOpacity(0.2),
-                              blurRadius: 4,
-                              spreadRadius: 1,
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
   Widget _buildAnimatedPatientCard(Map<String, dynamic> patient, int index) {
     return TweenAnimationBuilder<double>(
       duration: Duration(milliseconds: 400 + (index * 50)),
@@ -4857,9 +5370,25 @@ class _PatientListPageState extends State<PatientListPage>
   }
 
   Widget _buildPatientCard(Map<String, dynamic> patient) {
-    // Check if UHID is empty or null to determine if it's a new patient
-    bool isNewPatient =
-        patient['uhid'] == null || patient['uhid'].toString().trim().isEmpty;
+    String name = patient['name']?.toString() ?? 'Unknown Patient';
+    String uhid = patient['uhid']?.toString() ?? '';
+    String age = patient['age']?.toString() ?? '0';
+    String gender = patient['gender']?.toString() ?? 'M';
+    String genderFull =
+        patient['genderFull']?.toString() ??
+        (gender == 'M' ? 'Male' : 'Female');
+    String slot = patient['slot']?.toString() ?? '00:00';
+    String bill = patient['bill']?.toString() ?? '';
+    String mode = patient['mode']?.toString() ?? 'A';
+    String modeFull =
+        patient['modeFull']?.toString() ??
+        (mode == 'A' ? 'Appointment' : 'Walk-in');
+    String type = patient['type']?.toString() ?? 'C';
+    String typeFull =
+        patient['typeFull']?.toString() ??
+        (type == 'C' ? 'Consultation' : 'Follow-up');
+
+    bool isNewPatient = uhid.isEmpty;
 
     return Material(
       color: Colors.transparent,
@@ -4888,7 +5417,6 @@ class _PatientListPageState extends State<PatientListPage>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Row 1: Avatar and Basic Info
               Row(
                 children: [
                   _buildPatientAvatar(patient, isNewPatient),
@@ -4901,7 +5429,7 @@ class _PatientListPageState extends State<PatientListPage>
                           children: [
                             Expanded(
                               child: Text(
-                                patient['name'],
+                                name,
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.w700,
@@ -4912,7 +5440,6 @@ class _PatientListPageState extends State<PatientListPage>
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            // Show NEW tag only if UHID is empty
                             if (isNewPatient)
                               Container(
                                 margin: const EdgeInsets.only(left: 4),
@@ -4964,9 +5491,7 @@ class _PatientListPageState extends State<PatientListPage>
                                 borderRadius: BorderRadius.circular(4),
                               ),
                               child: Text(
-                                isNewPatient
-                                    ? 'UHID: Pending'
-                                    : 'UHID: ${patient['uhid']}',
+                                isNewPatient ? 'UHID: Pending' : 'UHID: $uhid',
                                 style: TextStyle(
                                   fontSize: 9,
                                   fontWeight: FontWeight.w600,
@@ -4978,7 +5503,7 @@ class _PatientListPageState extends State<PatientListPage>
                             ),
                             _buildInfoChip(
                               Icons.cake_rounded,
-                              '${patient['age']}Y • ${patient['gender']}',
+                              '$age Y • $gender',
                             ),
                           ],
                         ),
@@ -4987,9 +5512,7 @@ class _PatientListPageState extends State<PatientListPage>
                   ),
                 ],
               ),
-
               const SizedBox(height: 8),
-              // Row 2: Slot and Bill
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
@@ -4998,7 +5521,6 @@ class _PatientListPageState extends State<PatientListPage>
                 ),
                 child: Row(
                   children: [
-                    // LEFT SIDE (Slot)
                     Expanded(
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.start,
@@ -5011,7 +5533,7 @@ class _PatientListPageState extends State<PatientListPage>
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              patient['slot'],
+                              slot,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
@@ -5023,15 +5545,11 @@ class _PatientListPageState extends State<PatientListPage>
                         ],
                       ),
                     ),
-
-                    // Divider
                     Container(
                       width: 1,
                       height: 16,
                       color: Colors.grey.shade300,
                     ),
-
-                    // RIGHT SIDE (Bill)
                     Expanded(
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.end,
@@ -5044,9 +5562,7 @@ class _PatientListPageState extends State<PatientListPage>
                           const SizedBox(width: 4),
                           Flexible(
                             child: Text(
-                              patient['bill'].isNotEmpty
-                                  ? 'Bill: ${patient['bill']}'
-                                  : 'No Bill',
+                              bill.isNotEmpty ? 'Bill: $bill' : 'No Bill',
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
@@ -5061,9 +5577,7 @@ class _PatientListPageState extends State<PatientListPage>
                   ],
                 ),
               ),
-
               const SizedBox(height: 6),
-              // Row 3: Mode and Type
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
@@ -5072,7 +5586,6 @@ class _PatientListPageState extends State<PatientListPage>
                 ),
                 child: Row(
                   children: [
-                    // LEFT SIDE (Mode)
                     Expanded(
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.start,
@@ -5087,29 +5600,23 @@ class _PatientListPageState extends State<PatientListPage>
                           ),
                           Flexible(
                             child: Text(
-                              patient['modeFull'],
+                              modeFull,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
-                                color: patient['mode'] == 'A'
-                                    ? infoBlue
-                                    : warningOrange,
+                                color: mode == 'A' ? infoBlue : warningOrange,
                               ),
                             ),
                           ),
                         ],
                       ),
                     ),
-
-                    // Divider
                     Container(
                       width: 1,
                       height: 16,
                       color: Colors.grey.shade300,
                     ),
-
-                    // RIGHT SIDE (Type)
                     Expanded(
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.end,
@@ -5124,12 +5631,12 @@ class _PatientListPageState extends State<PatientListPage>
                           ),
                           Flexible(
                             child: Text(
-                              patient['typeFull'],
+                              typeFull,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
-                                color: patient['type'] == 'C'
+                                color: type == 'C'
                                     ? primaryPurple
                                     : successGreen,
                               ),
@@ -5141,9 +5648,7 @@ class _PatientListPageState extends State<PatientListPage>
                   ],
                 ),
               ),
-
               const SizedBox(height: 8),
-              // Row 4: Action Buttons
               Row(
                 children: [
                   Expanded(
@@ -5225,6 +5730,8 @@ class _PatientListPageState extends State<PatientListPage>
   }
 
   Widget _buildPatientAvatar(Map<String, dynamic> patient, bool isNewPatient) {
+    String name = patient['name']?.toString() ?? 'Unknown';
+
     return Container(
       width: 45,
       height: 45,
@@ -5246,7 +5753,7 @@ class _PatientListPageState extends State<PatientListPage>
       ),
       child: Center(
         child: Text(
-          patient['name']
+          name
               .split(' ')
               .map((e) => e.isNotEmpty ? e[0] : '')
               .take(2)
@@ -5295,7 +5802,7 @@ class _PatientListPageState extends State<PatientListPage>
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(String message, IconData icon) {
     return Center(
       child: TweenAnimationBuilder<double>(
         duration: const Duration(milliseconds: 800),
@@ -5313,33 +5820,17 @@ class _PatientListPageState extends State<PatientListPage>
                     shape: BoxShape.circle,
                     color: Colors.grey.shade100,
                   ),
-                  child: Icon(
-                    Icons.calendar_today_rounded,
-                    size: 48,
-                    color: Colors.grey.shade400,
-                  ),
+                  child: Icon(icon, size: 48, color: Colors.grey.shade400),
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  'No patients found',
+                  message,
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
                     color: textPrimary,
                   ),
                   textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  _searchQuery.isNotEmpty
-                      ? 'Try adjusting your search or filters'
-                      : 'No patients match the current filters',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: textSecondary,
-                    height: 1.4,
-                  ),
                 ),
               ],
             ),
@@ -5378,6 +5869,28 @@ class _PatientListPageState extends State<PatientListPage>
   }
 
   Widget _buildPatientDetailsSheet(Map<String, dynamic> patient) {
+    String name = patient['name']?.toString() ?? 'Unknown Patient';
+    String uhid = patient['uhid']?.toString() ?? 'N/A';
+    String age = patient['age']?.toString() ?? '0';
+    String gender = patient['gender']?.toString() ?? 'M';
+    String genderFull =
+        patient['genderFull']?.toString() ??
+        (gender == 'M' ? 'Male' : 'Female');
+    String mobile = patient['mobile']?.toString() ?? 'N/A';
+    String lastVisit = patient['lastVisit']?.toString() ?? 'N/A';
+    String slot = patient['slot']?.toString() ?? '00:00';
+    String mode = patient['mode']?.toString() ?? 'A';
+    String modeFull =
+        patient['modeFull']?.toString() ??
+        (mode == 'A' ? 'Appointment' : 'Walk-in');
+    String type = patient['type']?.toString() ?? 'C';
+    String typeFull =
+        patient['typeFull']?.toString() ??
+        (type == 'C' ? 'Consultation' : 'Follow-up');
+    String consultationFee = patient['consultationFee']?.toString() ?? '₹0';
+    String bill = patient['bill']?.toString() ?? 'N/A';
+    int slNo = patient['slNo'] ?? 0;
+
     return DraggableScrollableSheet(
       initialChildSize: 0.7,
       minChildSize: 0.5,
@@ -5407,25 +5920,19 @@ class _PatientListPageState extends State<PatientListPage>
                     _buildPatientHeader(patient),
                     const SizedBox(height: 24),
                     _buildInfoSection('Personal Information', [
-                      {'label': 'UHID', 'value': patient['uhid']},
-                      {'label': 'Age', 'value': '${patient['age']} Years'},
-                      {'label': 'Gender', 'value': patient['genderFull']},
-                      {'label': 'Mobile', 'value': patient['mobile']},
-                      {'label': 'Last Visit', 'value': patient['lastVisit']},
+                      {'label': 'UHID', 'value': uhid},
+                      {'label': 'Age', 'value': '$age Years'},
+                      {'label': 'Gender', 'value': genderFull},
+                      {'label': 'Mobile', 'value': mobile},
+                      {'label': 'Last Visit', 'value': lastVisit},
                     ]),
                     const SizedBox(height: 20),
                     _buildInfoSection('Appointment Details', [
-                      {'label': 'Time Slot', 'value': patient['slot']},
-                      {
-                        'label': 'Mode',
-                        'value': '${patient['modeFull']} (${patient['mode']})',
-                      },
-                      {
-                        'label': 'Type',
-                        'value': '${patient['typeFull']} (${patient['type']})',
-                      },
-                      {'label': 'Fee', 'value': patient['consultationFee']},
-                      {'label': 'Bill No.', 'value': patient['bill']},
+                      {'label': 'Time Slot', 'value': slot},
+                      {'label': 'Mode', 'value': '$modeFull ($mode)'},
+                      {'label': 'Type', 'value': '$typeFull ($type)'},
+                      {'label': 'Fee', 'value': consultationFee},
+                      {'label': 'Bill No.', 'value': bill},
                     ]),
                     const SizedBox(height: 20),
                     _buildVitalsSection(),
@@ -5442,6 +5949,10 @@ class _PatientListPageState extends State<PatientListPage>
   }
 
   Widget _buildPatientHeader(Map<String, dynamic> patient) {
+    String name = patient['name']?.toString() ?? 'Unknown Patient';
+    String uhid = patient['uhid']?.toString() ?? 'N/A';
+    int slNo = patient['slNo'] ?? 0;
+
     return Row(
       children: [
         Container(
@@ -5457,7 +5968,7 @@ class _PatientListPageState extends State<PatientListPage>
           ),
           child: Center(
             child: Text(
-              '#${patient['slNo']}',
+              '#$slNo',
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 20,
@@ -5472,7 +5983,7 @@ class _PatientListPageState extends State<PatientListPage>
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                patient['name'],
+                name,
                 style: const TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
@@ -5491,7 +6002,7 @@ class _PatientListPageState extends State<PatientListPage>
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Text(
-                      'UHID: ${patient['uhid']}',
+                      'UHID: $uhid',
                       style: TextStyle(
                         fontSize: 12,
                         color: primaryPurple,
@@ -5664,11 +6175,13 @@ class _PatientListPageState extends State<PatientListPage>
   }
 
   void _showAssessmentDialog(Map<String, dynamic> patient) {
+    String name = patient['name']?.toString() ?? 'Unknown Patient';
+
     showDialog(
       context: context,
       builder: (BuildContext context) {
         return AlertDialog(
-          title: Text('Assessment for ${patient['name']}'),
+          title: Text('Assessment for $name'),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -5716,7 +6229,7 @@ class _PatientListPageState extends State<PatientListPage>
               onPressed: () {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Assessment saved for ${patient['name']}'),
+                    content: Text('Assessment saved for $name'),
                     backgroundColor: successGreen,
                   ),
                 );
@@ -5735,7 +6248,9 @@ class _PatientListPageState extends State<PatientListPage>
   }
 
   void _showVitalsDialog(Map<String, dynamic> patient) {
-    // Controllers for each vital field
+    String name = patient['name']?.toString() ?? 'Unknown Patient';
+    String uhid = patient['uhid']?.toString() ?? 'N/A';
+
     TextEditingController temperatureController = TextEditingController();
     TextEditingController pulseRateController = TextEditingController();
     TextEditingController respiratoryRateController = TextEditingController();
@@ -5746,7 +6261,6 @@ class _PatientListPageState extends State<PatientListPage>
     TextEditingController heightController = TextEditingController();
     TextEditingController weightController = TextEditingController();
 
-    // Error states
     ValueNotifier<String?> temperatureError = ValueNotifier(null);
     ValueNotifier<String?> pulseRateError = ValueNotifier(null);
     ValueNotifier<String?> respiratoryRateError = ValueNotifier(null);
@@ -5755,7 +6269,6 @@ class _PatientListPageState extends State<PatientListPage>
     ValueNotifier<String?> diastolicError = ValueNotifier(null);
     ValueNotifier<String?> painScoreError = ValueNotifier(null);
 
-    // BMI calculator
     ValueNotifier<double> bmi = ValueNotifier(0.0);
 
     void calculateBMI() {
@@ -5763,7 +6276,6 @@ class _PatientListPageState extends State<PatientListPage>
       double weight = double.tryParse(weightController.text) ?? 0;
 
       if (height > 0 && weight > 0) {
-        // Height in cm to meters
         double heightInMeters = height / 100;
         bmi.value = weight / (heightInMeters * heightInMeters);
       } else {
@@ -5771,7 +6283,6 @@ class _PatientListPageState extends State<PatientListPage>
       }
     }
 
-    // Add listeners for BMI calculation
     heightController.addListener(calculateBMI);
     weightController.addListener(calculateBMI);
 
@@ -5800,7 +6311,6 @@ class _PatientListPageState extends State<PatientListPage>
     bool validateForm() {
       bool isValid = true;
 
-      // Temperature validation (95-106 °F)
       double? temp = double.tryParse(temperatureController.text);
       if (temp == null) {
         temperatureError.value = 'Temperature is required';
@@ -5812,7 +6322,6 @@ class _PatientListPageState extends State<PatientListPage>
         temperatureError.value = null;
       }
 
-      // Pulse rate validation (30-220 bpm)
       double? pulse = double.tryParse(pulseRateController.text);
       if (pulse == null) {
         pulseRateError.value = 'Pulse rate is required';
@@ -5824,7 +6333,6 @@ class _PatientListPageState extends State<PatientListPage>
         pulseRateError.value = null;
       }
 
-      // Respiratory rate validation (8-60 breaths/min)
       double? respiratory = double.tryParse(respiratoryRateController.text);
       if (respiratory == null) {
         respiratoryRateError.value = 'Respiratory rate is required';
@@ -5837,7 +6345,6 @@ class _PatientListPageState extends State<PatientListPage>
         respiratoryRateError.value = null;
       }
 
-      // SPO2 validation (50-100%)
       double? spo2 = double.tryParse(spo2Controller.text);
       if (spo2 == null) {
         spo2Error.value = 'SPO2 is required';
@@ -5849,7 +6356,6 @@ class _PatientListPageState extends State<PatientListPage>
         spo2Error.value = null;
       }
 
-      // Systolic validation (70-250 mmHg)
       double? systolic = double.tryParse(systolicController.text);
       if (systolic == null) {
         systolicError.value = 'Systolic pressure is required';
@@ -5861,7 +6367,6 @@ class _PatientListPageState extends State<PatientListPage>
         systolicError.value = null;
       }
 
-      // Diastolic validation (40-150 mmHg)
       double? diastolic = double.tryParse(diastolicController.text);
       if (diastolic == null) {
         diastolicError.value = 'Diastolic pressure is required';
@@ -5873,7 +6378,6 @@ class _PatientListPageState extends State<PatientListPage>
         diastolicError.value = null;
       }
 
-      // Pain score validation (0-10)
       double? painScore = double.tryParse(painScoreController.text);
       if (painScore == null) {
         painScoreError.value = 'Pain score is required';
@@ -5903,7 +6407,6 @@ class _PatientListPageState extends State<PatientListPage>
               ),
               child: Column(
                 children: [
-                  // Header with drag handle
                   Container(
                     margin: const EdgeInsets.only(top: 12),
                     width: 40,
@@ -5913,8 +6416,6 @@ class _PatientListPageState extends State<PatientListPage>
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-
-                  // Patient Info Header
                   Padding(
                     padding: const EdgeInsets.all(20),
                     child: Row(
@@ -5941,7 +6442,7 @@ class _PatientListPageState extends State<PatientListPage>
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      patient['name'],
+                                      name,
                                       style: const TextStyle(
                                         fontSize: 18,
                                         fontWeight: FontWeight.w700,
@@ -5950,7 +6451,7 @@ class _PatientListPageState extends State<PatientListPage>
                                       overflow: TextOverflow.ellipsis,
                                     ),
                                     Text(
-                                      'UHID: ${patient['uhid']}',
+                                      'UHID: $uhid',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: textSecondary,
@@ -5970,15 +6471,12 @@ class _PatientListPageState extends State<PatientListPage>
                       ],
                     ),
                   ),
-
-                  // Vitals Form - Scrollable
                   Expanded(
                     child: SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Vitals Title
                           const Text(
                             'VITALS',
                             style: TextStyle(
@@ -5988,8 +6486,6 @@ class _PatientListPageState extends State<PatientListPage>
                             ),
                           ),
                           const SizedBox(height: 20),
-
-                          // Temperature
                           ValueListenableBuilder(
                             valueListenable: temperatureError,
                             builder: (context, error, child) {
@@ -6007,8 +6503,6 @@ class _PatientListPageState extends State<PatientListPage>
                             },
                           ),
                           const SizedBox(height: 16),
-
-                          // Pulse Rate
                           ValueListenableBuilder(
                             valueListenable: pulseRateError,
                             builder: (context, error, child) {
@@ -6026,8 +6520,6 @@ class _PatientListPageState extends State<PatientListPage>
                             },
                           ),
                           const SizedBox(height: 16),
-
-                          // Respiratory Rate
                           ValueListenableBuilder(
                             valueListenable: respiratoryRateError,
                             builder: (context, error, child) {
@@ -6045,8 +6537,6 @@ class _PatientListPageState extends State<PatientListPage>
                             },
                           ),
                           const SizedBox(height: 16),
-
-                          // SPO2
                           ValueListenableBuilder(
                             valueListenable: spo2Error,
                             builder: (context, error, child) {
@@ -6064,8 +6554,6 @@ class _PatientListPageState extends State<PatientListPage>
                             },
                           ),
                           const SizedBox(height: 16),
-
-                          // Blood Pressure
                           ValueListenableBuilder(
                             valueListenable: systolicError,
                             builder: (context, systolicErr, child) {
@@ -6083,8 +6571,6 @@ class _PatientListPageState extends State<PatientListPage>
                             },
                           ),
                           const SizedBox(height: 16),
-
-                          // Pain Score
                           ValueListenableBuilder(
                             valueListenable: painScoreError,
                             builder: (context, error, child) {
@@ -6102,8 +6588,6 @@ class _PatientListPageState extends State<PatientListPage>
                             },
                           ),
                           const SizedBox(height: 16),
-
-                          // Height and Weight Row
                           Row(
                             children: [
                               Expanded(
@@ -6132,8 +6616,6 @@ class _PatientListPageState extends State<PatientListPage>
                             ],
                           ),
                           const SizedBox(height: 16),
-
-                          // BMI (Auto-calculated)
                           ValueListenableBuilder(
                             valueListenable: bmi,
                             builder: (context, bmiValue, child) {
@@ -6177,8 +6659,6 @@ class _PatientListPageState extends State<PatientListPage>
                       ),
                     ),
                   ),
-
-                  // Bottom Buttons - Fixed at bottom
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
@@ -6197,19 +6677,15 @@ class _PatientListPageState extends State<PatientListPage>
                           child: ElevatedButton(
                             onPressed: () {
                               if (validateForm()) {
-                                // Save vitals
                                 ScaffoldMessenger.of(context).showSnackBar(
                                   SnackBar(
-                                    content: Text(
-                                      'Vitals saved for ${patient['name']}',
-                                    ),
+                                    content: Text('Vitals saved for $name'),
                                     backgroundColor: successGreen,
                                     behavior: SnackBarBehavior.floating,
                                   ),
                                 );
                                 Navigator.pop(context);
                               } else {
-                                // Show validation error
                                 setModalState(() {});
                               }
                             },

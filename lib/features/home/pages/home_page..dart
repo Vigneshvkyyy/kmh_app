@@ -12,6 +12,7 @@ import 'package:kmh_my_app/features/home/widgets/opdp_screen.dart';
 import 'package:kmh_my_app/features/home/widgets/pharmacy_page.dart';
 import 'package:kmh_my_app/features/home/widgets/dialysis_page.dart';
 import 'package:kmh_my_app/features/home/widgets/drawer_widget.dart';
+import 'package:kmh_my_app/features/schedule/sample.dart';
 import '../../schedule/pages/schedule_page.dart';
 
 class HomePage extends StatefulWidget {
@@ -73,13 +74,13 @@ class _HomePageState extends State<HomePage>
     }
 
     if (currentBackPressTime == null ||
-        now.difference(currentBackPressTime!) > Duration(seconds: 2)) {
+        now.difference(currentBackPressTime!) > const Duration(seconds: 2)) {
       currentBackPressTime = now;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Press back again to exit app'),
-          duration: Duration(seconds: 2),
+          content: const Text('Press back again to exit app'),
+          duration: const Duration(seconds: 2),
           backgroundColor: Colors.deepPurple,
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
@@ -105,18 +106,27 @@ class _HomePageState extends State<HomePage>
       animation: _animationController,
       builder: (context, child) {
         final delay = index * 0.05;
-        final animation = CurvedAnimation(
+
+        // Create a separate animation for each button based on the controller
+        final buttonAnimation = CurvedAnimation(
           parent: _animationController,
-          curve: Interval(delay, 0.5 + delay, curve: Curves.easeOut),
+          curve: Interval(
+            delay.clamp(0.0, 0.95),
+            0.5 + delay.clamp(0.0, 0.5),
+            curve: Curves.easeOut,
+          ),
         );
 
         return Transform.translate(
-          offset: Offset(0, _slideAnimation.value * (1 - animation.value)),
-          child: Opacity(opacity: animation.value, child: child),
+          offset: Offset(
+            0,
+            _slideAnimation.value * (1 - buttonAnimation.value),
+          ),
+          child: Opacity(opacity: buttonAnimation.value, child: child),
         );
       },
       child: Container(
-        margin: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(16),
@@ -124,16 +134,16 @@ class _HomePageState extends State<HomePage>
             BoxShadow(
               color: Colors.deepPurple.withOpacity(0.05),
               blurRadius: 10,
-              offset: Offset(0, 3),
+              offset: const Offset(0, 3),
               spreadRadius: 1,
             ),
             BoxShadow(
               color: Colors.black.withOpacity(0.03),
               blurRadius: 3,
-              offset: Offset(0, 1),
+              offset: const Offset(0, 1),
             ),
           ],
-          gradient: LinearGradient(
+          gradient: const LinearGradient(
             begin: Alignment.centerLeft,
             end: Alignment.centerRight,
             colors: [Colors.white, Colors.white, Color(0xFFFCFAFF)],
@@ -149,7 +159,7 @@ class _HomePageState extends State<HomePage>
             splashColor: Colors.deepPurple.withOpacity(0.1),
             highlightColor: Colors.deepPurple.withOpacity(0.05),
             child: Container(
-              padding: EdgeInsets.all(16),
+              padding: const EdgeInsets.all(16),
               child: Row(
                 children: [
                   Container(
@@ -169,7 +179,7 @@ class _HomePageState extends State<HomePage>
                         BoxShadow(
                           color: Colors.deepPurple.withOpacity(0.1),
                           blurRadius: 4,
-                          offset: Offset(0, 2),
+                          offset: const Offset(0, 2),
                         ),
                       ],
                     ),
@@ -185,7 +195,7 @@ class _HomePageState extends State<HomePage>
                           : Icon(icon, color: Colors.deepPurple, size: 26),
                     ),
                   ),
-                  SizedBox(width: 16),
+                  const SizedBox(width: 16),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -201,7 +211,7 @@ class _HomePageState extends State<HomePage>
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
                           _getSubtitle(title),
                           style: TextStyle(
@@ -277,14 +287,17 @@ class _HomePageState extends State<HomePage>
           ),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return SlideTransition(
-              position: Tween<Offset>(begin: Offset(1.0, 0.0), end: Offset.zero)
-                  .animate(
+              position:
+                  Tween<Offset>(
+                    begin: const Offset(1.0, 0.0),
+                    end: Offset.zero,
+                  ).animate(
                     CurvedAnimation(parent: animation, curve: Curves.easeInOut),
                   ),
               child: child,
             );
           },
-          transitionDuration: Duration(milliseconds: 300),
+          transitionDuration: const Duration(milliseconds: 300),
         ),
       );
     } else {
@@ -294,14 +307,17 @@ class _HomePageState extends State<HomePage>
           pageBuilder: (context, animation, secondaryAnimation) => page,
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return SlideTransition(
-              position: Tween<Offset>(begin: Offset(1.0, 0.0), end: Offset.zero)
-                  .animate(
+              position:
+                  Tween<Offset>(
+                    begin: const Offset(1.0, 0.0),
+                    end: Offset.zero,
+                  ).animate(
                     CurvedAnimation(parent: animation, curve: Curves.easeInOut),
                   ),
               child: child,
             );
           },
-          transitionDuration: Duration(milliseconds: 300),
+          transitionDuration: const Duration(milliseconds: 300),
         ),
       );
     }
@@ -313,11 +329,11 @@ class _HomePageState extends State<HomePage>
       onWillPop: _onWillPop,
       child: Scaffold(
         key: _scaffoldKey,
-        backgroundColor: Color(0xFFF8F9FA),
+        backgroundColor: const Color(0xFFF8F9FA),
         appBar: AppBar(
           backgroundColor: Colors.white,
           elevation: 0.5,
-          iconTheme: IconThemeData(color: Colors.deepPurple),
+          iconTheme: const IconThemeData(color: Colors.deepPurple),
           title: AnimatedBuilder(
             animation: _fadeAnimation,
             builder: (context, child) {
@@ -361,7 +377,7 @@ class _HomePageState extends State<HomePage>
             );
           },
           child: SingleChildScrollView(
-            physics: BouncingScrollPhysics(),
+            physics: const BouncingScrollPhysics(),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -435,19 +451,18 @@ class _HomePageState extends State<HomePage>
                 ),
                 _buildMenuButton(
                   title: 'OPDP',
-                  icon: FontAwesomeIcons.procedures, // ✅ IconDat
+                  icon: FontAwesomeIcons.procedures,
                   page: DoctorsListPage(
                     loginId: widget.loginId,
                     loginDatas: widget.loginData,
                   ),
-                  // imagePath: 'assets/images/dern_referred.png',3
                   index: 11,
                 ),
-                SizedBox(height: 30),
+                const SizedBox(height: 30),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Container(
-                    padding: EdgeInsets.all(16),
+                    padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
                       color: Colors.deepPurple.withOpacity(0.03),
                       borderRadius: BorderRadius.circular(12),
@@ -462,7 +477,7 @@ class _HomePageState extends State<HomePage>
                           color: Colors.deepPurple,
                           size: 20,
                         ),
-                        SizedBox(width: 12),
+                        const SizedBox(width: 12),
                         Expanded(
                           child: Text(
                             'Tap any module to access detailed information and management tools',
@@ -477,7 +492,7 @@ class _HomePageState extends State<HomePage>
                     ),
                   ),
                 ),
-                SizedBox(height: 30),
+                const SizedBox(height: 30),
               ],
             ),
           ),
