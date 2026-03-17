@@ -101,7 +101,7 @@ class ApiService {
         throw ("Invalid JSON format");
       }
     } else {
-      //return null;
+      //return null; 
       responces.statusCode = statusCode;
       responces.responce = body;
       return responces;

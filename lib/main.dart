@@ -9,19 +9,18 @@ void main() async {
     _,
   ) {
     // app starts here
-    runApp(const MyApp());
+    runApp(const MyApp());        
   });
 }
 
 class MyApp extends StatelessWidget {
-
-  const MyApp({super.key});
+  const MyApp({super.key}); 
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(  
+      theme: ThemeData(
         primaryColor: Colors.deepPurple, //purple theme
         scaffoldBackgroundColor: Colors.white,
         textTheme: GoogleFonts.poppinsTextTheme(),
@@ -30,10 +29,10 @@ class MyApp extends StatelessWidget {
     );
   }
 }
-//adb pair 192.168.137.140:41551
+//adb pair 192.168.137.140:41  
 //adb tcpip 5555
-//adb devices adb tcpip 5555                       
-//adb connect 192.168.137.180:5555       
-//adb connect 192.168.137.190:5555                                        
-//flutter build apk --target-platform android-arm64
+//adb devices adb tcpip 5555  
+//adb connect 192.168.137.191:5555  
+//adb connect 192.168.137.102:5555                                      
+//flutter build apk --target-platform android-arm64'
 
