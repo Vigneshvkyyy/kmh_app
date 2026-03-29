@@ -12,7 +12,6 @@ import 'package:kmh_my_app/features/home/widgets/opdp_screen.dart';
 import 'package:kmh_my_app/features/home/widgets/pharmacy_page.dart';
 import 'package:kmh_my_app/features/home/widgets/dialysis_page.dart';
 import 'package:kmh_my_app/features/home/widgets/drawer_widget.dart';
-import 'package:kmh_my_app/features/schedule/sample.dart';
 import '../../schedule/pages/schedule_page.dart';
 
 class HomePage extends StatefulWidget {
@@ -458,7 +457,16 @@ class _HomePageState extends State<HomePage>
                   ),
                   index: 11,
                 ),
-                const SizedBox(height: 30),
+                // _buildMenuButton(
+                //   title: 'OPDP',
+                //   icon: FontAwesomeIcons.procedures,
+                //   page: DoctorsListPage(
+                //     loginId: widget.loginId,
+                //     loginDatas: widget.loginData,
+                //   ),
+                //   index: 11,
+                // ),
+                // const SizedBox(height: 30),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Container(
