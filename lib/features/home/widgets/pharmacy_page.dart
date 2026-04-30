@@ -63,11 +63,13 @@ class _PharmacyPageState extends State<PharmacyPage> {
   final ScrollController _locationVerticalScrollController = ScrollController();
   final ScrollController _dataVerticalScrollController = ScrollController();
 
-  // FIXED: Location codes for main locations
+  // FIXED: Location codes for main locations (including Medavakkam)
   final Map<String, String> locationCodes = {
     "Pallikaranai": "300300",
     "Adyar": "200300",
     "Siruseri": "900900",
+    "Medavakkam": "500500", // Added Medavakkam location
+    "Mambakkam" : "600600"
   };
 
   final List<Map<String, String>> months = [
@@ -417,8 +419,8 @@ class _PharmacyPageState extends State<PharmacyPage> {
             ),
             child: ConstrainedBox(
               constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.48,
-                minHeight: 300,
+                maxHeight: MediaQuery.of(context).size.height * 0.49,
+                minHeight: 302,
                 minWidth: MediaQuery.of(context).size.width * 0.9,
                 maxWidth: MediaQuery.of(context).size.width * 0.9,
               ),

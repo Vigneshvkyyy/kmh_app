@@ -26,14 +26,11 @@ class ApiUriConstants {
 class ApiEndpoints {
   static const String billed = "skyranger/v1/statics/billed";
   static const String billedDayWise = "skyranger/v1/statics/billed/dayWise";
-  static const String billedDischarged =
-      "skyranger/v1/statics/billed/discharged";
-  static const String billedDischargedDayWise =
-      "skyranger/v1/statics/billed/discharged/dayWise";
+  static const String billedDischarged = "skyranger/v1/statics/billed/discharged";
+  static const String billedDischargedDayWise = "skyranger/v1/statics/billed/discharged/dayWise";
   static const String receipts = "skyranger/v1/statics/receipts";
   static const String receiptsDayWise = "skyranger/v1/statics/receipts/daywise";
-  static const String dailysisMonthWise =
-      "skyranger/v1/statics/dailysis/monthwise";
+  static const String dailysisMonthWise ="skyranger/v1/statics/dailysis/monthwise";
   static const String dailysisDayWise = "skyranger/v1/statics/dailysis/daywise";
   static const String ageWiseOS = "skyranger/v1/statics/agewiseos";
   static const String pharmacy = "skyranger/v1/statics/pharmacy/monthsummary";
@@ -43,20 +40,12 @@ class ApiEndpoints {
   static const String scheduleList = "aircare/v1/consultant/schedule/v2";
 
   static const String laboratory = "skyranger/v1/statics/lap/daywise";
-  static const String patientOutstanding =
-      "skyranger/v1/statics/patientoutstanding/osperiod";
-  static const String admissionAndDischarge =
-      "skyranger/v1/statics/admissiondischarge/summary/daywise";
-  static const String bedOccupancy =
-      "skyranger/v1/statics/occupancy/statistics";
-       static const String dern =
-      "skyranger/v1/statics/dern/referral/contribution";
-             static const String dernReferrralRatio = "skyranger/v1/statics/dern/referral/ratio";
-             static const String dernMonthlyReferral =
-      '/skyranger/v1/statics/dern/doctor/referral/monthwise';
-      //==================================================
-        static const String dernVisitRatio =
-      'skyranger/v1/statics/dern/visits/ratio';
-        static const String dernMonthlyVisits  =
-      'skyranger/v1/statics/dern/doctor/visits/monthwise';
+  static const String patientOutstanding = "skyranger/v1/statics/patientoutstanding/osperiod";
+  static const String admissionAndDischarge = "skyranger/v1/statics/admissiondischarge/summary/daywise";
+  static const String bedOccupancy ="skyranger/v1/statics/occupancy/statistics";
+  static const String dern = "skyranger/v1/statics/dern/referral/contribution";
+  static const String dernReferrralRatio ="skyranger/v1/statics/dern/referral/ratio";
+  static const String dernMonthlyReferral = '/skyranger/v1/statics/dern/doctor/referral/monthwise';
+  static const String dernVisitRatio = 'skyranger/v1/statics/dern/visits/ratio';
+  static const String dernMonthlyVisits ='skyranger/v1/statics/dern/doctor/visits/monthwise';
 }

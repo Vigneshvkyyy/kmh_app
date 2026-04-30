@@ -15,7 +15,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
 import 'package:flutter/services.dart';
 
-class DERNReferralContributionScreen extends StatefulWidget {  
+class DERNReferralContributionScreen extends StatefulWidget {
   const DERNReferralContributionScreen({super.key});
 
   @override
@@ -65,7 +65,7 @@ class _DERNReferralContributionScreenState
   bool _isConnected = true;
 
   // Filter variables
-  String selectedYear = "2025-2026";
+  String selectedYear = "2026-2027"; // Changed default to 2026-2027
   String selectedLocation = "Pallikaranai";
   List<String> years = [];
   late List<String> locations;
@@ -170,6 +170,8 @@ class _DERNReferralContributionScreenState
 
   // Year mapping for API - convert "2025-2026" to "2025" for API calls
   final Map<String, String> _yearMapping = {
+   
+    '2026-2027': '2026',
     '2025-2026': '2025',
     '2024-2025': '2024',
     '2023-2024': '2023',
@@ -185,8 +187,8 @@ class _DERNReferralContributionScreenState
   };
 
   // Orientation support for full-screen graphs
-  Orientation _currentOrientation = Orientation.portrait;
-  bool _isLandscape = false;
+  final Orientation _currentOrientation = Orientation.portrait;
+  final bool _isLandscape = false;
 
   // Month order for financial year (April to March)
   final List<String> _financialYearMonths = [
@@ -209,9 +211,10 @@ class _DERNReferralContributionScreenState
     super.initState();
     _isMounted = true;
 
-    // Generate years in format "YYYY-YYYY+1" from 2025-2026 down to 2014-2015
-    years = List.generate(12, (i) {
-      final startYear = 2025 - i;
+    // Generate years in format "YYYY-YYYY+1" from 2027-2028 down to 2014-2015
+    // This gives 14 years (2027-2028 down to 2014-2015)
+ years = List.generate(13, (i) {
+      final startYear = 2026 - i;
       final endYear = startYear + 1;
       return '$startYear-$endYear';
     });
@@ -327,7 +330,7 @@ class _DERNReferralContributionScreenState
     });
   }
 
-  // Get API year from display year (e.g., "2025-2026" -> "2025")
+  // Get API year from display year (e.g., "2026-2027" -> "2026")
   String get _apiYear =>
       _yearMapping[selectedYear] ?? selectedYear.split('-')[0];
 
@@ -1208,14 +1211,22 @@ class _DERNReferralContributionScreenState
             continue;
           }
 
-          // Extract month and year from MonthYear format (e.g., "Apr 2025")
+          // Extract month and year from MonthYear format (e.g., "Apr 2025", "Apr 2026")
           String monthName = monthYear;
           String year = '';
+
+          // Split month and year if space exists
           if (monthYear.contains(' ')) {
             final parts = monthYear.split(' ');
             monthName = parts[0];
             year = parts.length > 1 ? parts[1] : _apiYear;
+          } else if (monthYear.length > 3) {
+            // If no space, try to extract by position (first 3 chars are month)
+            monthName = monthYear.substring(0, 3);
+            year = monthYear.substring(3);
           }
+
+          // Ensure month name is 3 characters
           if (monthName.length > 3) {
             monthName = monthName.substring(0, 3);
           }
@@ -1453,11 +1464,19 @@ class _DERNReferralContributionScreenState
           // Extract month and year from MonthYear format
           String monthName = monthYear;
           String year = '';
+
+          // Split month and year if space exists
           if (monthYear.contains(' ')) {
             final parts = monthYear.split(' ');
             monthName = parts[0];
             year = parts.length > 1 ? parts[1] : _apiYear;
+          } else if (monthYear.length > 3) {
+            // If no space, try to extract by position (first 3 chars are month)
+            monthName = monthYear.substring(0, 3);
+            year = monthYear.substring(3);
           }
+
+          // Ensure month name is 3 characters
           if (monthName.length > 3) {
             monthName = monthName.substring(0, 3);
           }
@@ -3027,7 +3046,7 @@ class _DERNReferralContributionScreenState
   }
 
   // Full screen referral graph - ALWAYS LANDSCAPE
- Widget _buildFullScreenReferralGraph() {
+  Widget _buildFullScreenReferralGraph() {
     final fullData = _allMonthlyGraphData;
 
     if (fullData.isEmpty) {
@@ -4702,7 +4721,7 @@ class _FullScreenIconPainter extends CustomPainter {
     canvas.drawLine(
       Offset(size.width - padding, size.height - padding - cornerLength),
       Offset(size.width - padding, size.height - padding),
-      paint,   
+      paint,
     );
   }
 
@@ -4724,7 +4743,7 @@ class ReferralContributionData {
 class MonthlyReferralData {
   final String month;
   final int referrals;
-  final int externals; 
+  final int externals;
   final int newEntrants;
 
   MonthlyReferralData({

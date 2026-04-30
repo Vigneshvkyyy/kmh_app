@@ -60,6 +60,7 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage>
     "Adyar": "200300",
     "Medavakkam": "500500",
     "Siruseri": "900900",
+     "Mambakkam": "600600"
   };
 
   // Month mapping
@@ -415,7 +416,7 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage>
 
       // Remove null values
       queryParams.removeWhere(
-        (key, value) => value == null || value.toString().isEmpty,
+        (key, value) => value.toString().isEmpty,
       );
 
       Map<String, String> headers = {
@@ -1054,8 +1055,9 @@ class _AdmissionsDischargePageState extends State<AdmissionsDischargePage>
                   data as ChartDayData,
                   _currentTabIndex,
                 );
-                if (value == 0)
+                if (value == 0) {
                   return Container(); // Don't show labels for zero values
+                }
 
                 return Container(
                   padding: const EdgeInsets.symmetric(
@@ -3480,12 +3482,12 @@ class ImprovedDropdown extends StatefulWidget {
   final List<GlobalKey<ImprovedDropdownState>> otherDropdownKeys;
 
   const ImprovedDropdown({
-    Key? key,
+    super.key,
     required this.selectedValue,
     required this.items,
     required this.onChanged,
     required this.otherDropdownKeys,
-  }) : super(key: key);
+  });
 
   @override
   ImprovedDropdownState createState() => ImprovedDropdownState();

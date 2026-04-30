@@ -8,10 +8,12 @@ import 'package:kmh_my_app/features/home/widgets/bed_occupancy_page.dart';
 import 'package:kmh_my_app/features/home/widgets/billed_page.dart';
 import 'package:kmh_my_app/features/home/widgets/dern_page.dart';
 import 'package:kmh_my_app/features/home/widgets/imaging_page.dart';
-import 'package:kmh_my_app/features/home/widgets/opdp_screen.dart';
 import 'package:kmh_my_app/features/home/widgets/pharmacy_page.dart';
 import 'package:kmh_my_app/features/home/widgets/dialysis_page.dart';
 import 'package:kmh_my_app/features/home/widgets/drawer_widget.dart';
+import 'package:kmh_my_app/features/opdp/opdp_doctorList.dart';
+import 'package:kmh_my_app/features/schedule/sample.dart' hide AnimatedBuilder;
+import 'package:kmh_my_app/features/schedule/sample2.dart' hide AnimatedBuilder;
 import '../../schedule/pages/schedule_page.dart';
 
 class HomePage extends StatefulWidget {
@@ -457,16 +459,27 @@ class _HomePageState extends State<HomePage>
                   ),
                   index: 11,
                 ),
-                // _buildMenuButton(
-                //   title: 'OPDP',
-                //   icon: FontAwesomeIcons.procedures,
-                //   page: DoctorsListPage(
-                //     loginId: widget.loginId,
-                //     loginDatas: widget.loginData,
-                //   ),
-                //   index: 11,
-                // ),
-                // const SizedBox(height: 30),
+                 _buildMenuButton(
+                  title: 'OPDP- physician 286377   api data',
+                  icon: FontAwesomeIcons.procedures,
+                  page: PatientListPage2(doctorName: '', specialization: '', date: '', time: '', patients: [], appointmentId: '', physicianVisitId: '',),
+                  index: 11,
+                ),
+                 _buildMenuButton(
+                  title: 'OPDP-  physician 287139  api data',
+                  icon: FontAwesomeIcons.procedures,
+                  page: PatientListPage3(
+                    doctorName: '',
+                    specialization: '',
+                    date: '',
+                    time: '',
+                    patients: [],
+                    appointmentId: '',
+                    physicianVisitId: '',
+                  ),
+                  index: 11,
+                ),
+               
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Container(

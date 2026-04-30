@@ -87,7 +87,7 @@ class _BilledPageState extends State<BilledPage> with TickerProviderStateMixin {
   // Graph related variables
   late TabController _tabController;
   int _currentTabIndex = 0;
-  List<ChartMonthData> _chartData = [];
+  final List<ChartMonthData> _chartData = [];
   List<ChartMonthData> _fullChartData = []; // Store all months data
   List<ChartMonthData> _displayChartData =
       []; // Display data (4 months in normal view)
@@ -130,7 +130,24 @@ class _BilledPageState extends State<BilledPage> with TickerProviderStateMixin {
     super.initState();
     _isMounted = true;
     _currentBottomNavIndex = widget.reporttype;
-    years = List.generate(12, (i) => '${2025 - i}-${2026 - i}');
+
+  // Updated years list with 2026-2027 at top
+    years = [
+      '2026-2027', // Now first/default
+      '2025-2026',
+      '2024-2025',
+      '2023-2024',
+      '2022-2023',
+      '2021-2022',
+      '2020-2021',
+      '2019-2020',
+      '2018-2019',
+      '2017-2018',
+      '2016-2017',
+      '2015-2016',
+    ];
+    selectedYear = years[0]; // This makes 2026-2027 default
+    selectedIndex = 0; // Ensure index matches
     selectedYear = years[selectedIndex];
 
     // Initialize tab controller with TOTAL first
@@ -1176,8 +1193,9 @@ class _BilledPageState extends State<BilledPage> with TickerProviderStateMixin {
               ) {
                 final chartData = data as ChartMonthData;
                 final value = _getSeriesValue(chartData, _currentTabIndex);
-                if (value == 0)
+                if (value == 0) {
                   return Container(); // Don't show labels for zero values
+                }
 
                 return Container(
                   padding: const EdgeInsets.symmetric(
@@ -1533,7 +1551,7 @@ class _BilledPageState extends State<BilledPage> with TickerProviderStateMixin {
                         backgroundColor: Colors.white,
                         elevation: 1,
                         toolbarHeight: 40,
-                        leading: Container(
+                        leading: SizedBox(
                           width: 50, // Increased width for the button
                           child: IconButton(
                             icon: Icon(
@@ -1562,7 +1580,7 @@ class _BilledPageState extends State<BilledPage> with TickerProviderStateMixin {
                             },
                           ),
                         ),
-                        title: Container(
+                        title: SizedBox(
                           width: MediaQuery.of(context).size.width * 0.6,
                           child: Center(
                             child: Text(

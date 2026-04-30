@@ -3548,7 +3548,7 @@ class _DialysisPageState extends State<DialysisPage>
   Widget _buildVerticalDataHeaders(double cntWidth, double amtWidth) {
     final double sectionWidth = cntWidth + amtWidth;
 
-    return Container(
+    return SizedBox(
       width: sectionWidth * 3,
       child: Row(
         children: [
@@ -3709,7 +3709,7 @@ class _DialysisPageState extends State<DialysisPage>
       height: itemCount * 46.0,
       child: SingleChildScrollView(
         controller: _dataVerticalScrollController,
-        child: Container(
+        child: SizedBox(
           width: sectionWidth * 3,
           child: Column(
             children: financialData.asMap().entries.map((entry) {
