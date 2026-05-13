@@ -1,12 +1,19 @@
 // ignore_for_file: unused_field, unused_element, avoid_print
 
 import 'dart:async';
-import 'dart:ui';
-import 'package:flutter/material.dart';
-import 'dart:convert';
 import 'dart:io';
+import 'dart:ui';
+import 'dart:convert';
+import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:intl/intl.dart';
+
+class PatientButtonConfig {
+  final Map<String, dynamic>? mainButton;
+  final List<Map<String, dynamic>> swipeActions;
+
+  PatientButtonConfig({required this.mainButton, required this.swipeActions});
+}
 
 class PatientListPage extends StatefulWidget {
   final String doctorName;
@@ -48,41 +55,46 @@ class _PatientListPageState extends State<PatientListPage>
   bool _showFilters = false;
   bool _isRefreshing = false;
 
-  // Scroll animation for AppBar
   double _appBarOpacity = 1.0;
   double _appBarHeight = 90;
   bool _isScrolled = false;
 
-  // API Integration variables
   bool _isLoading = true;
   bool _isConnected = true;
   String _apiResponse = '';
   String _apiErrorDetails = '';
   bool _isFetching = false;
 
-  // Store vitals data for each patient (key: admissionId)
+  // API Call tracking
+  int _activeApiCalls = 0;
+
   final Map<String, Map<String, dynamic>> _patientVitalsMap = {};
 
-  // Token management variables
-  bool _isRefreshingToken = false;
   String? _currentAccessToken;
   String? _currentRefreshToken;
   int _retryCount = 0;
   static const int maxRetries = 2;
 
-  // Login credentials for token refresh
   final String _username = "vigneshR";
   final String _password = "123";
   final int _location = 300300;
 
-  // Connectivity
   final Connectivity _connectivity = Connectivity();
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
-  // Data lists from API
   List<Map<String, dynamic>> _apiPatients = [];
 
-  // Deep Purple color scheme
+  // Assessment API response data
+  String _assessmentResponse = '';
+  Map<String, dynamic>? _assessmentData;
+  bool _isAssessmentLoading = false;
+
+  // Walk-In API response data
+  String _walkInApiResponse = '';
+  Map<String, dynamic>? _walkInApiData;
+  bool _isWalkInApiLoading = false;
+  String _walkInApiError = '';
+
   final Color primaryPurple = const Color(0xFF673AB7);
   final Color primaryDarkPurple = const Color(0xFF512DA8);
   final Color successGreen = const Color(0xFF2E7D32);
@@ -95,13 +107,55 @@ class _PatientListPageState extends State<PatientListPage>
   final Color cardBackground = Colors.white;
   final Color greyBorder = const Color(0xFFE2E8F0);
   final Color greyBackground = const Color(0xFFF1F5F9);
+  final Color statusRed = const Color(0xFFD32F2F);
+  final Color statusYellow = const Color(0xFFFBC02D);
+
+  // ---------- Priority & Sorting ----------
+  int _getStatusPriority(String status) {
+    switch (status.toLowerCase().trim()) {
+      case 'check-in':
+      case 'checked-in':
+        return 1;
+      case 'pause':
+      case 'paused':
+        return 2;
+      case 'visited':
+      case 'arrived':
+      case 'walk-in':
+        return 3;
+      case 'no show':
+        return 4;
+      case 'check-out':
+      case 'checked-out':
+      case 'not visited':
+        return 5;
+      default:
+        return 5;
+    }
+  }
+
+  List<Map<String, dynamic>> get _sortedPatients {
+    final sorted = List<Map<String, dynamic>>.from(_apiPatients);
+    sorted.sort((a, b) {
+      final statusA = a['att_Status']?.toString() ?? 'Not Visited';
+      final statusB = b['att_Status']?.toString() ?? 'Not Visited';
+      final priorityA = _getStatusPriority(statusA);
+      final priorityB = _getStatusPriority(statusB);
+      if (priorityA != priorityB) return priorityA.compareTo(priorityB);
+      final timeA = a['approxOPTime']?.toString() ?? '';
+      final timeB = b['approxOPTime']?.toString() ?? '';
+      return timeA.compareTo(timeB);
+    });
+    return sorted;
+  }
 
   List<Map<String, dynamic>> get filteredPatients {
-    if (_apiPatients.isEmpty) return [];
+    List<Map<String, dynamic>> patients = _sortedPatients;
 
-    if (_searchQuery.isEmpty && _selectedFilter == 'All') return _apiPatients;
+    if (patients.isEmpty) return [];
+    if (_searchQuery.isEmpty && _selectedFilter == 'All') return patients;
 
-    return _apiPatients.where((patient) {
+    return patients.where((patient) {
       String name = patient['patientName']?.toString() ?? '';
       String uhid = patient['uhid']?.toString() ?? '';
       String mobile = patient['mobileNo']?.toString() ?? '';
@@ -179,7 +233,7 @@ class _PatientListPageState extends State<PatientListPage>
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_isConnected) {
-        _fetchPatients();
+        _initializeApp();
       } else {
         setState(() {
           _isLoading = false;
@@ -190,14 +244,44 @@ class _PatientListPageState extends State<PatientListPage>
     });
   }
 
+  // Initialize app - get token first, then fetch patients
+  Future<void> _initializeApp() async {
+    print('========================================');
+    print('🚀 Initializing app...');
+    print('📍 physicianVisitId: ${widget.physicianVisitId}');
+    print('📍 appointmentId: ${widget.appointmentId}');
+    print('✅ REAL API MODE ENABLED - API calls will update the database');
+    print('========================================');
+
+    bool tokenSuccess = await _loginAndGetToken();
+
+    if (tokenSuccess) {
+      print('✅ Token obtained successfully');
+      await _fetchPatientsWithToken();
+      print(
+        '✅ Patients loaded. API will update database when buttons are clicked.',
+      );
+    } else {
+      print('❌ Failed to get token');
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+          _apiResponse = 'Authentication failed';
+          _apiErrorDetails = 'Unable to obtain access token';
+        });
+      }
+    }
+  }
+
   void _onScroll() {
+    if (!_scrollController.hasClients) return;
+
     final scrollOffset = _scrollController.offset;
     final scrolled = scrollOffset > 20;
-
     if (scrolled != _isScrolled) {
       setState(() {
         _isScrolled = scrolled;
-        _appBarHeight = scrolled ? 70 : 90;
+        _appBarHeight = scrolled ? 85 : 100;
         _appBarOpacity = scrolled ? 0.95 : 1.0;
       });
     }
@@ -221,6 +305,462 @@ class _PatientListPageState extends State<PatientListPage>
     super.dispose();
   }
 
+  // ====================== REAL API CALLS ======================
+  Future<void> _callAppointmentPatientApi(
+    Map<String, dynamic> patient,
+    int customStatus,
+  ) async {
+    // Map status to readable name
+    String statusName = '';
+    switch (customStatus) {
+      case -1:
+        statusName = 'Not Visited';
+        break;
+      case 0:
+        statusName = 'Arrived';
+        break;
+      case 1:
+        statusName = 'Check-In';
+        break;
+      case 2:
+        statusName = 'Check-Out';
+        break;
+      case 6:
+        statusName = 'Pause';
+        break;
+      default:
+        statusName = 'Unknown';
+    }
+
+    // Build request data
+    final int opAppointmentID = patient['opAppointmentID'] ?? 0;
+    final String billNumber = patient['billNumber']?.toString() ?? '0';
+    final int physicianVisitId = int.tryParse(widget.physicianVisitId) ?? 0;
+    final int createdBy = 2708;
+    final String remarks = 'remarks';
+
+    final Map<String, String> queryParams = {
+      'OPAppointmentID': opAppointmentID.toString(),
+      'Status': customStatus.toString(),
+      'BillNumber': billNumber.isNotEmpty ? billNumber : '0',
+      'PhysicianVisitId': physicianVisitId.toString(),
+      'CreatedBy': createdBy.toString(),
+      'Remarks': remarks,
+    };
+
+    final uri = Uri.parse(
+      'https://drkmh.net/OneApi/api/v2/opdp/add/Assessment/AppointmentPatient/300300',
+    ).replace(queryParameters: queryParams);
+
+    // Check for token
+    if (_currentAccessToken == null) {
+      print('❌ Appointment API: No token available');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Authentication error. Please try again.'),
+            backgroundColor: Colors.red.shade400,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+      return;
+    }
+
+    // Check for valid opAppointmentID
+    if (opAppointmentID == 0) {
+      print('❌ Invalid opAppointmentID (0)');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Invalid appointment data. Please refresh and try again.',
+            ),
+            backgroundColor: Colors.red.shade400,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() {
+      _isAssessmentLoading = true;
+      _activeApiCalls++;
+    });
+
+    final client = HttpClient();
+    client.badCertificateCallback =
+        (X509Certificate cert, String host, int port) => true;
+    client.connectionTimeout = const Duration(seconds: 30);
+
+    try {
+      final request = await client.postUrl(uri);
+      request.headers.set('Authorization', 'Bearer $_currentAccessToken');
+      request.headers.set('Content-Type', 'application/json');
+      request.headers.set('Accept', 'application/json');
+      request.write('');
+
+      print(
+        '📡 Sending AppointmentPatient API request with Status=$customStatus ($statusName)...',
+      );
+
+      final response = await request.close();
+      final responseBody = await response.transform(utf8.decoder).join();
+
+      print(
+        '📥 AppointmentPatient API Response Status: ${response.statusCode}',
+      );
+      print('📥 Response Body: $responseBody');
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        String successMessage = '';
+        String apiMessage = '';
+        try {
+          final jsonData = json.decode(responseBody);
+          if (jsonData['success'] == true) {
+            apiMessage =
+                jsonData['data']?['infoMessage'] ??
+                jsonData['message'] ??
+                'Patient $statusName information has been saved successfully';
+            successMessage = '✅ API Success! $apiMessage';
+            print(
+              '✅ AppointmentPatient API: SUCCESS for ${patient['patientName']} - DATABASE UPDATED',
+            );
+          } else {
+            apiMessage = jsonData['message'] ?? 'API returned success=false';
+            successMessage = '⚠️ $apiMessage';
+            print(
+              '⚠️ API returned success=false for ${patient['patientName']}',
+            );
+          }
+        } catch (e) {
+          apiMessage =
+              'Patient $statusName information has been saved successfully';
+          successMessage = '✅ $apiMessage';
+        }
+
+        if (mounted) {
+          setState(() {
+            _assessmentResponse = responseBody;
+            _isAssessmentLoading = false;
+            _activeApiCalls--;
+          });
+        }
+
+        // Update local UI state
+        setState(() {
+          patient['attendedStatus'] = customStatus;
+          switch (customStatus) {
+            case -1:
+              patient['att_Status'] = 'Not Visited';
+              break;
+            case 0:
+              patient['att_Status'] = 'Arrived';
+              break;
+            case 1:
+              patient['att_Status'] = 'Check-In';
+              break;
+            case 2:
+              patient['att_Status'] = 'Check-Out';
+              break;
+            case 6:
+              patient['att_Status'] = 'Paused';
+              break;
+          }
+          int index = _apiPatients.indexWhere(
+            (p) => p['opAppointmentID'] == patient['opAppointmentID'],
+          );
+          if (index != -1) {
+            _apiPatients[index]['attendedStatus'] = patient['attendedStatus'];
+            _apiPatients[index]['att_Status'] = patient['att_Status'];
+          }
+        });
+
+        // Show success snackbar with API message
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(apiMessage),
+              backgroundColor: successGreen,
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      } else if (response.statusCode == 401) {
+        print('⚠️ 401 Unauthorized - Token expired');
+        bool refreshed = await _loginAndGetToken();
+        if (refreshed && mounted) {
+          print('🔄 Token refreshed, retrying...');
+          await _callAppointmentPatientApi(patient, customStatus);
+          client.close();
+          return;
+        } else {
+          String errorMsg = 'Authentication failed. Please try again.';
+          if (mounted) {
+            setState(() {
+              _assessmentResponse = errorMsg;
+              _isAssessmentLoading = false;
+              _activeApiCalls--;
+            });
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(errorMsg),
+                backgroundColor: Colors.red.shade400,
+                behavior: SnackBarBehavior.floating,
+                duration: const Duration(seconds: 3),
+              ),
+            );
+          }
+        }
+      } else {
+        String errorMsg = '';
+        try {
+          final jsonData = json.decode(responseBody);
+          errorMsg = jsonData['message'] ?? 'Server error occurred';
+        } catch (e) {
+          errorMsg = 'HTTP ${response.statusCode}: Server error occurred';
+        }
+
+        print('❌ AppointmentPatient API FAILED: ${response.statusCode}');
+        if (mounted) {
+          setState(() {
+            _assessmentResponse = errorMsg;
+            _isAssessmentLoading = false;
+            _activeApiCalls--;
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(errorMsg),
+              backgroundColor: Colors.red.shade400,
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      String errorMsg = 'Network error: ${e.toString()}';
+      print('❌ Network error: $e');
+      if (mounted) {
+        setState(() {
+          _assessmentResponse = errorMsg;
+          _isAssessmentLoading = false;
+          _activeApiCalls--;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMsg),
+            backgroundColor: Colors.red.shade400,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } finally {
+      client.close();
+    }
+  }
+
+  Future<void> _callWalkInPatientApi(Map<String, dynamic> patient) async {
+    // Build request details
+    final String physicianVisitId = widget.physicianVisitId;
+    String billNumber = patient['billNumber']?.toString() ?? '';
+    if (billNumber.isEmpty || billNumber == 'null') {
+      billNumber = '0';
+    }
+    const String checkIn = 'true';
+    const String createdBy = '2708';
+
+    final uri =
+        Uri.parse(
+          'https://drkmh.net/OneApi/api/v2/opdp/add/Assessment/WalkInPatient/300300',
+        ).replace(
+          queryParameters: {
+            'PhysicianVisitId': physicianVisitId,
+            'BillNumber': billNumber,
+            'CheckIn': checkIn,
+            'CreatedBy': createdBy,
+          },
+        );
+
+    if (_currentAccessToken == null) {
+      print('❌ Walk-In API: No token available');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Authentication error. Please try again.'),
+            backgroundColor: Colors.red.shade400,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+      return;
+    }
+
+    setState(() {
+      _isWalkInApiLoading = true;
+      _walkInApiError = '';
+      _walkInApiResponse = '';
+      _walkInApiData = null;
+      _activeApiCalls++;
+    });
+
+    final client = HttpClient();
+    client.badCertificateCallback =
+        (X509Certificate cert, String host, int port) => true;
+    client.connectionTimeout = const Duration(seconds: 30);
+
+    try {
+      final request = await client.postUrl(uri);
+      request.headers.set('Authorization', 'Bearer $_currentAccessToken');
+      request.headers.set('Content-Type', 'application/json');
+      request.headers.set('Accept', 'application/json');
+      request.write('');
+
+      print('📡 Sending WalkInPatient API request...');
+
+      final response = await request.close();
+      final responseBody = await response.transform(utf8.decoder).join();
+
+      print('📥 Walk-In Patient API Response Status: ${response.statusCode}');
+      print('📥 Response Body: $responseBody');
+
+      if (!mounted) return;
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        String apiMessage = '';
+        try {
+          final jsonData = json.decode(responseBody);
+          if (jsonData['success'] == true) {
+            apiMessage =
+                jsonData['data']?['infoMessage'] ??
+                jsonData['message'] ??
+                'Walk-In patient check-in has been saved successfully';
+            print(
+              '✅ WalkInPatient API: SUCCESS for ${patient['patientName']} - DATABASE UPDATED',
+            );
+
+            // Update local UI state
+            setState(() {
+              patient['attendedStatus'] = 0;
+              patient['att_Status'] = 'Arrived';
+              int index = _apiPatients.indexWhere(
+                (p) => p['opAppointmentID'] == patient['opAppointmentID'],
+              );
+              if (index != -1) {
+                _apiPatients[index]['attendedStatus'] =
+                    patient['attendedStatus'];
+                _apiPatients[index]['att_Status'] = patient['att_Status'];
+              }
+            });
+          } else {
+            apiMessage = jsonData['message'] ?? 'API returned success=false';
+            print(
+              '⚠️ API returned success=false for ${patient['patientName']}',
+            );
+          }
+        } catch (e) {
+          apiMessage = 'Walk-In patient check-in has been saved successfully';
+        }
+
+        setState(() {
+          _walkInApiResponse = responseBody;
+          _isWalkInApiLoading = false;
+          _activeApiCalls--;
+        });
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(apiMessage),
+              backgroundColor: successGreen,
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      } else if (response.statusCode == 401) {
+        print('⚠️ 401 Unauthorized - Token expired');
+        bool refreshed = await _loginAndGetToken();
+        if (refreshed && mounted) {
+          print('🔄 Token refreshed, retrying...');
+          await _callWalkInPatientApi(patient);
+          return;
+        } else {
+          String errorMsg = 'Authentication failed. Please try again.';
+          setState(() {
+            _walkInApiError = errorMsg;
+            _isWalkInApiLoading = false;
+            _activeApiCalls--;
+          });
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(errorMsg),
+                backgroundColor: Colors.red.shade400,
+                behavior: SnackBarBehavior.floating,
+                duration: const Duration(seconds: 3),
+              ),
+            );
+          }
+        }
+      } else {
+        String errorMsg = '';
+        try {
+          final jsonData = json.decode(responseBody);
+          errorMsg = jsonData['message'] ?? 'Server error occurred';
+        } catch (e) {
+          errorMsg = 'HTTP ${response.statusCode}: Server error occurred';
+        }
+
+        setState(() {
+          _walkInApiError = errorMsg;
+          _walkInApiResponse = responseBody;
+          _isWalkInApiLoading = false;
+          _activeApiCalls--;
+        });
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(errorMsg),
+              backgroundColor: Colors.red.shade400,
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+        print('❌ WalkInPatient API FAILED: ${response.statusCode}');
+      }
+    } catch (e) {
+      String errorMsg = 'Network error: ${e.toString()}';
+      setState(() {
+        _walkInApiError = errorMsg;
+        _isWalkInApiLoading = false;
+        _activeApiCalls--;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errorMsg),
+            backgroundColor: Colors.red.shade400,
+            behavior: SnackBarBehavior.floating,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+      print('❌ Network error: $e');
+    } finally {
+      client.close();
+    }
+  }
+
+  // ====================== API & Connectivity ======================
   Future<void> _initConnectivity() async {
     try {
       final List<ConnectivityResult> result = await _connectivity
@@ -249,7 +789,7 @@ class _PatientListPageState extends State<PatientListPage>
         _apiErrorDetails = '';
         _isLoading = true;
       });
-      await _fetchPatients();
+      await _initializeApp();
     } else if (previouslyConnected && !_isConnected && mounted) {
       setState(() {
         _apiResponse = 'No internet connection.';
@@ -259,14 +799,12 @@ class _PatientListPageState extends State<PatientListPage>
     }
   }
 
-  // Login API to get accessToken and refreshToken
+  // ====================== Token Management ======================
   Future<bool> _loginAndGetToken() async {
-    if (_isRefreshingToken) return false;
-    _isRefreshingToken = true;
+    print('🔐 Attempting to login...');
 
     try {
       final url = Uri.parse('https://drkmh.net/OneApi/api/v2/auth/login');
-
       final client = HttpClient();
       client.badCertificateCallback =
           (X509Certificate cert, String host, int port) => true;
@@ -284,124 +822,85 @@ class _PatientListPageState extends State<PatientListPage>
         };
 
         final String body = json.encode(loginBody);
+        print('📤 Login Request: $body');
         request.write(body);
 
         final response = await request.close();
+        final responseBody = await response.transform(utf8.decoder).join();
+
+        print('📥 Login Status: ${response.statusCode}');
+        print('📥 Login Response: $responseBody');
 
         if (response.statusCode == 200) {
-          final responseBody = await response.transform(utf8.decoder).join();
           final jsonData = json.decode(responseBody);
 
           if (jsonData['success'] == true) {
             final data = jsonData['data'];
             if (data != null) {
-              setState(() {
-                _currentAccessToken = data['accessToken'];
-                _currentRefreshToken = data['refreshToken'];
-              });
-              print('Access Token obtained successfully');
-              return true;
+              final accessToken = data['accessToken']?.toString();
+              final refreshToken = data['refreshToken']?.toString();
+
+              if (accessToken != null && accessToken.isNotEmpty) {
+                setState(() {
+                  _currentAccessToken = accessToken;
+                  _currentRefreshToken = refreshToken;
+                });
+                print('✅ Token obtained: ${accessToken.substring(0, 30)}...');
+                return true;
+              }
             }
           } else {
-            print('Login failed: ${jsonData['message']}');
-            return false;
+            print('❌ Login failed: ${jsonData['message']}');
           }
         } else {
-          print('Login API Error: ${response.statusCode}');
-          return false;
+          print('❌ Login HTTP error: ${response.statusCode}');
         }
       } catch (e) {
-        print('Error during login: $e');
-        return false;
+        print('❌ Login error: $e');
       } finally {
         client.close();
       }
-    } finally {
-      _isRefreshingToken = false;
+    } catch (e) {
+      print('❌ Login exception: $e');
     }
+
     return false;
   }
 
-  // Main API call for patients - Single API call for all data
-  Future<void> _fetchPatients() async {
-    if (_isFetching) return;
-    _isFetching = true;
-    _retryCount = 0;
-
-    try {
-      if (mounted) {
-        setState(() {
-          _isLoading = true;
-          _apiResponse = '';
-          _apiErrorDetails = '';
-        });
-      }
-
-      // First get token
-      bool tokenObtained = await _loginAndGetToken();
-      if (!tokenObtained) {
-        if (mounted) {
-          setState(() {
-            _apiResponse = 'Authentication failed';
-            _apiErrorDetails = 'Unable to obtain access token';
-            _isLoading = false;
-          });
-        }
-        _isFetching = false;
-        return;
-      }
-
-      await _makeApiRequest();
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _apiResponse = 'Error fetching patients';
-          _apiErrorDetails = e.toString();
-          _isLoading = false;
-        });
-      }
-    } finally {
-      _isFetching = false;
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+  // ====================== Fetch Patients ======================
+  Future<void> _fetchPatientsWithToken() async {
+    if (_currentAccessToken == null) {
+      print('❌ Fetch patients: No token available');
+      return;
     }
-  }
 
-  // Single API request for patients - includes all data (attendedStatus, billNumber, opAppointmentID)
-  Future<void> _makeApiRequest() async {
+    setState(() {
+      _isLoading = true;
+      _apiResponse = '';
+      _apiErrorDetails = '';
+    });
+
     final location = '300300';
     final physicianVisitId = widget.physicianVisitId;
+    final showWalkIn = true;
 
     if (physicianVisitId.isEmpty) {
       if (mounted) {
         setState(() {
-          _apiResponse = 'Invalid appointment data. Please try again.';
-          _apiErrorDetails = 'PhysicianVisitId is required but was empty';
+          _apiResponse = 'Invalid appointment data.';
+          _apiErrorDetails = 'PhysicianVisitId is required';
           _apiPatients.clear();
+          _isLoading = false;
         });
       }
       return;
     }
+
+    print('📡 Fetching patients for physicianVisitId: $physicianVisitId');
 
     final url = Uri.parse(
-      'https://drkmh.net/OneApi/api/v2/opdp/get/OpPatientListByVisitId/$location?PhysicianVisitId=$physicianVisitId',
+      'https://drkmh.net/OneApi/api/v2/opdp/get/OpPatientListByVisitId/$location?PhysicianVisitId=$physicianVisitId&showWalkIn=$showWalkIn',
     );
-
-    final token = _currentAccessToken;
-
-    if (token == null) {
-      if (mounted) {
-        setState(() {
-          _apiResponse = 'Authentication failed. Please try again.';
-          _apiErrorDetails = 'No access token available';
-          _apiPatients.clear();
-        });
-      }
-      return;
-    }
 
     final client = HttpClient();
     client.badCertificateCallback =
@@ -410,94 +909,80 @@ class _PatientListPageState extends State<PatientListPage>
 
     try {
       final request = await client.getUrl(url);
-      request.headers.set('Authorization', 'Bearer $token');
+      request.headers.set('Authorization', 'Bearer $_currentAccessToken');
       request.headers.set('Content-Type', 'application/json');
       request.headers.set('Accept', 'application/json');
 
       final response = await request.close();
+      final responseBody = await response.transform(utf8.decoder).join();
 
-      if (response.statusCode == 401) {
-        if (_retryCount < maxRetries) {
-          _retryCount++;
-          bool tokenRefreshed = await _loginAndGetToken();
+      print('📥 Patients Response Status: ${response.statusCode}');
 
-          if (tokenRefreshed && mounted) {
-            await _makeApiRequest();
-            return;
+      if (response.statusCode == 200) {
+        final jsonData = json.decode(responseBody);
+        print('📥 Patients Response Body: $responseBody');
+
+        if (jsonData is Map && jsonData['success'] == true) {
+          final data = jsonData['data'];
+          if (data is List) {
+            _parsePatientsList(data);
+            print('✅ Patients loaded: ${_apiPatients.length}');
+          } else {
+            setState(() {
+              _apiResponse = 'Invalid data format';
+              _apiPatients.clear();
+            });
           }
-        }
-      } else if (response.statusCode == 200) {
-        _retryCount = 0;
-        final responseBody = await response.transform(utf8.decoder).join();
-
-        try {
-          final jsonData = json.decode(responseBody);
-
-          if (jsonData is Map) {
-            if (jsonData['success'] == true) {
-              final data = jsonData['data'];
-              if (data is List) {
-                _parsePatientsList(data);
-              } else {
-                setState(() {
-                  _apiResponse = 'Invalid data format from server';
-                  _apiPatients.clear();
-                });
-              }
-            } else {
-              final message = jsonData['message'] ?? 'Unknown error';
-              setState(() {
-                _apiResponse = message;
-                _apiPatients.clear();
-              });
-            }
-          }
-        } catch (e) {
+        } else {
           setState(() {
-            _apiResponse = 'Error parsing server response';
+            _apiResponse = jsonData['message'] ?? 'Unknown error';
             _apiPatients.clear();
+          });
+        }
+      } else if (response.statusCode == 401) {
+        print('⚠️ 401 Unauthorized - Refreshing token...');
+        bool refreshed = await _loginAndGetToken();
+        if (refreshed) {
+          await _fetchPatientsWithToken();
+          return;
+        } else {
+          setState(() {
+            _apiResponse = 'Authentication failed';
+            _apiErrorDetails = 'Unable to refresh token';
+            _apiPatients.clear();
+            _isLoading = false;
           });
         }
       } else if (response.statusCode == 204) {
-        if (mounted) {
-          setState(() {
-            _apiPatients.clear();
-            _apiResponse = 'No patients found.';
-          });
-        }
-      } else {
-        if (mounted) {
-          setState(() {
-            _apiPatients.clear();
-            _apiResponse = 'Error: ${response.statusCode}. Please try again.';
-          });
-        }
-      }
-
-      client.close();
-    } on SocketException catch (e) {
-      if (mounted) {
         setState(() {
-          _isConnected = false;
-          _apiResponse = 'No internet connection.';
           _apiPatients.clear();
+          _apiResponse = 'No patients found.';
+        });
+      } else {
+        setState(() {
+          _apiPatients.clear();
+          _apiResponse = 'Error: ${response.statusCode}';
+          _apiErrorDetails = responseBody;
         });
       }
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _apiResponse = 'An error occurred: ${e.toString()}';
-          _apiPatients.clear();
-        });
-      }
+      print('❌ Fetch patients error: $e');
+      setState(() {
+        _apiResponse = 'Error: $e';
+        _apiPatients.clear();
+      });
     } finally {
       client.close();
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
-  void _parsePatientsList(List<dynamic> patientsList) {            
+  void _parsePatientsList(List<dynamic> patientsList) {
     List<Map<String, dynamic>> transformedPatients = [];
-
     for (var item in patientsList) {
       if (item is Map) {
         String age = '';
@@ -536,13 +1021,11 @@ class _PatientListPageState extends State<PatientListPage>
             item['patientName']?.toString() ?? 'Unknown Patient';
         String firstName = _extractFirstName(patientName);
 
-        // Handle uhid - can be null or 0
         String uhid = '';
         if (item['uhid'] != null && item['uhid'] != 0) {
           uhid = item['uhid'].toString();
         }
 
-        // Get attendedStatus from API response
         int attendedStatus = -1;
         if (item['attendedStatus'] != null) {
           if (item['attendedStatus'] is int) {
@@ -552,18 +1035,33 @@ class _PatientListPageState extends State<PatientListPage>
           }
         }
 
-        // Get billNumber
         String billNumber = '0';
         if (item['billNumber'] != null) {
           billNumber = item['billNumber'].toString();
         }
 
-        // Get opAppointmentID
         int opAppointmentID = 0;
         if (item['opAppointmentID'] != null) {
           opAppointmentID = item['opAppointmentID'] is int
               ? item['opAppointmentID']
               : int.tryParse(item['opAppointmentID'].toString()) ?? 0;
+        }
+
+        int isPreBooked = 0;
+        if (item['isPreBooked'] != null) {
+          isPreBooked = item['isPreBooked'] is int
+              ? item['isPreBooked']
+              : int.tryParse(item['isPreBooked'].toString()) ?? 0;
+        }
+
+        String bookingMode = item['bookingMode']?.toString() ?? 'Walk-In';
+        String preBookedDisplay = '';
+        if (isPreBooked == 1) {
+          preBookedDisplay = 'Appointment';
+        } else if (isPreBooked == 0) {
+          preBookedDisplay = 'Walk-In';
+        } else {
+          preBookedDisplay = bookingMode;
         }
 
         Map<String, dynamic> mappedPatient = {
@@ -587,9 +1085,11 @@ class _PatientListPageState extends State<PatientListPage>
           'approxOPTime': item['approxOPTime']?.toString() ?? '',
           'opTimings': item['opTimings']?.toString() ?? '',
           'slot': slot,
-          'bookingMode': item['bookingMode'] ?? 'Walk-In',
-          'app_Status': item['app_Status'] ?? 'Walk-In',
-          'att_Status': item['att_Status'] ?? 'Not Visited',
+          'bookingMode': bookingMode,
+          'isPreBooked': isPreBooked,
+          'preBookedDisplay': preBookedDisplay,
+          'app_Status': item['app_Status'],
+          'att_Status': item['att_Status'],
           'attendedStatus': attendedStatus,
           'purposeofVisit': item['purposeofVisit'] ?? 'C',
           'name': patientName,
@@ -612,7 +1112,6 @@ class _PatientListPageState extends State<PatientListPage>
           'location': item['location'] ?? 300300,
           'billDate': item['billDate']?.toString() ?? '',
         };
-
         transformedPatients.add(mappedPatient);
       }
     }
@@ -633,73 +1132,1117 @@ class _PatientListPageState extends State<PatientListPage>
   String _extractFirstName(String fullName) {
     String name = fullName;
     List<String> titles = ['Mr.', 'Mrs.', 'Ms.', 'Dr.', 'M/s.', 'M/s'];
-
     for (String title in titles) {
       if (name.startsWith(title)) {
         name = name.substring(title.length).trim();
         break;
       }
     }
-
     List<String> nameParts = name.split(' ');
     if (nameParts.isNotEmpty && nameParts[0].isNotEmpty) {
       return nameParts[0];
     }
-
     return name.isNotEmpty ? name[0] : '?';
   }
 
-  // Fetch Vitals GET API for a patient using AdmissionID
+  // ====================== Color Mapping ======================
+  Color _getStatusColorByString(String status) {
+    switch (status.toLowerCase().trim()) {
+      case 'arrived':
+      case 'walk-in':
+        return infoBlue;
+      case 'check-in':
+      case 'checked-in':
+        return successGreen;
+      case 'check-out':
+      case 'checked-out':
+      case 'visited':
+        return statusRed;
+      case 'pause':
+      case 'paused':
+        return statusYellow;
+      case 'not visited':
+        return warningOrange;
+      case 'no show':
+        return Colors.red.shade400;
+      default:
+        return textSecondary;
+    }
+  }
+
+  // ====================== Button Logic ======================
+  String _getPatientId(Map<String, dynamic> patient) {
+    return (patient['opAppointmentID']?.toString() ??
+            patient['patientId']?.toString() ??
+            patient['uhid']?.toString() ??
+            '')
+        .toString();
+  }
+
+  int _getBillSequence(Map<String, dynamic> patient) {
+    String billNumber = patient['billNumber']?.toString() ?? '';
+    String patientId = _getPatientId(patient);
+    if (billNumber.isEmpty || billNumber == '0' || billNumber == 'null') {
+      return 0;
+    }
+    int count = 0;
+    for (var p in _sortedPatients) {
+      if (p['billNumber']?.toString() == billNumber) {
+        count++;
+        if (_getPatientId(p) == patientId) break;
+      }
+    }
+    return count;
+  }
+
+  PatientButtonConfig _getButtonConfig(Map<String, dynamic> patient) {
+    int attendedStatus = patient['attendedStatus'] ?? -1;
+    String attStatus = patient['att_Status']?.toString() ?? 'Not Visited';
+    String billNumber = patient['billNumber']?.toString() ?? '';
+
+    Map<String, dynamic>? mainButton;
+    List<Map<String, dynamic>> swipeActions = [];
+
+    if (attStatus.toLowerCase().trim() == 'no show') {
+      mainButton = null;
+      swipeActions = [
+        {'label': 'Arrived', 'icon': Icons.login_rounded, 'color': infoBlue},
+        {
+          'label': 'Not Visited',
+          'icon': Icons.person_off_rounded,
+          'color': warningOrange,
+        },
+      ];
+      return PatientButtonConfig(
+        mainButton: mainButton,
+        swipeActions: swipeActions,
+      );
+    }
+
+    if (attendedStatus == 2 || attStatus.toLowerCase().trim() == 'check-out') {
+      mainButton = null;
+      return PatientButtonConfig(
+        mainButton: mainButton,
+        swipeActions: swipeActions,
+      );
+    }
+
+    if (attStatus.toLowerCase().trim() == 'not visited') {
+      mainButton = null;
+      return PatientButtonConfig(
+        mainButton: mainButton,
+        swipeActions: swipeActions,
+      );
+    }
+
+    switch (attendedStatus) {
+      case -1:
+        mainButton = {
+          'label': 'Not Visited',
+          'icon': Icons.person_off_rounded,
+          'color': warningOrange,
+          'isBadge': true,
+        };
+        break;
+      case 0:
+        mainButton = {
+          'label': 'Arrived',
+          'icon': Icons.login_rounded,
+          'color': infoBlue,
+        };
+        swipeActions = [
+          {
+            'label': 'Check-In',
+            'icon': Icons.assignment_turned_in_rounded,
+            'color': successGreen,
+          },
+        ];
+        break;
+      case 1:
+        mainButton = {
+          'label': 'Check-In',
+          'icon': Icons.assignment_turned_in_rounded,
+          'color': successGreen,
+        };
+        swipeActions = [
+          {
+            'label': 'Pause',
+            'icon': Icons.pause_circle_outline,
+            'color': statusYellow,
+          },
+          {
+            'label': 'Check-Out',
+            'icon': Icons.logout_rounded,
+            'color': statusRed,
+            'showDialog': true,
+          },
+        ];
+        break;
+      case 6:
+        mainButton = {
+          'label': 'Pause',
+          'icon': Icons.pause_circle_outline,
+          'color': statusYellow,
+        };
+        swipeActions = [
+          {
+            'label': 'Check-In',
+            'icon': Icons.assignment_turned_in_rounded,
+            'color': successGreen,
+          },
+          {
+            'label': 'Check-Out',
+            'icon': Icons.logout_rounded,
+            'color': statusRed,
+            'showDialog': true,
+          },
+        ];
+        break;
+      default:
+        mainButton = {
+          'label': 'Arrived',
+          'icon': Icons.login_rounded,
+          'color': infoBlue,
+        };
+        swipeActions = [
+          {
+            'label': 'Check-In',
+            'icon': Icons.assignment_turned_in_rounded,
+            'color': successGreen,
+          },
+        ];
+    }
+
+    return PatientButtonConfig(
+      mainButton: mainButton,
+      swipeActions: swipeActions,
+    );
+  }
+
+  bool _shouldHideBottomButtons(Map<String, dynamic> patient) {
+    int attendedStatus = patient['attendedStatus'] ?? -1;
+    String attStatus = patient['att_Status']?.toString() ?? '';
+    String billNumber = patient['billNumber']?.toString() ?? '';
+
+    if (attendedStatus == 2 || attStatus.toLowerCase().trim() == 'check-out')
+      return true;
+    if (attStatus.toLowerCase().trim() == 'not visited' &&
+        (billNumber.isEmpty || billNumber == 'null'))
+      return true;
+    if (attStatus.toLowerCase().trim() == 'no show') return false;
+    return false;
+  }
+
+  bool _shouldShowVitalsButton(Map<String, dynamic> patient) {
+    int attendedStatus = patient['attendedStatus'] ?? -1;
+    return attendedStatus != 2 && attendedStatus != -1;
+  }
+
+  // ====================== Patient Card ======================
+  Widget _buildPatientCard(Map<String, dynamic> patient) {
+    String name = patient['patientName']?.toString() ?? 'Unknown Patient';
+    String firstName =
+        patient['firstName']?.toString() ?? _extractFirstName(name);
+    String uhid = patient['uhid']?.toString() ?? '';
+    String age1 = patient['age1']?.toString() ?? '0 Years';
+    String gender = patient['gender']?.toString() ?? 'Male';
+    String genderShort = gender.isNotEmpty ? gender[0].toUpperCase() : ' ';
+    String billNumber = patient['billNumber']?.toString() ?? '0';
+    String bookingMode = patient['bookingMode']?.toString() ?? 'Walk-In';
+    String preBookedDisplay =
+        patient['preBookedDisplay']?.toString() ?? bookingMode;
+    int isPreBooked = patient['isPreBooked'] ?? 0;
+    String purposeofVisit = patient['purposeofVisit']?.toString() ?? 'C';
+    String attStatusDisplay =
+        patient['att_Status']?.toString() ?? 'Not Visited';
+
+    bool isNewPatient = uhid.isEmpty || uhid == '0' || uhid == 'null';
+    String opTimings = patient['opTimings']?.toString() ?? '';
+    String displayTimeSlot = opTimings.isNotEmpty
+        ? opTimings
+        : (patient['slot']?.toString().isNotEmpty == true
+                  ? patient['slot']?.toString()
+                  : 'U/N') ??
+              'U/N';
+
+    int billSequence = _getBillSequence(patient);
+    bool isNoShow = attStatusDisplay.toLowerCase().trim() == 'no show';
+    final config = _getButtonConfig(patient);
+    final hideBottomButtons = _shouldHideBottomButtons(patient);
+    final showVitalsButton = _shouldShowVitalsButton(patient);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () => _showPatientDetails(patient),
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: cardBackground,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: isNewPatient ? primaryPurple.withOpacity(0.3) : greyBorder,
+              width: isNewPatient ? 1.5 : 1,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withOpacity(0.02),
+                blurRadius: 6,
+                offset: const Offset(0, 2),
+              ),
+            ],
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  _buildPatientAvatar(patient, firstName, isNewPatient),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                name,
+                                style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700,
+                                  color: textPrimary,
+                                  letterSpacing: -0.2,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (isNewPatient)
+                              Container(
+                                margin: const EdgeInsets.only(left: 4),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: primaryPurple.withOpacity(0.1),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: primaryPurple.withOpacity(0.3),
+                                    width: 0.5,
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.fiber_new_rounded,
+                                      size: 10,
+                                      color: primaryPurple,
+                                    ),
+                                    const SizedBox(width: 2),
+                                    Text(
+                                      'NEW',
+                                      style: TextStyle(
+                                        fontSize: 8,
+                                        fontWeight: FontWeight.w700,
+                                        color: primaryPurple,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            Container(
+                              margin: const EdgeInsets.only(left: 6),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _getStatusColorByString(
+                                  attStatusDisplay,
+                                ).withOpacity(0.1),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: _getStatusColorByString(
+                                    attStatusDisplay,
+                                  ).withOpacity(0.5),
+                                ),
+                              ),
+                              child: Text(
+                                attStatusDisplay,
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w700,
+                                  color: _getStatusColorByString(
+                                    attStatusDisplay,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: greyBackground,
+                                borderRadius: BorderRadius.circular(4),
+                              ),
+                              child: Text(
+                                isNewPatient ? 'UHID: Pending' : 'UHID: $uhid',
+                                style: TextStyle(
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w600,
+                                  color: isNewPatient
+                                      ? warningOrange
+                                      : textSecondary,
+                                ),
+                              ),
+                            ),
+                            _buildInfoChip(
+                              Icons.cake_rounded,
+                              "$genderShort /",
+                              age1,
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: greyBackground,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.access_time_rounded,
+                            size: 12,
+                            color: textSecondary,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              displayTimeSlot,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(width: 1, height: 16, color: greyBorder),
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Icon(
+                            Icons.receipt_rounded,
+                            size: 12,
+                            color: textSecondary,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              billNumber != '0' &&
+                                      billNumber != 'null' &&
+                                      billNumber.isNotEmpty
+                                  ? 'Bill: $billNumber'
+                                  : 'No Bill',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: greyBackground,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.start,
+                        children: [
+                          Text(
+                            "Mode: ",
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: textLight,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          Flexible(
+                            child: Text(
+                              preBookedDisplay.isEmpty
+                                  ? 'U/N'
+                                  : preBookedDisplay,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isPreBooked == 1
+                                    ? infoBlue
+                                    : (isPreBooked == 0
+                                          ? warningOrange
+                                          : textSecondary),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Container(width: 1, height: 16, color: greyBorder),
+                    Expanded(
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          Text(
+                            "Type: ",
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: textLight,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          Flexible(
+                            child: Text(
+                              purposeofVisit == 'C'
+                                  ? 'Consultation'
+                                  : 'Follow-up',
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: purposeofVisit == 'C'
+                                    ? primaryPurple
+                                    : successGreen,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!hideBottomButtons || isNoShow) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    if (showVitalsButton)
+                      Expanded(
+                        child: GestureDetector(
+                          onTap: () => _showVitalsDialog(patient),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            decoration: BoxDecoration(
+                              color: primaryPurple.withOpacity(0.1),
+                              borderRadius: BorderRadius.circular(25),
+                              border: Border.all(
+                                color: primaryPurple.withOpacity(0.3),
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  Icons.monitor_heart,
+                                  color: primaryPurple,
+                                  size: 16,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'VITALS',
+                                  style: TextStyle(
+                                    color: primaryPurple,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (showVitalsButton && config.swipeActions.isNotEmpty)
+                      const SizedBox(width: 10),
+                    if (config.swipeActions.isNotEmpty) ...[
+                      ...config.swipeActions.map((action) {
+                        return Expanded(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 2),
+                            child: GestureDetector(
+                              onTap: () => _handleButtonAction(
+                                patient,
+                                action['label'],
+                                showDialog: action['showDialog'] ?? false,
+                              ),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 10,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: (action['color'] as Color).withOpacity(
+                                    0.1,
+                                  ),
+                                  borderRadius: BorderRadius.circular(25),
+                                  border: Border.all(
+                                    color: (action['color'] as Color)
+                                        .withOpacity(0.3),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      action['icon'],
+                                      color: action['color'],
+                                      size: 16,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      action['label'],
+                                      style: TextStyle(
+                                        color: action['color'],
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ] else if (config.mainButton != null) ...[
+                      Expanded(
+                        child: _buildMainActionButton(
+                          patient,
+                          config.mainButton!,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMainActionButton(
+    Map<String, dynamic> patient,
+    Map<String, dynamic> buttonConfig,
+  ) {
+    final String label = buttonConfig['label'];
+    final IconData icon = buttonConfig['icon'];
+    final Color color = buttonConfig['color'];
+
+    return GestureDetector(
+      onTap: () => _handleButtonAction(patient, label),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(25),
+          border: Border.all(color: color.withOpacity(0.3)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: color, size: 16),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ====================== Action Handling ======================
+  void _handleButtonAction(
+    Map<String, dynamic> patient,
+    String actionLabel, {
+    bool showDialog = false,
+  }) {
+    if (actionLabel == 'Check-Out') {
+      _showCheckOutConfirmation(patient, "Check-Out");
+      return;
+    }
+    if (actionLabel == 'Arrived' ||
+        actionLabel == 'Not Visited' ||
+        actionLabel == 'Check-In' ||
+        actionLabel == 'Pause') {
+      _showStatusConfirmationDialog(patient, actionLabel);
+      return;
+    }
+    _updatePatientStatus(patient, actionLabel);
+  }
+
+  void _showStatusConfirmationDialog(
+    Map<String, dynamic> patient,
+    String actionLabel,
+  ) {
+    Color dialogColor;
+    IconData dialogIcon;
+    switch (actionLabel) {
+      case 'Check-In':
+        dialogColor = successGreen;
+        dialogIcon = Icons.assignment_turned_in_rounded;
+        break;
+      case 'Pause':
+        dialogColor = statusYellow;
+        dialogIcon = Icons.pause_circle_outline;
+        break;
+      case 'Arrived':
+        dialogColor = infoBlue;
+        dialogIcon = Icons.login_rounded;
+        break;
+      case 'Not Visited':
+        dialogColor = warningOrange;
+        dialogIcon = Icons.person_off_rounded;
+        break;
+      default:
+        dialogColor = primaryPurple;
+        dialogIcon = Icons.info_outline;
+    }
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext dialogContext) {
+        return Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          elevation: 0,
+          backgroundColor: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: dialogColor.withOpacity(0.2),
+                  blurRadius: 20,
+                  offset: const Offset(0, 10),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: dialogColor.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(dialogIcon, color: dialogColor, size: 40),
+                ),
+                const SizedBox(height: 20),
+                Text(
+                  'Do you want to mark\n${patient['patientName'] ?? 'Patient'} as $actionLabel?',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'This will actually update the database',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 13, color: textSecondary),
+                ),
+                const SizedBox(height: 24),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () => Navigator.pop(dialogContext),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          side: BorderSide(color: greyBorder),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: Text(
+                          'No',
+                          style: TextStyle(
+                            color: textSecondary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: ElevatedButton(
+                        onPressed: () {
+                          Navigator.pop(dialogContext);
+                          Future.microtask(() {
+                            if (mounted)
+                              _updatePatientStatus(patient, actionLabel);
+                          });
+                        },
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          backgroundColor: dialogColor,
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                        ),
+                        child: Text(
+                          'Yes',
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  int _getStatusCodeForAction(String actionLabel) {
+    switch (actionLabel) {
+      case 'Arrived':
+        return 0;
+      case 'Not Visited':
+        return -1;
+      case 'Check-In':
+        return 1;
+      case 'Pause':
+        return 6;
+      case 'Check-Out':
+        return 2;
+      default:
+        return 0;
+    }
+  }
+
+  void _updatePatientStatus(Map<String, dynamic> patient, String actionLabel) {
+    if (!mounted) return;
+
+    // Map action to status code
+    int statusCode = _getStatusCodeForAction(actionLabel);
+    String statusName = '';
+    switch (statusCode) {
+      case -1:
+        statusName = 'Not Visited';
+        break;
+      case 0:
+        statusName = 'Arrived';
+        break;
+      case 1:
+        statusName = 'Check-In';
+        break;
+      case 2:
+        statusName = 'Check-Out';
+        break;
+      case 6:
+        statusName = 'Pause';
+        break;
+      default:
+        statusName = 'Unknown';
+    }
+
+    final int isPreBooked = patient['isPreBooked'] ?? 0;
+    final String patientName = patient['patientName'] ?? 'Unknown';
+
+    print('🖱️ BUTTON CLICKED: $actionLabel for $patientName');
+    print('📋 Mode: ${isPreBooked == 1 ? 'Appointment' : 'Walk-In'} Patient');
+    print('🎯 Status Code: $statusCode ($statusName)');
+    print('🔧 REAL API MODE - Database will be updated');
+
+    if (isPreBooked == 1) {
+      _callAppointmentPatientApi(patient, statusCode);
+    } else if (isPreBooked == 0) {
+      _callWalkInPatientApi(patient);
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).clearSnackBars();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            '${patient['patientName']} marked as $actionLabel - Updating database...',
+          ),
+          backgroundColor: primaryPurple,
+          behavior: SnackBarBehavior.floating,
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _showCheckOutConfirmation(
+    Map<String, dynamic> patient,
+    String actionLabel,
+  ) {
+    Map<String, bool> prescribedServices = {
+      'None': false,
+      'Pharmacy': false,
+      'Imaging': false,
+      'Lab': false,
+      'IP': false,
+    };
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (BuildContext context) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(20),
+              ),
+              titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+              contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              title: Row(
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    color: warningOrange,
+                    size: 28,
+                  ),
+                  const SizedBox(width: 12),
+                  const Text(
+                    'Check-Out',
+                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Do You Want to Reschedule?',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: greyBackground,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Prescribed:',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        ...prescribedServices.keys.map((service) {
+                          return CheckboxListTile(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            title: Text(
+                              service,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                            value: prescribedServices[service],
+                            onChanged: (value) {
+                              setDialogState(() {
+                                if (service == 'None' && value == true) {
+                                  for (var key in prescribedServices.keys) {
+                                    prescribedServices[key] = false;
+                                  }
+                                  prescribedServices['None'] = true;
+                                } else if (service != 'None') {
+                                  prescribedServices[service] = value ?? false;
+                                  prescribedServices['None'] = false;
+                                } else {
+                                  prescribedServices[service] = value ?? false;
+                                }
+                              });
+                            },
+                          );
+                        }).toList(),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: () => Navigator.pop(context),
+                          style: OutlinedButton.styleFrom(
+                            side: BorderSide(color: greyBorder),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          child: Text(
+                            'Cancel',
+                            style: TextStyle(color: textSecondary),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            _callAppointmentPatientApi(patient, 2);
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    '${patient['patientName']} marked as Check-Out',
+                                  ),
+                                  backgroundColor: primaryPurple,
+                                  behavior: SnackBarBehavior.floating,
+                                  duration: const Duration(seconds: 2),
+                                ),
+                              );
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: successGreen,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          child: const Text('Yes'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: () {
+                            Navigator.pop(context);
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.red.shade400,
+                            foregroundColor: Colors.white,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          child: const Text('No'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ====================== Vitals Dialog & Submission ======================
   Future<Map<String, dynamic>?> _fetchVitalsForPatient(
     Map<String, dynamic> patient,
   ) async {
     final admissionId = patient['admissionId'] ?? 0;
     final opAssessmentID = 1;
-
-    if (admissionId == 0) {
-      return null;
-    }
-
+    if (admissionId == 0) return null;
     if (_currentAccessToken == null) {
       bool tokenRefreshed = await _loginAndGetToken();
-      if (!tokenRefreshed) {
-        return null;
-      }
+      if (!tokenRefreshed) return null;
     }
-
     final location = '300300';
     final url = Uri.parse(
       'https://drkmh.net/OneApi/api/v2/opdp/get/Vitals/$location?OPAssessmentID=$opAssessmentID&AdmissionID=$admissionId',
     );
-
     final client = HttpClient();
     client.badCertificateCallback =
         (X509Certificate cert, String host, int port) => true;
     client.connectionTimeout = const Duration(seconds: 30);
-
     try {
       final request = await client.getUrl(url);
       request.headers.set('Authorization', 'Bearer $_currentAccessToken');
       request.headers.set('Accept', 'application/json');
-
       final response = await request.close();
-
       if (response.statusCode == 200 || response.statusCode == 201) {
         final responseBody = await response.transform(utf8.decoder).join();
-
         try {
           final jsonData = json.decode(responseBody);
-
           if (jsonData['success'] == true) {
             final data = jsonData['data'];
-
             Map<String, dynamic> vitalsData;
             if (data.containsKey('vitals') && data['vitals'] != null) {
               vitalsData = data['vitals'];
             } else {
               vitalsData = data;
             }
-
             return {
               'admissionId': data['admissionId'],
               'opdVitalsId': data['opdVitalsId'],
@@ -707,23 +2250,19 @@ class _PatientListPageState extends State<PatientListPage>
               'vitals': vitalsData,
               'rawData': data,
             };
-          } else {
-            return null;
           }
         } catch (e) {
           return null;
         }
-      } else {
-        return null;
       }
     } catch (e) {
       return null;
     } finally {
       client.close();
     }
+    return null;
   }
 
-  // Vitals API Submission Method
   Future<void> _submitVitals(
     Map<String, dynamic> patient,
     Map<String, dynamic> vitalsData,
@@ -732,16 +2271,11 @@ class _PatientListPageState extends State<PatientListPage>
     final url = Uri.parse(
       'https://drkmh.net/OneApi/api/v2/opdp/add/Vitals/$location?location=$location',
     );
-
     String? token = _currentAccessToken;
-
     if (token == null) {
       bool tokenRefreshed = await _loginAndGetToken();
-      if (tokenRefreshed) {
-        token = _currentAccessToken;
-      }
+      if (tokenRefreshed) token = _currentAccessToken;
     }
-
     if (token == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -754,85 +2288,70 @@ class _PatientListPageState extends State<PatientListPage>
       }
       return;
     }
-
     final client = HttpClient();
     client.badCertificateCallback =
         (X509Certificate cert, String host, int port) => true;
     client.connectionTimeout = const Duration(seconds: 30);
-
     try {
       final request = await client.postUrl(url);
       request.headers.set('Authorization', 'Bearer $token');
       request.headers.set('Content-Type', 'application/json');
       request.headers.set('Accept', 'application/json');
-
       final String body = json.encode(vitalsData);
+      print('📤 Submitting Vitals for ${patient['patientName']}: $body');
       request.write(body);
-
       final response = await request.close();
+      final responseBody = await response.transform(utf8.decoder).join();
+      print('📥 Vitals Response Status: ${response.statusCode}');
+      print('📥 Vitals Response Body: $responseBody');
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        final responseBody = await response.transform(utf8.decoder).join();
-
+        String apiMessage = '';
         try {
           final jsonData = json.decode(responseBody);
-
           if (jsonData['success'] == true) {
-            final updatedVitals = await _fetchVitalsForPatient(patient);
-            if (updatedVitals != null && mounted) {
-              setState(() {
-                _patientVitalsMap[patient['admissionId'].toString()] =
-                    updatedVitals;
-              });
-            }
-
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    'Vitals saved successfully for ${patient['patientName']}',
-                  ),
-                  backgroundColor: successGreen,
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            }
+            apiMessage =
+                jsonData['data']?['infoMessage'] ??
+                jsonData['message'] ??
+                'Vitals information has been saved successfully';
           } else {
-            final message = jsonData['message'] ?? 'Unknown error';
-            if (mounted) {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('Failed to save vitals: $message'),
-                  backgroundColor: Colors.red.shade400,
-                  behavior: SnackBarBehavior.floating,
-                ),
-              );
-            }
+            apiMessage = jsonData['message'] ?? 'Vitals saved successfully';
           }
         } catch (e) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Vitals saved, but response parsing failed'),
-                backgroundColor: Color(0xFFED6C02),
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          }
+          apiMessage = 'Vitals information has been saved successfully';
         }
-      } else if (response.statusCode == 401) {
-        if (_retryCount < maxRetries) {
-          _retryCount++;
-          bool tokenRefreshed = await _loginAndGetToken();
 
-          if (tokenRefreshed && mounted) {
-            await _submitVitals(patient, vitalsData);
-            return;
-          }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(apiMessage),
+              backgroundColor: successGreen,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      } else {
+        String errorMsg = '';
+        try {
+          final jsonData = json.decode(responseBody);
+          errorMsg = jsonData['message'] ?? 'Failed to save vitals';
+        } catch (e) {
+          errorMsg = 'Failed to save vitals';
+        }
+
+        print('❌ Vitals submission failed: ${response.statusCode}');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(errorMsg),
+              backgroundColor: Colors.red.shade400,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
         }
       }
-      client.close();
     } catch (e) {
+      print('❌ Vitals submission error: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -847,7 +2366,6 @@ class _PatientListPageState extends State<PatientListPage>
     }
   }
 
-  // Show vitals dialog with existing data
   Future<void> _showVitalsDialog(Map<String, dynamic> patient) async {
     showDialog(
       context: context,
@@ -872,16 +2390,13 @@ class _PatientListPageState extends State<PatientListPage>
     Map<String, dynamic>? existingVitalsData = await _fetchVitalsForPatient(
       patient,
     );
-
     if (existingVitalsData != null && mounted) {
       setState(() {
         _patientVitalsMap[patient['admissionId'].toString()] =
             existingVitalsData;
       });
     }
-
     if (mounted) Navigator.pop(context);
-
     _showVitalsDialogWithData(patient, existingVitalsData);
   }
 
@@ -911,7 +2426,6 @@ class _PatientListPageState extends State<PatientListPage>
       pulseRateController.text = (vitals['pulseRate'] ?? '').toString();
       respiratoryRateController.text = (vitals['respRate'] ?? '').toString();
       spo2Controller.text = (vitals['spO2'] ?? '').toString();
-
       if (vitals['bloodPressure'] != null &&
           vitals['bloodPressure'].contains('/')) {
         final bpParts = vitals['bloodPressure'].split('/');
@@ -920,7 +2434,6 @@ class _PatientListPageState extends State<PatientListPage>
           diastolicController.text = bpParts[1];
         }
       }
-
       painScoreController.text = (vitals['painScore'] ?? '').toString();
       heightController.text = (vitals['height'] ?? '').toString();
       weightController.text = (vitals['weight'] ?? '').toString();
@@ -939,7 +2452,6 @@ class _PatientListPageState extends State<PatientListPage>
     void calculateBMI() {
       double height = double.tryParse(heightController.text) ?? 0;
       double weight = double.tryParse(weightController.text) ?? 0;
-
       if (height > 0 && weight > 0) {
         double heightInMeters = height / 100;
         bmi.value = weight / (heightInMeters * heightInMeters);
@@ -950,7 +2462,6 @@ class _PatientListPageState extends State<PatientListPage>
 
     heightController.addListener(calculateBMI);
     weightController.addListener(calculateBMI);
-
     calculateBMI();
 
     void resetForm() {
@@ -963,20 +2474,17 @@ class _PatientListPageState extends State<PatientListPage>
       painScoreController.clear();
       heightController.clear();
       weightController.clear();
-
       temperatureError.value = null;
       pulseRateError.value = null;
       respiratoryRateError.value = null;
       spo2Error.value = null;
       systolicError.value = null;
       diastolicError.value = null;
-
       bmi.value = 0.0;
     }
 
     bool validateForm() {
       bool isValid = true;
-
       double? temp = double.tryParse(temperatureController.text);
       if (temp == null) {
         temperatureError.value = 'Temperature is required';
@@ -987,7 +2495,6 @@ class _PatientListPageState extends State<PatientListPage>
       } else {
         temperatureError.value = null;
       }
-
       int? pulse = int.tryParse(pulseRateController.text);
       if (pulse == null) {
         pulseRateError.value = 'Pulse rate is required';
@@ -998,7 +2505,6 @@ class _PatientListPageState extends State<PatientListPage>
       } else {
         pulseRateError.value = null;
       }
-
       int? respiratory = int.tryParse(respiratoryRateController.text);
       if (respiratory == null) {
         respiratoryRateError.value = 'Respiratory rate is required';
@@ -1010,7 +2516,6 @@ class _PatientListPageState extends State<PatientListPage>
       } else {
         respiratoryRateError.value = null;
       }
-
       int? spo2 = int.tryParse(spo2Controller.text);
       if (spo2 == null) {
         spo2Error.value = 'SPO2 is required';
@@ -1021,7 +2526,6 @@ class _PatientListPageState extends State<PatientListPage>
       } else {
         spo2Error.value = null;
       }
-
       int? systolic = int.tryParse(systolicController.text);
       if (systolic == null) {
         systolicError.value = 'Systolic pressure is required';
@@ -1032,7 +2536,6 @@ class _PatientListPageState extends State<PatientListPage>
       } else {
         systolicError.value = null;
       }
-
       int? diastolic = int.tryParse(diastolicController.text);
       if (diastolic == null) {
         diastolicError.value = 'Diastolic pressure is required';
@@ -1043,7 +2546,6 @@ class _PatientListPageState extends State<PatientListPage>
       } else {
         diastolicError.value = null;
       }
-
       return isValid;
     }
 
@@ -1057,10 +2559,8 @@ class _PatientListPageState extends State<PatientListPage>
       int painScore = int.tryParse(painScoreController.text) ?? 0;
       int height = int.tryParse(heightController.text) ?? 0;
       int weight = int.tryParse(weightController.text) ?? 0;
-
       String bloodPressure = '$systolic/$diastolic';
       String createdOn = DateTime.now().toUtc().toIso8601String();
-
       return {
         "admissionId": admissionId,
         "opdVitalsID": 0,
@@ -1480,13 +2980,11 @@ class _PatientListPageState extends State<PatientListPage>
                                         if (validateForm()) {
                                           isSubmitting.value = true;
                                           setModalState(() {});
-
                                           final vitalsData = buildVitalsData();
                                           await _submitVitals(
                                             patient,
                                             vitalsData,
                                           );
-
                                           isSubmitting.value = false;
                                           setModalState(() {});
                                           Navigator.pop(context);
@@ -1830,653 +3328,7 @@ class _PatientListPageState extends State<PatientListPage>
     );
   }
 
-  // Determine action buttons based on attendance status - CORRECTED LOGIC
-  Widget _buildAttendanceActionButtons(Map<String, dynamic> patient) {
-    // Get attendedStatus directly from patient data (from single API call)
-    int attendedStatus = patient['attendedStatus'] ?? -1;
-    String billNumber = patient['billNumber']?.toString() ?? '0';
-    int opAppointmentID = patient['opAppointmentID'] ?? 0;
-
-    bool isBillNumberNull =
-        billNumber == '0' || billNumber.isEmpty || billNumber == 'null';
-
-    // If no opAppointmentID, show Check-In button
-    if (opAppointmentID == 0) {
-      return _buildCheckInButton(patient);
-    }
-
-    // CASE 1: attendedStatus == -1 (Not Visited) AND billNumber is Null/0 -> Show "Not Visited" button
-    if (attendedStatus == -1 && isBillNumberNull) {
-      return _buildNotVisitedButton(patient);
-    }
-
-    // CASE 2: attendedStatus == -1 (Not Visited) AND billNumber is Not Null -> Show Check-In button
-    if (attendedStatus == -1 && !isBillNumberNull) {
-      return _buildCheckInButton(patient);
-    }
-
-    // CASE 3: attendedStatus == 0 (Arrived) AND billNumber is Not Null -> Show Check-In button
-    if (attendedStatus == 0 && !isBillNumberNull) {
-      return _buildCheckInButton(patient);
-    }
-
-    // CASE 4: attendedStatus == 6 (Paused) -> Show Action Dropdown with Check-In/Check-Out
-    if (attendedStatus == 6) {
-      return _buildDropdownButtons([
-        {'label': 'Check-In', 'status': 1},
-        {'label': 'Check-Out', 'status': 2},
-      ], patient);
-    }
-
-    // CASE 5: attendedStatus == 1 (Checked-In) -> Show Check-Out button
-    if (attendedStatus == 1) {
-      return _buildCheckOutButton(patient);
-    }
-
-    // CASE 6: attendedStatus == 2 (Checked-Out) -> Show Checked Out badge
-    if (attendedStatus == 2) {
-      return GestureDetector(
-        onTap: () {
-          _showCheckOutConfirmation(patient, 2);
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          decoration: BoxDecoration(
-            color: Colors.grey.shade200,
-            borderRadius: BorderRadius.circular(25),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.check_circle, color: successGreen, size: 16),
-              const SizedBox(width: 6),
-              Text(
-                'Checked Out',
-                style: TextStyle(
-                  color: successGreen,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-        ),
-      );
-    }
-
-    // Default: Show Check-In button
-    return _buildCheckInButton(patient);
-  }
-
-  // New: Not Visited Button
-  Widget _buildNotVisitedButton(Map<String, dynamic> patient) {
-    return GestureDetector(
-      onTap: () {
-        _updateAttendanceStatus(patient, -1);
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: Colors.grey.shade200,
-          borderRadius: BorderRadius.circular(25),
-          border: Border.all(color: Colors.grey.shade300),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.person_off_rounded, color: textSecondary, size: 16),
-            const SizedBox(width: 6),
-            Text(
-              'Not Visited',
-              style: TextStyle(
-                color: textSecondary,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildDropdownButtons(
-    List<Map<String, dynamic>> options,
-    Map<String, dynamic> patient,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: infoBlue.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: infoBlue.withOpacity(0.3)),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          hint: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(Icons.arrow_drop_down, color: infoBlue, size: 18),
-              const SizedBox(width: 4),
-              Text(
-                'Action',
-                style: TextStyle(
-                  color: infoBlue,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
-          ),
-          icon: const Icon(Icons.arrow_drop_down, size: 18),
-          items: options.map((option) {
-            IconData iconData;
-            switch (option['label']) {
-              case 'Arrived':
-                iconData = Icons.login_rounded;
-                break;
-              case 'Not Visited':
-                iconData = Icons.person_off_rounded;
-                break;
-              case 'Check-In':
-                iconData = Icons.assignment_turned_in_rounded;
-                break;
-              case 'Check-Out':
-                iconData = Icons.logout_rounded;
-                break;
-              default:
-                iconData = Icons.info_rounded;
-            }
-
-            return DropdownMenuItem<String>(
-              value: option['label'],
-              child: Row(
-                children: [
-                  Icon(iconData, size: 16, color: infoBlue),
-                  const SizedBox(width: 8),
-                  Text(option['label'], style: const TextStyle(fontSize: 12)),
-                ],
-              ),
-            );
-          }).toList(),
-          onChanged: (value) {
-            if (value != null) {
-              int newStatus = options.firstWhere(
-                (opt) => opt['label'] == value,
-              )['status'];
-              if (value == 'Check-In') {
-                _showCheckInConfirmation(patient, newStatus);
-              } else if (value == 'Check-Out') {
-                _showCheckOutConfirmation(patient, newStatus);
-              } else if (value == 'Arrived') {
-                _updateAttendanceStatus(patient, newStatus);
-              } else if (value == 'Not Visited') {
-                _updateAttendanceStatus(patient, newStatus);
-              }
-            }
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCheckInButton(Map<String, dynamic> patient) {
-    return GestureDetector(
-      onTap: () {
-        _showCheckInConfirmation(patient, 1);
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: successGreen.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(25),
-          border: Border.all(color: successGreen.withOpacity(0.3)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.assignment_turned_in_rounded,
-              color: successGreen,
-              size: 16,
-            ),
-            const SizedBox(width: 6),
-            Text(
-              'Check-In',
-              style: TextStyle(
-                color: successGreen,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCheckOutButton(Map<String, dynamic> patient) {
-    return GestureDetector(
-      onTap: () {
-        _showCheckOutConfirmation(patient, 2);
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10),
-        decoration: BoxDecoration(
-          color: warningOrange.withOpacity(0.1),
-          borderRadius: BorderRadius.circular(25),
-          border: Border.all(color: warningOrange.withOpacity(0.3)),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.logout_rounded, color: warningOrange, size: 16),
-            const SizedBox(width: 6),
-            Text(
-              'Check-Out',
-              style: TextStyle(
-                color: warningOrange,
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // Show Check-In Confirmation Dialog
-  void _showCheckInConfirmation(Map<String, dynamic> patient, int status) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Row(
-            children: [
-              Icon(Icons.check_circle_outline, color: successGreen, size: 28),
-              const SizedBox(width: 12),
-              const Text(
-                'Check-In Confirmation',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Do you want to check-in this patient?',
-                style: TextStyle(fontSize: 16),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: greyBackground,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Patient: ${patient['patientName']}',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'UHID: ${patient['uhid']}',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text('No', style: TextStyle(color: textSecondary)),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _updateAttendanceStatus(patient, status);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: successGreen,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Yes, Check-In'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  // Show Pause Confirmation Dialog
-  void _showPauseConfirmation(Map<String, dynamic> patient, int status) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Row(
-            children: [
-              Icon(Icons.pause_circle_outline, color: infoBlue, size: 28),
-              const SizedBox(width: 12),
-              const Text(
-                'Pause Confirmation',
-                style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-              ),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Do you want to pause this patient?',
-                style: TextStyle(fontSize: 16),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: greyBackground,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Patient: ${patient['patientName']}',
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'UHID: ${patient['uhid']}',
-                      style: const TextStyle(fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text('No', style: TextStyle(color: textSecondary)),
-            ),
-            ElevatedButton(
-              onPressed: () {
-                Navigator.pop(context);
-                _updateAttendanceStatus(patient, status);
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: infoBlue,
-                foregroundColor: Colors.white,
-              ),
-              child: const Text('Yes, Pause'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
-  // Show Check-Out Dialog with Prescribed Services
-  void _showCheckOutConfirmation(Map<String, dynamic> patient, int status) {
-    // Prescribed services checklist
-    Map<String, bool> prescribedServices = {
-      'Pharmacy': false,
-      'Lab': false,
-      'Imaging': false,
-      'IP': false,
-      'None': false,
-    };
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (BuildContext context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            return AlertDialog(
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(20),
-              ),
-              titlePadding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-              contentPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-              title: Row(
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    color: warningOrange,
-                    size: 28,
-                  ),
-                  const SizedBox(width: 12),
-                  const Text(
-                    'Check-Out',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                  ),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Do You Want to Reschedule?',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: greyBackground,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Prescribed:',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        ...prescribedServices.keys.map((service) {
-                          return CheckboxListTile(
-                            contentPadding: EdgeInsets.zero,
-                            dense: true,
-                            title: Text(
-                              service,
-                              style: TextStyle(fontSize: 14),
-                            ),
-                            value: prescribedServices[service],
-                            onChanged: (value) {
-                              setDialogState(() {
-                                if (service == 'None' && value == true) {
-                                  // If None is selected, uncheck all others
-                                  for (var key in prescribedServices.keys) {
-                                    prescribedServices[key] = false;
-                                  }
-                                  prescribedServices['None'] = true;
-                                } else if (service != 'None') {
-                                  // If a service is selected, uncheck None
-                                  prescribedServices[service] = value ?? false;
-                                  prescribedServices['None'] = false;
-                                } else {
-                                  prescribedServices[service] = value ?? false;
-                                }
-                              });
-                            },
-                          );
-                        }).toList(),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                    children: [
-                      Expanded(
-                        child: OutlinedButton(
-                          onPressed: () => Navigator.pop(context),
-                          style: OutlinedButton.styleFrom(
-                            side: BorderSide(color: greyBorder),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          child: Text(
-                            'Cancel',
-                            style: TextStyle(color: textSecondary),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () {
-                            // Get selected services
-                            List<String> selectedServices = [];
-                            for (var entry in prescribedServices.entries) {
-                              if (entry.value && entry.key != 'None') {
-                                selectedServices.add(entry.key);
-                              }
-                            }
-                            if (prescribedServices['None'] == true) {
-                              selectedServices = ['None'];
-                            }
-
-                            Navigator.pop(context);
-                            _updateAttendanceStatus(patient, status);
-
-                            // Show confirmation with selected services
-                            if (selectedServices.isNotEmpty) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Patient checked out with: ${selectedServices.join(", ")}',
-                                  ),
-                                  backgroundColor: successGreen,
-                                  behavior: SnackBarBehavior.floating,
-                                ),
-                              );
-                            }
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: successGreen,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          child: const Text('Yes'),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: ElevatedButton(
-                          onPressed: () {
-                            Navigator.pop(context);
-                            _updateAttendanceStatus(patient, status);
-                          },
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.red.shade400,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          child: const Text('No'),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
-  Future<void> _updateAttendanceStatus(
-    Map<String, dynamic> patient,
-    int newStatus,
-  ) async {
-    String patientKey = patient['opAppointmentID']?.toString() ?? '';
-
-    // TODO: Implement actual API call to update attendance status
-
-    print(
-      'Updating attendance status for ${patient['patientName']} from ${patient['attendedStatus']} to $newStatus',
-    );
-
-    setState(() {
-      patient['attendedStatus'] = newStatus;
-      // Update the patient in the list
-      int index = _apiPatients.indexWhere(
-        (p) => p['opAppointmentID'] == patient['opAppointmentID'],
-      );
-      if (index != -1) {
-        _apiPatients[index]['attendedStatus'] = newStatus;
-      }
-    });
-
-    String statusMessage = '';
-    switch (newStatus) {
-      case -1:
-        statusMessage = 'Not Visited';
-        break;
-      case 0:
-        statusMessage = 'Arrived';
-        break;
-      case 1:
-        statusMessage = 'Checked-In';
-        break;
-      case 2:
-        statusMessage = 'Checked-Out';
-        break;
-      case 6:
-        statusMessage = 'Paused';
-        break;
-    }
-
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            'Patient ${patient['patientName']} marked as $statusMessage',
-          ),
-          backgroundColor: successGreen,
-          behavior: SnackBarBehavior.floating,
-          duration: const Duration(seconds: 2),
-        ),
-      );
-    }
-  }
-
-  // Show patient details with vitals data from GET API
+  // ====================== Patient Details Sheet ======================
   void _showPatientDetails(Map<String, dynamic> patient) async {
     showDialog(
       context: context,
@@ -2499,22 +3351,18 @@ class _PatientListPageState extends State<PatientListPage>
     );
 
     Map<String, dynamic>? vitalsData = await _fetchVitalsForPatient(patient);
-
     if (vitalsData != null && mounted) {
       setState(() {
         _patientVitalsMap[patient['admissionId'].toString()] = vitalsData;
       });
     }
-
     if (mounted) Navigator.pop(context);
 
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) {
-        return _buildPatientDetailsSheet(patient, vitalsData);
-      },
+      builder: (context) => _buildPatientDetailsSheet(patient, vitalsData),
     );
   }
 
@@ -2535,18 +3383,19 @@ class _PatientListPageState extends State<PatientListPage>
     String createdUser = patient['createdUser']?.toString() ?? 'N/A';
     String appointmentDate = patient['appointmentDate']?.toString() ?? 'N/A';
     String bookingMode = patient['bookingMode']?.toString() ?? 'Walk-In';
-    String appStatus = patient['app_Status']?.toString() ?? 'Walk-In';
+    String preBookedDisplay =
+        patient['preBookedDisplay']?.toString() ?? bookingMode;
+    int isPreBooked = patient['isPreBooked'] ?? 0;
+    String AppointmentId = patient['opAppointmentID']?.toString() ?? 'Walk-In';
     String purposeofVisit = patient['purposeofVisit']?.toString() ?? 'C';
     String purposeFull = purposeofVisit == 'C' ? 'Consultation' : 'Follow-up';
     String opTimings = patient['opTimings']?.toString() ?? '';
-    if (opTimings.isEmpty) {
-      opTimings = patient['slot']?.toString() ?? '00:00';
-    }
+    if (opTimings.isEmpty) opTimings = patient['slot']?.toString() ?? '00:00';
     String billDate = patient['billDate']?.toString() ?? '';
     String address = patient['address']?.toString() ?? '';
-    if (address.isEmpty || address == 'null') {
-      address = '----';
-    }
+    if (address.isEmpty || address == 'null') address = '----';
+
+    final showVitalsButton = _shouldShowVitalsButton(patient);
 
     return DraggableScrollableSheet(
       initialChildSize: 0.7,
@@ -2584,21 +3433,23 @@ class _PatientListPageState extends State<PatientListPage>
                     ]),
                     const SizedBox(height: 16),
                     _buildInfoSection('Appointment Details', [
+                      {'label': 'OPAppointmentID', 'value': AppointmentId},
                       {'label': 'Appointment Date', 'value': appointmentDate},
                       {
                         'label': 'Bill Date',
                         'value': billDate.isNotEmpty ? billDate : 'N/A',
                       },
                       {'label': 'Time Slot', 'value': opTimings},
-                      {'label': 'Mode', 'value': bookingMode},
-                      {'label': 'Status', 'value': appStatus},
+                      {'label': 'Mode', 'value': preBookedDisplay},
+                      {'label': 'isPreBooked', 'value': '$isPreBooked'},
+
                       {'label': 'Type', 'value': purposeFull},
                       {'label': 'Ref. No.', 'value': referenceNumber},
                       {'label': 'Referred By', 'value': referedBy},
                       {'label': 'Created By', 'value': createdUser},
                     ]),
                     const SizedBox(height: 16),
-                    _buildActionButtons(patient),
+                    _buildActionButtons(patient, showVitalsButton),
                     if (vitalsData != null && vitalsData['vitals'] != null) ...[
                       const SizedBox(height: 16),
                       _buildVitalsSection(vitalsData['vitals']),
@@ -2862,44 +3713,46 @@ class _PatientListPageState extends State<PatientListPage>
     );
   }
 
-  Widget _buildActionButtons(Map<String, dynamic> patient) {
+  Widget _buildActionButtons(
+    Map<String, dynamic> patient,
+    bool showVitalsButton,
+  ) {
     return Row(
       children: [
-        Expanded(
-          child: ElevatedButton.icon(
-            onPressed: () => _showVitalsDialog(patient),
-            icon: const Icon(Icons.monitor_heart, size: 18),
-            label: const Text('Vitals'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: primaryPurple,
-              foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(vertical: 10),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
+        if (showVitalsButton)
+          Expanded(
+            child: ElevatedButton.icon(
+              onPressed: () => _showVitalsDialog(patient),
+              icon: const Icon(Icons.monitor_heart, size: 18),
+              label: const Text('Vitals'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: primaryPurple,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                textStyle: const TextStyle(fontSize: 13),
               ),
-              textStyle: const TextStyle(fontSize: 13),
             ),
           ),
-        ),
       ],
     );
   }
 
+  // ====================== Build & UI Helpers ======================
   Future<void> _refreshPatients() async {
     setState(() {
       _isRefreshing = true;
     });
-
     if (_isConnected) {
-      await _fetchPatients();
+      await _initializeApp();
     } else {
       await Future.delayed(const Duration(seconds: 1));
     }
-
     setState(() {
       _isRefreshing = false;
     });
-
     _animationController.reset();
     _animationController.forward();
     _headerAnimationController.reset();
@@ -2919,19 +3772,20 @@ class _PatientListPageState extends State<PatientListPage>
           : SafeArea(
               child: NotificationListener<ScrollNotification>(
                 onNotification: (scrollInfo) {
-                  if (scrollInfo is ScrollUpdateNotification) {
-                    _onScroll();
-                  }
+                  if (scrollInfo is ScrollUpdateNotification) _onScroll();
                   return false;
                 },
                 child: GestureDetector(
-                  onTap: () {
-                    FocusScope.of(context).unfocus();
-                  },
+                  onTap: () => FocusScope.of(context).unfocus(),
                   child: FadeTransition(
                     opacity: _animationController,
                     child: Column(
                       children: [
+                        // Loading indicators
+                        if (_isAssessmentLoading || _isWalkInApiLoading)
+                          LinearProgressIndicator(color: primaryPurple),
+
+                        // Main content
                         Expanded(
                           child: _isLoading
                               ? _buildShimmerLoading()
@@ -2960,14 +3814,10 @@ class _PatientListPageState extends State<PatientListPage>
                                         ),
                                         sliver: SliverList(
                                           delegate: SliverChildBuilderDelegate(
-                                            (context, index) {
-                                              final patient =
-                                                  filteredPatients[index];
-                                              return _buildAnimatedPatientCard(
-                                                patient,
-                                                index,
-                                              );
-                                            },
+                                            (context, index) =>
+                                                _buildPatientCard(
+                                                  filteredPatients[index],
+                                                ),
                                             childCount: filteredPatients.length,
                                           ),
                                         ),
@@ -3131,7 +3981,7 @@ class _PatientListPageState extends State<PatientListPage>
             ),
             const SizedBox(height: 16),
             ElevatedButton(
-              onPressed: _fetchPatients,
+              onPressed: () => _initializeApp(),
               style: ElevatedButton.styleFrom(
                 backgroundColor: primaryPurple,
                 foregroundColor: Colors.white,
@@ -3237,9 +4087,8 @@ class _PatientListPageState extends State<PatientListPage>
                   ),
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 250),
-                    transitionBuilder: (child, animation) {
-                      return ScaleTransition(scale: animation, child: child);
-                    },
+                    transitionBuilder: (child, animation) =>
+                        ScaleTransition(scale: animation, child: child),
                     child: _searchController.text.isNotEmpty
                         ? GestureDetector(
                             key: const ValueKey('clear'),
@@ -3277,18 +4126,15 @@ class _PatientListPageState extends State<PatientListPage>
   PreferredSizeWidget _buildAppBar(bool isTablet) {
     String formattedDateTime = '';
     String slotTime = '';
-
     if (widget.date.isNotEmpty && widget.time.isNotEmpty) {
       try {
         DateTime parsedDate = DateFormat('dd-MM-yyyy').parse(widget.date);
         String formattedDate = DateFormat('dd-MMM').format(parsedDate);
-
         if (widget.time.contains('-')) {
           slotTime = widget.time;
         } else {
           slotTime = widget.time;
         }
-
         formattedDateTime = '$formattedDate | $slotTime';
       } catch (e) {
         formattedDateTime = '${widget.date} | ${widget.time}';
@@ -3316,7 +4162,7 @@ class _PatientListPageState extends State<PatientListPage>
               child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
-                  vertical: 6,
+                  vertical: 0,
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
@@ -3338,44 +4184,49 @@ class _PatientListPageState extends State<PatientListPage>
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      flex: 3,
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            widget.doctorName,
-                            style: TextStyle(
-                              color: textPrimary,
-                              fontSize: _isScrolled ? 15 : 17,
-                              fontWeight: FontWeight.w700,
+                          Flexible(
+                            child: Text(
+                              widget.doctorName,
+                              style: TextStyle(
+                                color: textPrimary,
+                                fontSize: _isScrolled ? 15 : 17,
+                                fontWeight: FontWeight.w700,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
                           if (!_isScrolled) ...[
-                            const SizedBox(height: 1),
-                            Text(
-                              widget.specialization,
-                              style: TextStyle(
-                                color: textSecondary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
+                            const SizedBox(height: 2),
+                            Flexible(
+                              child: Text(
+                                widget.specialization,
+                                style: TextStyle(
+                                  color: textSecondary,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
-                            const SizedBox(height: 1),
-                            Text(
-                              formattedDateTime,
-                              style: TextStyle(
-                                color: textLight,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
+                            const SizedBox(height: 2),
+                            Flexible(
+                              child: Text(
+                                formattedDateTime,
+                                style: TextStyle(
+                                  color: textLight,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                               ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ],
@@ -3431,356 +4282,12 @@ class _PatientListPageState extends State<PatientListPage>
     );
   }
 
-  Widget _buildAnimatedPatientCard(Map<String, dynamic> patient, int index) {
-    return TweenAnimationBuilder<double>(
-      duration: Duration(milliseconds: 400 + (index * 50)),
-      curve: Curves.easeOutCubic,
-      tween: Tween(begin: 0.0, end: 1.0),
-      builder: (context, value, child) {
-        return Transform.translate(
-          offset: Offset(0, 30 * (1 - value)),
-          child: Opacity(
-            opacity: value,
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 12),
-              child: child,
-            ),
-          ),
-        );
-      },
-      child: _buildPatientCard(patient),
-    );
-  }
-
-  Widget _buildPatientCard(Map<String, dynamic> patient) {
-    String name = patient['patientName']?.toString() ?? 'Unknown Patient';
-    String firstName =
-        patient['firstName']?.toString() ?? _extractFirstName(name);
-    String uhid = patient['uhid']?.toString() ?? '';
-    String age1 = patient['age1']?.toString() ?? '0 Years';
-    String gender = patient['gender']?.toString() ?? 'Male';
-    String genderShort = gender.isNotEmpty ? gender[0].toUpperCase() : ' ';
-    String billNumber = patient['billNumber']?.toString() ?? '0';
-    String bookingMode = patient['bookingMode']?.toString() ?? 'Walk-In';
-    String purposeofVisit = patient['purposeofVisit']?.toString() ?? 'C';
-
-    bool isNewPatient = uhid.isEmpty || uhid == '0' || uhid == 'null';
-
-    String opTimings = patient['opTimings']?.toString() ?? '';
-    String displayTimeSlot = opTimings.isNotEmpty
-        ? opTimings
-        : (patient['slot']?.toString() ?? 'No Slot');
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => _showPatientDetails(patient),
-        borderRadius: BorderRadius.circular(20),
-        child: Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: cardBackground,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(
-              color: isNewPatient ? primaryPurple.withOpacity(0.3) : greyBorder,
-              width: isNewPatient ? 1.5 : 1,
-            ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.02),
-                blurRadius: 6,
-                offset: const Offset(0, 2),
-              ),
-            ],
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  _buildPatientAvatar(patient, firstName, isNewPatient),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                name,
-                                style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700,
-                                  color: textPrimary,
-                                  letterSpacing: -0.2,
-                                ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            if (isNewPatient)
-                              Container(
-                                margin: const EdgeInsets.only(left: 4),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: primaryPurple.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: primaryPurple.withOpacity(0.3),
-                                    width: 0.5,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.fiber_new_rounded,
-                                      size: 10,
-                                      color: primaryPurple,
-                                    ),
-                                    const SizedBox(width: 2),
-                                    Text(
-                                      'NEW',
-                                      style: TextStyle(
-                                        fontSize: 8,
-                                        fontWeight: FontWeight.w700,
-                                        color: primaryPurple,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                        const SizedBox(height: 2),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: greyBackground,
-                                borderRadius: BorderRadius.circular(4),
-                              ),
-                              child: Text(
-                                isNewPatient ? 'UHID: Pending' : 'UHID: $uhid',
-                                style: TextStyle(
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w600,
-                                  color: isNewPatient
-                                      ? warningOrange
-                                      : textSecondary,
-                                ),
-                              ),
-                            ),
-                            _buildInfoChip(
-                              Icons.cake_rounded,
-                              "$genderShort /",
-                              age1,
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: greyBackground,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.start,
-                        children: [
-                          Icon(
-                            Icons.access_time_rounded,
-                            size: 12,
-                            color: textSecondary,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              displayTimeSlot,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(width: 1, height: 16, color: greyBorder),
-                    Expanded(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Icon(
-                            Icons.receipt_rounded,
-                            size: 12,
-                            color: textSecondary,
-                          ),
-                          const SizedBox(width: 4),
-                          Flexible(
-                            child: Text(
-                              billNumber != '0' && billNumber != 'null'
-                                  ? 'Bill: $billNumber'
-                                  : 'No Bill',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: textSecondary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: greyBackground,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.start,
-                        children: [
-                          Text(
-                            "Mode: ",
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: textLight,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          Flexible(
-                            child: Text(
-                              bookingMode,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: bookingMode == 'Appointment'
-                                    ? infoBlue
-                                    : warningOrange,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(width: 1, height: 16, color: greyBorder),
-                    Expanded(
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          Text(
-                            "Type: ",
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: textLight,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          Flexible(
-                            child: Text(
-                              purposeofVisit == 'C'
-                                  ? 'Consultation'
-                                  : 'Follow-up',
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                                color: purposeofVisit == 'C'
-                                    ? primaryPurple
-                                    : successGreen,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: () => _showVitalsDialog(patient),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          color: primaryPurple.withOpacity(0.1),
-                          borderRadius: BorderRadius.circular(25),
-                          border: Border.all(
-                            color: primaryPurple.withOpacity(0.3),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.monitor_heart,
-                              color: primaryPurple,
-                              size: 16,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'VITALS',
-                              style: TextStyle(
-                                color: primaryPurple,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(child: _buildAttendanceActionButtons(patient)),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildPatientAvatar(
     Map<String, dynamic> patient,
     String firstName,
     bool isNewPatient,
   ) {
     String initial = firstName.isNotEmpty ? firstName[0].toUpperCase() : '?';
-
     return Container(
       width: 45,
       height: 45,

@@ -271,6 +271,26 @@ class _PatientListPageState extends State<PatientListPage2>
         .toString();
   }
 
+  // Get sequence number for bill number
+  int _getBillSequence(Map<String, dynamic> patient) {
+    String billNumber = patient['billNumber']?.toString() ?? '';
+    String patientId = _getPatientId(patient);
+
+    if (billNumber.isEmpty || billNumber == '0' || billNumber == 'null') {
+      return 0;
+    }
+
+    int count = 0;
+    for (var p in _dummyPatients) {
+      if (p['billNumber']?.toString() == billNumber) {
+        count++;
+        if (_getPatientId(p) == patientId) break;
+      }
+    }
+
+    return count;
+  }
+
   // Button Configuration Logic
   PatientButtonConfig _getButtonConfig(Map<String, dynamic> patient) {
     int attendedStatus = patient['attendedStatus'] ?? -1;
@@ -464,6 +484,12 @@ class _PatientListPageState extends State<PatientListPage2>
     // For No Show, don't show any action buttons except VITALS
     bool isNoShow = attStatusDisplay.toLowerCase().trim() == 'no show';
 
+    // Get bill sequence number
+    int billSequence = _getBillSequence(patient);
+
+    // Display booking mode - if empty, show "U/N"
+    String displayBookingMode = bookingMode.isEmpty ? 'U/N' : bookingMode;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -637,7 +663,7 @@ class _PatientListPageState extends State<PatientListPage2>
                               displayTimeSlot,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w600,
                                 color: textSecondary,
                               ),
@@ -648,6 +674,7 @@ class _PatientListPageState extends State<PatientListPage2>
                     ),
                     Container(width: 1, height: 16, color: greyBorder),
                     Expanded(
+                      flex: 2,
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
@@ -662,11 +689,11 @@ class _PatientListPageState extends State<PatientListPage2>
                               billNumber != '0' &&
                                       billNumber != 'null' &&
                                       billNumber.isNotEmpty
-                                  ? 'Bill: $billNumber'
+                                  ? 'Bill: $billNumber($billSequence)'
                                   : 'No Bill',
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: 10,
                                 fontWeight: FontWeight.w600,
                                 color: textSecondary,
                               ),
@@ -701,13 +728,15 @@ class _PatientListPageState extends State<PatientListPage2>
                           ),
                           Flexible(
                             child: Text(
-                              bookingMode,
+                              displayBookingMode,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
-                                color: bookingMode == 'Appointment'
+                                color: displayBookingMode == 'Appointment'
                                     ? infoBlue
+                                    : displayBookingMode == 'U/N'
+                                    ? textLight
                                     : warningOrange,
                               ),
                             ),
@@ -870,7 +899,7 @@ class _PatientListPageState extends State<PatientListPage2>
       case 'paused':
         return warningOrange;
       case 'not visited':
-        return textSecondary;
+        return warningOrange;
       case 'no show':
         return Colors.red.shade400;
       default:
@@ -886,27 +915,32 @@ class _PatientListPageState extends State<PatientListPage2>
     final IconData icon = buttonConfig['icon'];
     final Color color = buttonConfig['color'];
 
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(25),
-        border: Border.all(color: color.withOpacity(0.3)),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, color: color, size: 16),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
+    return GestureDetector(
+      onTap: () {
+        _handleButtonAction(patient, label);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.1),
+          borderRadius: BorderRadius.circular(25),
+          border: Border.all(color: color.withOpacity(0.3)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, color: color, size: 16),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -998,19 +1032,22 @@ class _PatientListPageState extends State<PatientListPage2>
     String actionLabel, {
     bool showDialog = false,
   }) {
-    if (actionLabel == 'Check-Out' || showDialog) {
+    // Check-Out always needs confirmation dialog
+    if (actionLabel == 'Check-Out') {
       _showCheckOutConfirmation(patient, actionLabel);
       return;
     }
 
-    if (actionLabel == 'Check-In' ||
-        actionLabel == 'Pause' ||
-        actionLabel == 'Arrived' ||
-        actionLabel == 'Not Visited') {
+    // MODIFIED: Arrived and Not Visited now also show confirmation dialog like Pause
+    if (actionLabel == 'Arrived' ||
+        actionLabel == 'Not Visited' ||
+        actionLabel == 'Check-In' ||
+        actionLabel == 'Pause') {
       _showStatusConfirmationDialog(patient, actionLabel);
       return;
     }
 
+    // Any other action - direct update
     _updatePatientStatus(patient, actionLabel);
   }
 
@@ -1046,7 +1083,7 @@ class _PatientListPageState extends State<PatientListPage2>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return Dialog(
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(20),
@@ -1102,7 +1139,7 @@ class _PatientListPageState extends State<PatientListPage2>
                     Expanded(
                       child: OutlinedButton(
                         onPressed: () {
-                          Navigator.pop(context);
+                          Navigator.pop(dialogContext);
                         },
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
@@ -1125,8 +1162,12 @@ class _PatientListPageState extends State<PatientListPage2>
                     Expanded(
                       child: ElevatedButton(
                         onPressed: () {
-                          Navigator.pop(context);
-                          _updatePatientStatus(patient, actionLabel);
+                          Navigator.pop(dialogContext);
+                          Future.microtask(() {
+                            if (mounted) {
+                              _updatePatientStatus(patient, actionLabel);
+                            }
+                          });
                         },
                         style: ElevatedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 14),
@@ -1157,6 +1198,8 @@ class _PatientListPageState extends State<PatientListPage2>
   }
 
   void _updatePatientStatus(Map<String, dynamic> patient, String actionLabel) {
+    if (!mounted) return;
+
     setState(() {
       switch (actionLabel) {
         case 'Arrived':
@@ -1178,8 +1221,8 @@ class _PatientListPageState extends State<PatientListPage2>
       }
     });
 
-    // After updating status, the list will automatically re-sort
     if (mounted) {
+      ScaffoldMessenger.of(context).clearSnackBars();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('${patient['patientName']} marked as $actionLabel'),
@@ -1206,7 +1249,7 @@ class _PatientListPageState extends State<PatientListPage2>
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (BuildContext context) {
+      builder: (BuildContext dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
@@ -1291,7 +1334,7 @@ class _PatientListPageState extends State<PatientListPage2>
                     children: [
                       Expanded(
                         child: OutlinedButton(
-                          onPressed: () => Navigator.pop(context),
+                          onPressed: () => Navigator.pop(dialogContext),
                           style: OutlinedButton.styleFrom(
                             side: BorderSide(color: greyBorder),
                             shape: RoundedRectangleBorder(
@@ -1309,23 +1352,30 @@ class _PatientListPageState extends State<PatientListPage2>
                       Expanded(
                         child: ElevatedButton(
                           onPressed: () {
-                            Navigator.pop(context);
-                            setState(() {
-                              patient['attendedStatus'] = 2;
-                              patient['att_Status'] = actionLabel;
+                            Navigator.pop(dialogContext);
+                            Future.microtask(() {
+                              if (mounted) {
+                                setState(() {
+                                  patient['attendedStatus'] = 2;
+                                  patient['att_Status'] = 'Check-Out';
+                                });
+                                if (mounted) {
+                                  ScaffoldMessenger.of(
+                                    context,
+                                  ).clearSnackBars();
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        '${patient['patientName']} marked as Check-Out',
+                                      ),
+                                      backgroundColor: primaryPurple,
+                                      behavior: SnackBarBehavior.floating,
+                                      duration: const Duration(seconds: 2),
+                                    ),
+                                  );
+                                }
+                              }
                             });
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    '${patient['patientName']} marked as $actionLabel',
-                                  ),
-                                  backgroundColor: primaryPurple,
-                                  behavior: SnackBarBehavior.floating,
-                                  duration: const Duration(seconds: 2),
-                                ),
-                              );
-                            }
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: successGreen,
@@ -1342,7 +1392,7 @@ class _PatientListPageState extends State<PatientListPage2>
                       Expanded(
                         child: ElevatedButton(
                           onPressed: () {
-                            Navigator.pop(context);
+                            Navigator.pop(dialogContext);
                           },
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.red.shade400,
@@ -3086,7 +3136,6 @@ class _PatientListPageState extends State<PatientListPage2>
         "hasVitals": false,
         "admissionId": 3469651,
       },
-      // ... (rest of your dummy data remains the same)
     ];
   }
 
@@ -3757,6 +3806,8 @@ class _PatientListPageState extends State<PatientListPage2>
                             radius: const Radius.circular(10),
                             child: CustomScrollView(
                               controller: _scrollController,
+                               keyboardDismissBehavior:
+                                  ScrollViewKeyboardDismissBehavior.manual, 
                               physics: const BouncingScrollPhysics(
                                 parent: AlwaysScrollableScrollPhysics(),
                               ),

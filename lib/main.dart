@@ -4,20 +4,18 @@ import 'package:google_fonts/google_fonts.dart';
 import 'features/auth/pages/splash_page.dart';
 
 void main() async {
-  WidgetsFlutterBinding.ensureInitialized();  
-  
-  
-   SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((
-    _,                           
+  WidgetsFlutterBinding.ensureInitialized();
+
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]).then((
+    _,
   ) {
     // app starts here
-    runApp(const MyApp());        
-  });   
+    runApp(const MyApp());
+  });
 }
 
 class MyApp extends StatelessWidget {
-
-  const MyApp({super.key}); 
+  const MyApp({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -28,9 +26,9 @@ class MyApp extends StatelessWidget {
         scaffoldBackgroundColor: Colors.white,
         textTheme: GoogleFonts.poppinsTextTheme(),
       ),
+
       home: const SplashScreen(),
     );
-
   }
 }
 
@@ -38,5 +36,6 @@ class MyApp extends StatelessWidget {
 //adb tcpip 5555
 //adb devices
 //adb connect 192.168.137.191:5555
-//adb connect 192.168.137.190:5555                                      
+//adb connect 192.168.137.190:5555
 //flutter build apk --target-platform android-arm64
+//flutter build apk --release

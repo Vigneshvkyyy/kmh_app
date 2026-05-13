@@ -10,7 +10,6 @@ import 'package:kmh_my_app/core/constants/app_constants.dart';
 import 'package:kmh_my_app/features/auth/pages/login.dart';
 import 'package:kmh_my_app/features/auth/widgets/app_token_expired.dart';
 import 'package:kmh_my_app/features/opdp/opdp_patientList.dart';
-import 'package:kmh_my_app/features/schedule/sample.dart' hide AnimatedBuilder;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:developer' as developer;
 
@@ -97,10 +96,7 @@ class _DoctorAppointmentPageState extends State<DoctorAppointmentPage>
   String selectedBranchValue = 'Pallikaranai';
 
   // Get today's date but with year fixed to 2025
-  DateTime get _todayDate {
-    final now = DateTime.now();
-    return DateTime(2025, now.month, now.day);
-  }
+DateTime get _todayDate => DateTime.now(); // ✅ Uses actual current date (2026)
 
   @override
   void initState() {

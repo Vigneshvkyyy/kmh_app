@@ -901,7 +901,7 @@ class _SchedulePageState extends State<SchedulePage>
         // ---------------- Bottom Search Bar ----------------
         // Only show search bar if session is not expired and has internet
         bottomSheet: _sessionExpired || _appTokenExpired || !_isConnected
-            ? null
+            ? null 
             : Container(
                 padding: EdgeInsets.only(
                   bottom: MediaQuery.of(context).viewInsets.bottom > 0
